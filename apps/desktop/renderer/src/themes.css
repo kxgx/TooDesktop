@@ -1,0 +1,140 @@
+/* Color ownership: primitives -> semantic roles -> component styles.
+   Raw UI color values belong only here. No component knows the selected theme. */
+:root{
+  --wardrobe-portal-veil:#24232be8;--wardrobe-portal-ink:#fff6ed;--wardrobe-control-line:#ffffff25;
+  --wardrobe-apply-bg:#b93862;--wardrobe-apply-hover:#a62d55;--wardrobe-apply-ink:#ffffff;
+  /* The user requested a cozy island-game style specifically for RPS, 2026-10-22. */
+  --rps-paper:#353039;--rps-edge:#786475;--rps-ink:#f9eee7;--rps-muted:#c4b1be;
+  --rps-glass:rgba(40,35,43,.68);--rps-glass-edge:rgba(234,210,224,.2);--rps-glass-hover:rgba(243,178,199,.14);
+  --rps-caption-bg:rgba(30,26,33,.76);--rps-caption-ink:#fff7fa;
+  --rps-pink:#59404e;--rps-blue:#354c5c;--rps-cream:#524d44;--rps-accent:#f3b2c7;--rps-blue-ink:#abd9ee;
+  --brand-pink:#e87191;--brand-blue:#7ecef4;
+  /* User-approved desktop loading is a fixed brand surface in both themes. */
+  --desktop-loading-bg:#ffedf4;--desktop-loading-ink:#d76b94;--desktop-loading-muted:#bd6183;--desktop-loading-track:#f9ccde;
+  --pink:var(--brand-pink);--blue:var(--brand-blue);--focus:var(--blue-text);
+  --canvas:#191919;--panel:#202020;--field:#292929;--hover:#323232;
+  --workspace-gutter:#0f0f0f;--editor-panel:#202020;--editor-panel-header:#2b2b2b;--editor-panel-footer:#252525;
+  --editor-control:#303030;--editor-control-line:#5a5a55;--editor-active:#382b31;
+  --text:#eeeeec;--text-secondary:#c4c4bf;--text-muted:#a3a39f;--text-faint:#898984;
+  --line:#3b3b38;--line-strong:#686862;--selected-outline:#f4eaf0;
+  --accent-text:#f1a2b9;--accent-ink:#26161e;--accent-hover:#f39bb5;--accent-line:#805565;--accent-wash:#30252c;
+  --blue-text:#7ecef4;--warning:#f3d15a;--error-text:#f2b09a;--error-bg:#342b26;--error-line:#82614e;
+  --selection:#e8719155;--region-wash:#e8719108;--row-hover:#ffffff05;
+  --scrim:#0008;--image-caption-bg:#191919c9;--image-hover-bg:#191919b8;--image-text:#fff;
+  /* Buttons on the video's caption dock (R024): light on dark in both themes, readable over any frame. */
+  --media-control-bg:#ffffff38;--media-control-hover:#ffffff57;--media-control-line:#ffffffa6;--media-control-text:#ffffff;
+  --media-control-idle-bg:#ffffff14;--media-control-idle-line:#ffffff47;--media-control-idle-text:#ffffffad;
+  --toast-bg:#eeede8;--toast-text:#262622;--toast-hover:#d9d8d1;
+  --grid:#ffffff08;--track-window-bg:#30434a;--track-window-line:#698895;--track-window-text:#d4e6ec;
+  --track-icon-bg:#4d4328;--track-icon-line:#998956;--track-icon-text:#ecdbab;
+  --track-motion-bg:#563340;--track-motion-line:#a76d81;--track-motion-text:#ffd2df;
+  --track-motion-grip:#eab3c16a;--track-invalid-bg:#6a3a28;--track-invalid-line:#eaad91;
+  --track-video-wash:#24394dc9;--track-marker:#d4c183;
+  --preview-checker-a:#252525;--preview-checker-b:#2b2b2b;
+  --generation-canvas:#181818;--generation-grid:#343432;--generation-node:#242424;--generation-node-header:#30302e;--generation-node-line:#565651;
+  --generation-handle:#7ecef4;--generation-edge:#777771;--generation-success:#73b88a;--generation-pending:#d4c183;
+  --paper:var(--text);--muted:var(--text-muted);--ink:var(--canvas);--quiet:var(--panel);
+}
+:root[data-theme=light]{
+  --wardrobe-portal-veil:#fff6e5e8;--wardrobe-portal-ink:#55473b;--wardrobe-control-line:#24212625;
+  --wardrobe-apply-bg:#b93862;--wardrobe-apply-hover:#a62d55;--wardrobe-apply-ink:#ffffff;
+  --rps-paper:#fff8ec;--rps-edge:#eed9d9;--rps-ink:#715461;--rps-muted:#9a7d85;
+  --rps-glass:rgba(255,250,247,.68);--rps-glass-edge:rgba(132,99,115,.18);--rps-glass-hover:rgba(230,160,185,.16);
+  --rps-caption-bg:rgba(30,26,33,.76);--rps-caption-ink:#fff7fa;
+  --rps-pink:#fbe2e8;--rps-blue:#e4f2f7;--rps-cream:#f6eddb;--rps-accent:#b76280;--rps-blue-ink:#54829a;
+  --canvas:#f5f5f2;--panel:#edede9;--field:#e5e5df;--hover:#dfdfd8;
+  --workspace-gutter:#b8b8b0;--editor-panel:#efefeb;--editor-panel-header:#deded8;--editor-panel-footer:#e7e7e2;
+  --editor-control:#fafaf7;--editor-control-line:#9b9b91;--editor-active:#f5e4ea;
+  --text:#21211f;--text-secondary:#484845;--text-muted:#62625c;--text-faint:#72726c;
+  --line:#cecec5;--line-strong:#8d8d82;--selected-outline:#292922;
+  --accent-text:#a02d51;--accent-ink:#26161e;--accent-hover:#f19bb3;--accent-line:#b96480;--accent-wash:#f6e6ec;
+  --blue-text:#13617f;--warning:#89691a;--error-text:#a44324;--error-bg:#f9e8df;--error-line:#c58a6a;
+  --selection:#e8719155;--region-wash:#e8719108;--row-hover:#00000003;
+  --toast-bg:#252523;--toast-text:#f5f4ec;--toast-hover:#41413b;
+  --media-control-bg:#ffffff38;--media-control-hover:#ffffff57;--media-control-line:#ffffffa6;--media-control-text:#ffffff;
+  --media-control-idle-bg:#ffffff14;--media-control-idle-line:#ffffff47;--media-control-idle-text:#ffffffad;
+  --grid:#00000009;--track-window-bg:#d7e7ed;--track-window-line:#7897a3;--track-window-text:#24434e;
+  --track-icon-bg:#eee5c7;--track-icon-line:#ad9b66;--track-icon-text:#554824;
+  --track-motion-bg:#f1d4de;--track-motion-line:#c67b94;--track-motion-text:#6b2c43;
+  --track-motion-grip:#b4547570;--track-invalid-bg:#efcab9;--track-invalid-line:#ae5b35;
+  --track-video-wash:#d5e4efdc;--track-marker:#9a7c2a;
+  --generation-canvas:#e4e4df;--generation-grid:#c4c4bc;--generation-node:#f4f4f0;--generation-node-header:#deded8;--generation-node-line:#8f8f86;
+  --generation-handle:#13617f;--generation-edge:#77776f;--generation-success:#277342;--generation-pending:#89691a;
+}
+/* Neutral monitor island: previews never change their image with the UI theme. */
+.sequence-preview{
+  --accent-wash:#35252e;--accent-line:#a16379;--editor-control:#29292d;--editor-control-line:#66665e;
+  --canvas:#151515;--panel:#202020;--field:#292929;--hover:#333333;
+  --workspace-gutter:#0f0f0f;--editor-panel:#171717;--editor-panel-header:#242424;--editor-panel-footer:#202020;
+  --editor-control:#303030;--editor-control-line:#5f5f59;--editor-active:#382b31;
+  --text:#ececea;--text-secondary:#c7c7c3;--text-muted:#aaaaa4;--text-faint:#92928c;
+  --line:#373733;--line-strong:#66665e;--accent-text:#f1b0c5;--blue-text:#7ecef4;
+  --selected-outline:#f4eaf0;
+  --paper:var(--text);--muted:var(--text-muted);--focus:var(--blue-text);
+}
+/* Approved Studio v6: neutral surfaces, compact desktop scale and restrained pink. */
+:root{
+  --shell:#141416;--canvas:#1b1b1e;--panel:#242427;--field:#29292d;--hover:#2e2e32;
+  --text:#ededf0;--text-secondary:#c4c4ce;--text-muted:#a1a1ad;--text-faint:#92929d;
+  --line:#303034;--line-strong:#414149;--selected-outline:#f192b0;
+  --primary-bg:#f08aa8;--primary-hover:#f5a3bc;--primary-text:#2a1520;
+  /* 2026-11-12 redesign: friendlier consumer look — rounded controls and cards. */
+  --radius-control:8px;--radius-card:12px;--radius-panel:16px;
+  --workspace-gutter:#141416;--editor-panel:#202023;--editor-panel-header:#29292d;--editor-panel-footer:#242427;
+  --editor-control:#29292d;--editor-control-line:#414149;--editor-active:#35252e;
+  --accent-text:#f5a3bc;--accent-wash:#35252e;--accent-line:#a16379;--accent-hover:#f192b0;
+  --generation-canvas:#19191c;--generation-grid:#323237;--generation-node:#242427;--generation-node-header:#19191c;--generation-node-line:#414149;
+  --generation-handle:#f192b0;--generation-edge:#62626e;
+  --titlebar-height:44px;--sidebar-width:224px;--statusbar-height:24px;--inspector-width:286px;
+  --control-compact:28px;--control-default:32px;--font-body:13px;--font-label:12px;--font-meta:11px;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;
+}
+:root[data-theme=light]{
+  --shell:#f5f5f7;--canvas:#ffffff;--panel:#ffffff;--field:#f3f3f5;--hover:#eaeaec;
+  --text:#252529;--text-secondary:#53535f;--text-muted:#686874;--text-faint:#72727e;
+  --line:#ededf0;--line-strong:#dadbe1;--selected-outline:#db4d7c;
+  --primary-bg:#c93c68;--primary-hover:#b3315b;--primary-text:#ffffff;
+  --workspace-gutter:#e8e8ed;--editor-panel:#ffffff;--editor-panel-header:#f3f3f5;--editor-panel-footer:#fafafb;
+  --editor-control:#ffffff;--editor-control-line:#d4d4dd;--editor-active:#fbedf2;
+  --accent-text:#ad2c55;--accent-wash:#fbedf2;--accent-line:#d6819c;--accent-hover:#ef95b1;
+  --generation-canvas:#fafafb;--generation-grid:#e3e3e9;--generation-node:#ffffff;--generation-node-header:#fafafb;--generation-node-line:#dadbe1;
+  --generation-handle:#db4d7c;--generation-edge:#b0b0bc;
+}
+
+:root,[data-theme="dark"]{--modal-backdrop:rgba(0,0,0,.58);--preview-bg:#111113}
+:root{--pointer-body:#fff;--pointer-stroke:#202126;--pointer-shadow:#0008}
+[data-theme="light"]{--modal-backdrop:rgba(30,30,36,.3);--preview-bg:#111113}
+
+:root{--mouse-selection-fill:color-mix(in srgb,var(--blue-text) 18%,transparent)}
+:root{--wardrobe-front:#5c515e;--wardrobe-back:#4a4d56;--wardrobe-edge:#737d86}
+:root[data-theme="light"]{--wardrobe-front:#e6dbe1;--wardrobe-back:#e7e8ed;--wardrobe-edge:#c4cbd1}
+/* Outfit staging roles: dark/light values live here, never in character art or components. */
+:root{
+ --wardrobe-rose-room:#28242c;--wardrobe-rose-paper:#655460;--wardrobe-rose-ink:#a38998;
+ --wardrobe-blue-room:#232b32;--wardrobe-blue-paper:#496273;--wardrobe-blue-ink:#8eacc1;
+ --wardrobe-sage-room:#252e2b;--wardrobe-sage-paper:#4c655b;--wardrobe-sage-ink:#a0b7a3;
+ --wardrobe-violet-room:#282532;--wardrobe-violet-paper:#58486e;--wardrobe-violet-ink:#b09cd0;
+ --wardrobe-sand-room:#2e2823;--wardrobe-sand-paper:#695946;--wardrobe-sand-ink:#b9a385;
+ --wardrobe-teal-room:#222e30;--wardrobe-teal-paper:#49676a;--wardrobe-teal-ink:#92babd;
+ --wardrobe-wine-room:#30232a;--wardrobe-wine-paper:#704755;--wardrobe-wine-ink:#c19aa8;
+ --wardrobe-room:var(--wardrobe-rose-room);--wardrobe-paper:var(--wardrobe-rose-paper);--wardrobe-ink:var(--wardrobe-rose-ink);
+}
+:root[data-theme="light"]{
+ --wardrobe-rose-room:#f4f0f2;--wardrobe-rose-paper:#dac6ce;--wardrobe-rose-ink:#b98e9e;
+ --wardrobe-blue-room:#edf3f6;--wardrobe-blue-paper:#bad5e3;--wardrobe-blue-ink:#6fa8c6;
+ --wardrobe-sage-room:#f0f3ef;--wardrobe-sage-paper:#ccdbc9;--wardrobe-sage-ink:#8baa8d;
+ --wardrobe-violet-room:#f0eef6;--wardrobe-violet-paper:#c3b9df;--wardrobe-violet-ink:#9780bb;
+ --wardrobe-sand-room:#f5f1eb;--wardrobe-sand-paper:#dcc7ae;--wardrobe-sand-ink:#b29170;
+ --wardrobe-teal-room:#ecf4f4;--wardrobe-teal-paper:#badcda;--wardrobe-teal-ink:#78a7a5;
+ --wardrobe-wine-room:#f5edef;--wardrobe-wine-paper:#ddbbc5;--wardrobe-wine-ink:#b08492;
+}
+[data-wardrobe-palette="rose"]{--wardrobe-room:var(--wardrobe-rose-room);--wardrobe-paper:var(--wardrobe-rose-paper);--wardrobe-ink:var(--wardrobe-rose-ink)}
+[data-wardrobe-palette="blue"]{--wardrobe-room:var(--wardrobe-blue-room);--wardrobe-paper:var(--wardrobe-blue-paper);--wardrobe-ink:var(--wardrobe-blue-ink)}
+[data-wardrobe-palette="sage"]{--wardrobe-room:var(--wardrobe-sage-room);--wardrobe-paper:var(--wardrobe-sage-paper);--wardrobe-ink:var(--wardrobe-sage-ink)}
+[data-wardrobe-palette="violet"]{--wardrobe-room:var(--wardrobe-violet-room);--wardrobe-paper:var(--wardrobe-violet-paper);--wardrobe-ink:var(--wardrobe-violet-ink)}
+[data-wardrobe-palette="sand"]{--wardrobe-room:var(--wardrobe-sand-room);--wardrobe-paper:var(--wardrobe-sand-paper);--wardrobe-ink:var(--wardrobe-sand-ink)}
+[data-wardrobe-palette="teal"]{--wardrobe-room:var(--wardrobe-teal-room);--wardrobe-paper:var(--wardrobe-teal-paper);--wardrobe-ink:var(--wardrobe-teal-ink)}
+[data-wardrobe-palette="wine"]{--wardrobe-room:var(--wardrobe-wine-room);--wardrobe-paper:var(--wardrobe-wine-paper);--wardrobe-ink:var(--wardrobe-wine-ink)}
+
+/* 大模型官方 LOGO 的原色（R020，lobe-icons 照抄）：只给 model-logos.tsx 用，浅色深色同值，不随主题变。见 docs/branding.md。 */
+:root{--logo-qwen:#082dff;--logo-deepseek:#4D6BFE;--logo-kimi:#1783FF;--logo-alibaba:#FF6003}

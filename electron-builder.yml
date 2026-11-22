@@ -1,0 +1,151 @@
+appId: app.toodesktop.windows
+productName: TooDesktop
+asar: true
+compression: normal
+
+directories:
+  output: release
+
+files:
+  - out/**/*
+  - package.json
+  # Main-process dependencies only need their runtime code. pdfjs runs text extraction from its legacy
+  # build; it renders nothing, so its optional canvas binding stays out.
+  - "!node_modules/**/*.map"
+  - "!node_modules/**/*.d.ts"
+  - "!node_modules/**/*.d.mts"
+  - "!node_modules/@napi-rs/**"
+  - "!node_modules/pdfjs-dist/build/**"
+  - "!node_modules/pdfjs-dist/web/**"
+  - "!node_modules/pdfjs-dist/image_decoders/**"
+  - "!node_modules/pdfjs-dist/types/**"
+
+# Chromium UI strings: the app is Chinese; English is Chromium's fallback.
+electronLanguages:
+  - zh-CN
+  - en-US
+
+# Shown at the top of the portable folder.
+extraFiles:
+  - from: resources/portable
+    to: .
+    filter:
+      - "*.txt"
+
+# Built-in videos come from scripts/compact-release.mjs (re-encoded copies of resources/*; sources untouched).
+extraResources:
+  - from: resources/voice
+    to: voice
+    filter:
+      - "**/*"
+  # 图零零 voice / video chat: local voice engine, llama.cpp server (runtime files only) and the clips.
+  - from: native/voice-engine/bin/publish/win-x64
+    to: voice-engine
+    filter:
+      - "**/*"
+      - "!**/*.pdb"
+  - from: .runtime/llama
+    to: llama
+    filter:
+      - llama-server.exe
+      - llama-server-impl.dll
+      - llama-common.dll
+      - llama.dll
+      - mtmd.dll
+      - ggml*.dll
+      - libomp.dll
+      - LICENSE-LLVM-OpenMP
+  # R060 本地生图: stable-diffusion.cpp (Vulkan, x64; scripts/prepare-sdcpp.mjs). The ARM64 package leaves it out.
+  - from: .runtime/sdcpp
+    to: sdcpp
+    filter:
+      - sd-cli.exe
+      - stable-diffusion.dll
+      - ggml*.dll
+      - libwebp*.dll
+      - libsharpyuv.dll
+      - webm.dll
+      - stable-diffusion.cpp.txt
+      - ggml.txt
+  - from: .data/build/media/tuling-chat
+    to: tuling-chat
+    filter:
+      - "**/*"
+  # R027 第四期: the empty-room picture the 聊天形象 template draws her into.
+  - from: resources/character-studio
+    to: character-studio
+    filter:
+      - "*.jpg"
+  # D014: 图零零's default-skin picture, the reference her AI-drawn outfits follow (read by the main process).
+  - from: resources/characters/outfits/collection-v3
+    to: characters/outfits/collection-v3
+    filter:
+      - "original4k-cover.png"
+  - from: .data/build/media/rps-game
+    to: rps-game
+    filter:
+      - "**/*"
+  - from: .data/build/agent
+    to: agent
+    filter:
+      - "**/*"
+  # electron-builder excludes a source root's node_modules; map this tree explicitly.
+  - from: .data/build/agent/node_modules
+    to: agent/node_modules
+    filter:
+      - "**/*"
+  - from: .runtime/node
+    to: node
+    filter:
+      - node.exe
+      - LICENSE.txt
+      - .verified-sha256
+  - from: .data/build/media/music
+    to: music
+    filter:
+      - "**/*"
+  - from: resources/branding
+    to: branding
+    filter:
+      - "**/*"
+  - from: resources/samples
+    to: samples
+    filter:
+      - "**/*"
+  - from: .data/build/media/builtin-events
+    to: builtin-events
+    filter:
+      - "**/*"
+  - from: resources/licenses
+    to: licenses
+    filter:
+      - "**/*"
+  - from: resources/generation-packages
+    to: generation-packages
+    filter:
+      - "**/*"
+  - from: native/desktop-runtime/target/x86_64-pc-windows-gnullvm/release
+    to: native
+    filter:
+      - too-desktop-runtime.exe
+      - libunwind.dll
+  - from: .runtime/lively
+    to: lively
+    filter:
+      - "**/*"
+      # Lively's own settings window; TooDesktop always runs it with --showApp false.
+      - "!Plugins/UI/**"
+  - from: .runtime/dotnet
+    to: dotnet
+    filter:
+      - "**/*"
+
+win:
+  executableName: TooDesktop
+  icon: resources/branding/TooDesktop.ico
+  signExecutable: false
+  target:
+    - target: zip
+      arch:
+        - x64
+  artifactName: TooDesktop-Portable-${version}-${arch}.${ext}

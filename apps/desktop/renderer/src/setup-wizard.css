@@ -1,0 +1,36 @@
+/* First-run setup (setup-wizard.tsx): the whole window, steps on top, one task per page, actions at the bottom. */
+/* height 100%, not 100vh: the page is zoomed with the window (appearance.ts), which 100vh does not follow. */
+.setup-wizard{height:100%;display:grid;grid-template-rows:var(--titlebar-height) minmax(0,1fr) auto;background:var(--canvas);color:var(--text)}
+/* The top bar is the window's title bar: draggable, clear of the window buttons on the right. */
+.setup-head{display:flex;align-items:center;justify-content:space-between;gap:24px;app-region:drag;padding-left:max(20px,env(titlebar-area-x,0px));padding-right:calc(100vw - env(titlebar-area-width,100vw) - env(titlebar-area-x,0px) + 16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.setup-head .wordmark{width:auto;flex:none;color:var(--text);font-size:16px;letter-spacing:-.3px}
+.setup-head .wordmark>img{width:24px;height:24px}
+.setup-steps{display:flex;align-items:center;gap:10px;list-style:none;margin:0;padding:0}
+.setup-steps li{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);white-space:nowrap}
+.setup-steps li+li::before{content:'';width:28px;height:1px;background:var(--line-strong)}
+.setup-step-mark{width:22px;height:22px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line-strong);border-radius:50%;font-size:12px;font-variant-numeric:tabular-nums}
+.setup-steps li[data-state=current]{color:var(--text);font-weight:600}
+.setup-steps li[data-state=current] .setup-step-mark{border-color:var(--accent-line);background:var(--accent-wash);color:var(--accent-text)}
+.setup-steps li[data-state=done] .setup-step-mark{border-color:var(--accent-line);color:var(--accent-text)}
+.setup-body{overflow:auto;padding:40px 32px 48px}
+.setup-card{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.setup-card>header h1{font-size:24px;font-weight:650;margin:0}
+.setup-card>header p{margin:8px 0 0;color:var(--text-muted);font-size:14px;line-height:1.7}
+.setup-hw{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--text-muted)}
+.setup-name{margin-top:0;padding:14px 18px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel)}
+.setup-name input{width:220px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--field);color:var(--text)}
+.setup-summary{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 28px;margin:0;padding:18px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel);font-size:14px}
+.setup-summary dt{color:var(--text-muted)}
+.setup-summary dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setup-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 32px;border-top:1px solid var(--line);background:var(--panel)}
+.setup-foot>div{display:flex;gap:10px}
+.setup-foot button{gap:6px;min-width:96px;justify-content:center}
+.setup-foot>.text-button{min-width:0;color:var(--text-muted)}
+@media(max-width:1100px){.setup-steps li:not([data-state=current]) .setup-step-name{display:none}.setup-steps li+li::before{width:14px}}
+@media(max-width:860px){.setup-body{padding:28px 20px 36px}.setup-foot{padding:12px 20px}}
+/* R027 你的角色: two big choices; the create wizard then fills the card. */
+.setup-character-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.setup-character-choice button{min-height:72px;font-size:15px}
+.setup-skip-note{color:var(--text-muted);font-size:12px}
+.setup-card .character-wizard.embedded{min-height:560px}
+.setup-foot>div{align-items:center}

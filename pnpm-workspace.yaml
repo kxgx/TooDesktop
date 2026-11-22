@@ -1,0 +1,13 @@
+packages:
+  - packages/*
+  - runtimes/*
+allowBuilds:
+  electron: true
+  esbuild: true
+  '@swc/core': true
+  openclaw: true
+  koffi: true
+  protobufjs: true
+  tree-sitter-bash: true
+  '@google/genai': false
+  electron-winstaller: false

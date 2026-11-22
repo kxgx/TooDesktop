@@ -1,0 +1,3914 @@
+{
+  "version": 2,
+  "template": false,
+  "source": "图零零素材包（不随开源版发布）",
+  "revision": 592,
+  "media": [
+    {
+      "outfitId": "academy-v1",
+      "key": "idle",
+      "id": "5a2ce9f1-c008-5790-b672-3227d0e63bba",
+      "file": "academy-v1/idle.mp4",
+      "name": "09_学院制服_石头剪刀布_标准脸2K.mp4",
+      "cell": "I4",
+      "bytes": 5496653,
+      "sha256": "d5d5e3754684ea13530bc69804a4e4ee6afd328ce460f9639971903df6a41b57",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 13890,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "rock-win",
+      "id": "1ca0700d-7f1e-59fa-9c2c-661688005d32",
+      "file": "academy-v1/rock-win.mp4",
+      "name": "01_学院服_石头赢_标准脸2K.mp4",
+      "cell": "J4",
+      "bytes": 3322025,
+      "sha256": "d6212532a1624e02b8d50ea1cb6c31507a46418132837fe9aa23646d31148997",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "rock-lose",
+      "id": "6b8e0d89-bf1a-5bf3-8b0d-c05946844a59",
+      "file": "academy-v1/rock-lose.mp4",
+      "name": "01_学院服_石头输_标准脸2K.mp4",
+      "cell": "K4",
+      "bytes": 2955963,
+      "sha256": "286cb1f10f2ac9132ecd99323b4ebe067f16d61cc0d2b2c777aa188324a02310",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 3167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "rock-tie",
+      "id": "8647085a-4dba-5381-8583-4f8c6c7c59b4",
+      "file": "academy-v1/rock-tie.mp4",
+      "name": "01_学院服_石头平局_标准脸2K.mp4",
+      "cell": "L4",
+      "bytes": 2630264,
+      "sha256": "e2974e8a0fb4bf535ad991ad12d68baf537902c39f03680ceb1a275ba51fa167",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "scissors-win",
+      "id": "73144405-0140-5ea4-957b-a4e2e30030e5",
+      "file": "academy-v1/scissors-win.mp4",
+      "name": "01_学院服_剪刀赢_标准脸2K.mp4",
+      "cell": "M4",
+      "bytes": 3130707,
+      "sha256": "3aecfe2d226c1ac57220c6818b1419fefdb810c36d566c1468e0a9b9bcc32ea7",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "scissors-lose",
+      "id": "1a571347-ba3a-5278-963d-5ba8df6d6ba5",
+      "file": "academy-v1/scissors-lose.mp4",
+      "name": "01_学院服_剪刀输_标准脸2K.mp4",
+      "cell": "N4",
+      "bytes": 2808067,
+      "sha256": "9722ee59e9b856449cd28855ba8a78ee09f96c909afbbc62cb2b3082b0414c47",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "scissors-tie",
+      "id": "b87c6214-a8e8-5423-843a-01cf4f1170cd",
+      "file": "academy-v1/scissors-tie.mp4",
+      "name": "01_学院服_剪刀平局_标准脸2K.mp4",
+      "cell": "O4",
+      "bytes": 2629481,
+      "sha256": "4dc4e2fe490beb000605f7610627bdf8b348573a5d5424100535b237506d0653",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3833,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "paper-win",
+      "id": "13dda48a-9534-559c-9453-87e0b1b9ce95",
+      "file": "academy-v1/paper-win.mp4",
+      "name": "01_学院服_布赢_标准脸2K.mp4",
+      "cell": "P4",
+      "bytes": 3582523,
+      "sha256": "48f5ba966af4ca01c6960a98582ae0d1d694712fe9ff90f28737ab0963b1a068",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "paper-lose",
+      "id": "61885848-841d-58bf-85ee-a9232b23158a",
+      "file": "academy-v1/paper-lose.mp4",
+      "name": "01_学院服_布输_标准脸2K.mp4",
+      "cell": "Q4",
+      "bytes": 3338239,
+      "sha256": "c25081dab665e4d90cc33da4e86fb9a551ee61f8409043f28112e2a101652623",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "academy-v1",
+      "key": "paper-tie",
+      "id": "f5f44947-d0f7-50cf-a207-4f09dd5d9719",
+      "file": "academy-v1/paper-tie.mp4",
+      "name": "01_学院服_布平局_标准脸2K.mp4",
+      "cell": "R4",
+      "bytes": 2828295,
+      "sha256": "2eaa7602245b48a677142aeb41af4802426e88e971a2510579753d7c21a936b7",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "idle",
+      "id": "7e35a0c1-ac94-55e0-95c8-ea44f742f3d1",
+      "file": "badminton-v1/idle.mp4",
+      "name": "07_蓝白运动裙_石头剪刀布_标准脸2K.mp4",
+      "cell": "I10",
+      "bytes": 2337484,
+      "sha256": "4f5f61e8f9fc363ad169c602b328a7897e60c9acb2951bfac07382b87fb804d7",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "rock-win",
+      "id": "8f2cde31-4c53-5e86-8833-a800ac901f82",
+      "file": "badminton-v1/rock-win.mp4",
+      "name": "05_运动_石头赢_标准脸2K.mp4",
+      "cell": "J10",
+      "bytes": 3262001,
+      "sha256": "e91cecaf1cfb7a68ad80931e5edb2986bc3ce00ff97ee21edecdf2e0ac29ccb5",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "rock-lose",
+      "id": "e4e93f3c-fe9b-5849-9da2-793350ece0c3",
+      "file": "badminton-v1/rock-lose.mp4",
+      "name": "05_运动_石头输_标准脸2K.mp4",
+      "cell": "K10",
+      "bytes": 3170210,
+      "sha256": "de73f11ffff05570cf6a016f81208fcdfe3d0023ee8cec03248c1261fcd39d57",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 11667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "rock-tie",
+      "id": "05f96e13-32cb-5aaa-9fed-8e5e2f7f8812",
+      "file": "badminton-v1/rock-tie.mp4",
+      "name": "05_运动_石头平局_标准脸2K.mp4",
+      "cell": "L10",
+      "bytes": 2108332,
+      "sha256": "36dfc9c07600f94e52db04966d44f29291629bf6812bb9910a36f5ab3d64e421",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 10500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "scissors-win",
+      "id": "c599ee27-a388-58cf-872a-63b2bd263390",
+      "file": "badminton-v1/scissors-win.mp4",
+      "name": "05_运动_剪刀赢_标准脸2K.mp4",
+      "cell": "M10",
+      "bytes": 2811640,
+      "sha256": "195aa6b36a2b5cabeb07cfe58e98ded81a3927d84afdf5f608058656a3d9aa14",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 2000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "scissors-lose",
+      "id": "559ad522-db17-55c9-a841-40c0c18c18fa",
+      "file": "badminton-v1/scissors-lose.mp4",
+      "name": "05_运动_剪刀输_标准脸2K.mp4",
+      "cell": "N10",
+      "bytes": 3096854,
+      "sha256": "356efdf21a06cad5472ee6339c6c42912d072743c67cb996a9c9e87523618bd4",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 12000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "scissors-tie",
+      "id": "6a87efe2-9743-5555-af26-1e297e28ef1c",
+      "file": "badminton-v1/scissors-tie.mp4",
+      "name": "05_运动_剪刀平局_标准脸2K.mp4",
+      "cell": "O10",
+      "bytes": 2944334,
+      "sha256": "20147104ea7ee8e92758fefa7880fe4ca71d695868812eac13d756052b8cd6cc",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 10500,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "paper-win",
+      "id": "e9e64973-41d5-5ae2-8360-844c952aad43",
+      "file": "badminton-v1/paper-win.mp4",
+      "name": "05_运动_布赢_标准脸2K.mp4",
+      "cell": "P10",
+      "bytes": 3005173,
+      "sha256": "af66429fad46fd2a3454268c4131e1deea8942396e4b6b3ac9eee3dca2f8481e",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 6000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "paper-lose",
+      "id": "2f51ae80-c170-5574-823e-4082a76dcaa2",
+      "file": "badminton-v1/paper-lose.mp4",
+      "name": "05_运动_布输_标准脸2K.mp4",
+      "cell": "Q10",
+      "bytes": 3900958,
+      "sha256": "55660bb46771d6fc98a60610eeb385cb8b7dc6224aa7084e7c97e5dee70989bb",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 11500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "badminton-v1",
+      "key": "paper-tie",
+      "id": "364452cc-d46c-5322-8291-d5e12037badb",
+      "file": "badminton-v1/paper-tie.mp4",
+      "name": "05_运动_布平局_标准脸2K.mp4",
+      "cell": "R10",
+      "bytes": 2754428,
+      "sha256": "259979e680a58d955e8807f3c8a7b1fa1dc3fba51df7dfa84aa97ee1be1a0e02",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "idle",
+      "id": "c0da55a6-d62e-5e80-a489-8812c343c519",
+      "file": "chef-v1/idle.mp4",
+      "name": "01_厨师服_石头剪刀布_标准脸2K.mp4",
+      "cell": "I11",
+      "bytes": 2129083,
+      "sha256": "b31f3b4573e4857680c6fca1f434fb8e36f245511c842fa7df0e3f004ebb92d9",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "rock-win",
+      "id": "45ad92f4-daa2-5dc3-b9c1-b83b55f114f1",
+      "file": "chef-v1/rock-win.mp4",
+      "name": "02_厨师_石头赢_标准脸2K.mp4",
+      "cell": "J11",
+      "bytes": 3099605,
+      "sha256": "2821b52799aca43a7036caf198adbed69b59a9a546de6253d31052d119413321",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "rock-lose",
+      "id": "465fab9e-21ce-5688-96a9-f647b5011fa0",
+      "file": "chef-v1/rock-lose.mp4",
+      "name": "02_厨师_石头输_标准脸2K.mp4",
+      "cell": "K11",
+      "bytes": 2944317,
+      "sha256": "5d2a080fb4b488e74fcf4533c469a1b167b9117095dcec68a31d42ff3c416bc0",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 5833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "rock-tie",
+      "id": "c5e3a64b-920a-5d8f-b135-7d6b487473b7",
+      "file": "chef-v1/rock-tie.mp4",
+      "name": "02_厨师_石头平局_标准脸2K.mp4",
+      "cell": "L11",
+      "bytes": 2177619,
+      "sha256": "180a5cc60f9886659be2919d858bdea00c0cb8758f725d361577478c5bdec9c9",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 4833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "scissors-win",
+      "id": "7fc1519f-db80-573b-b523-c21886ebeb9d",
+      "file": "chef-v1/scissors-win.mp4",
+      "name": "02_厨师_剪刀赢_标准脸2K.mp4",
+      "cell": "M11",
+      "bytes": 3187151,
+      "sha256": "d4fe595a6d2c9763e0f9544cf249ad66281b7bb07c17af633e4a8fb77901b91f",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "scissors-lose",
+      "id": "026ff084-ea9c-5f24-acc1-da218bbb24ad",
+      "file": "chef-v1/scissors-lose.mp4",
+      "name": "02_厨师_剪刀输_标准脸2K.mp4",
+      "cell": "N11",
+      "bytes": 2484833,
+      "sha256": "ef4aff9ce270416a6376ff70a0d14cd1c675e09cc8ba08c3fcab7259ef8fa636",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "scissors-tie",
+      "id": "62b1c527-40a9-550b-a3b6-0862d3a80cdf",
+      "file": "chef-v1/scissors-tie.mp4",
+      "name": "02_厨师_剪刀平局_标准脸2K.mp4",
+      "cell": "O11",
+      "bytes": 2494725,
+      "sha256": "ac55432011a6668a6562bf04178bc3511056c8099695da844530e3b1eb60aae5",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 2000,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "paper-win",
+      "id": "c5b9c338-fa75-593a-b060-e2ca4c10022b",
+      "file": "chef-v1/paper-win.mp4",
+      "name": "02_厨师_布赢_标准脸2K.mp4",
+      "cell": "P11",
+      "bytes": 3108489,
+      "sha256": "0bd754598c80083a8e2451bad2a6c4a5d63a2b08849323310f503b5ae9639147",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "paper-lose",
+      "id": "6d0b9168-fef6-5519-89b2-c5265b81eab4",
+      "file": "chef-v1/paper-lose.mp4",
+      "name": "02_厨师_布输_标准脸2K.mp4",
+      "cell": "Q11",
+      "bytes": 3082792,
+      "sha256": "4379681dfdb31bd7da3f1d7c25ca0b61923f1f0c4ee4492d6a7acb586c26977c",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chef-v1",
+      "key": "paper-tie",
+      "id": "67ac96d6-1a00-5a41-bf15-8c7a91185cd1",
+      "file": "chef-v1/paper-tie.mp4",
+      "name": "02_厨师_布平局_标准脸2K.mp4",
+      "cell": "R11",
+      "bytes": 2761506,
+      "sha256": "67146bfe4ab9e29931b98945f9c5b7a208adfabec92a08323d39ea3b2a144f63",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "idle",
+      "id": "6ac9299c-7931-5417-86ec-bdfb0e24d67c",
+      "file": "chess-v1/idle.mp4",
+      "name": "06_黑白拼色裙_石头剪刀布_标准脸2K.mp4",
+      "cell": "I13",
+      "bytes": 5083279,
+      "sha256": "8e6fb382ecdb7bba96f114f7b8246461d5e583687836c4dcc9b83ffd71ecda08",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 13890,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "rock-win",
+      "id": "7b685afe-930c-5732-a62b-e00794491f0b",
+      "file": "chess-v1/rock-win.mp4",
+      "name": "04_黑白_石头赢_标准脸2K.mp4",
+      "cell": "J13",
+      "bytes": 3412127,
+      "sha256": "400c39f475a6923c3cd2c7ddc2e9d2a9316a41df29b6e2583c9fcdd5a2740fac",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 1500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "rock-lose",
+      "id": "1cc48d10-1867-57a8-94f1-a8a2d3e3e2af",
+      "file": "chess-v1/rock-lose.mp4",
+      "name": "04_黑白_石头输_标准脸2K.mp4",
+      "cell": "K13",
+      "bytes": 2815345,
+      "sha256": "216d3dbcf16aa78ef2ed77ee7906142f3b6b06f95c9e92dfe208957ab962d7e8",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 4333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "rock-tie",
+      "id": "23f6d55d-8d2f-5873-a9e6-035e704063c9",
+      "file": "chess-v1/rock-tie.mp4",
+      "name": "04_黑白_石头平局_标准脸2K.mp4",
+      "cell": "L13",
+      "bytes": 2147925,
+      "sha256": "413c2939edb70ffbefab87169e9051422a2f7b98f1173e636d81ea5ecadf37c1",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 7000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "scissors-win",
+      "id": "3d5c6ea0-a550-50f7-bc17-2e5bdc6b7460",
+      "file": "chess-v1/scissors-win.mp4",
+      "name": "04_黑白_剪刀赢_标准脸2K.mp4",
+      "cell": "M13",
+      "bytes": 3525514,
+      "sha256": "8fa0473628794e934a1dc8447a25e965306d1f66303d6216b3ad98de03db74f2",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "scissors-lose",
+      "id": "8fd4e0a5-c37f-5c2d-bdbd-d10e1077c770",
+      "file": "chess-v1/scissors-lose.mp4",
+      "name": "04_黑白_剪刀输_标准脸2K.mp4",
+      "cell": "N13",
+      "bytes": 2678486,
+      "sha256": "3684c4f2e412cce8544a284c653020de9d8589e246ba266a5a6c1b6b9061d12e",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "scissors-tie",
+      "id": "7fe98a79-b38a-5def-8316-16f7401ab9f4",
+      "file": "chess-v1/scissors-tie.mp4",
+      "name": "04_黑白_剪刀平局_标准脸2K.mp4",
+      "cell": "O13",
+      "bytes": 2612587,
+      "sha256": "5b2c31c934b43e78d57d624505539aa26be6414b48d669c17c15a714cec01df5",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 1500,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "paper-win",
+      "id": "eeb1e123-6575-519f-b1d4-915067828992",
+      "file": "chess-v1/paper-win.mp4",
+      "name": "04_黑白_布赢_标准脸2K.mp4",
+      "cell": "P13",
+      "bytes": 3100431,
+      "sha256": "9ae74803b96b8a8f4328d431e20567d853ce95029ba47ff523724aefca660ebe",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "paper-lose",
+      "id": "aa7b303f-64b5-5b56-9c1f-548781b32593",
+      "file": "chess-v1/paper-lose.mp4",
+      "name": "04_黑白_布输_标准脸2K.mp4",
+      "cell": "Q13",
+      "bytes": 3178602,
+      "sha256": "73e1a826387a0b7383c8eaa14a004739ff6d69f5d4df3f26f2391a05fdc61e1f",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 1500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "chess-v1",
+      "key": "paper-tie",
+      "id": "f6831ae1-2833-5e4a-bc4a-5d927233b094",
+      "file": "chess-v1/paper-tie.mp4",
+      "name": "04_黑白_布平局_标准脸2K.mp4",
+      "cell": "R13",
+      "bytes": 2936018,
+      "sha256": "271e9ee0ed6f23839b08158407a41e430d0f88f3bb59afa05116ea4d2b312774",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 1500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "idle",
+      "id": "56d2b1cb-a7b0-5b41-86e4-283fd915b2d3",
+      "file": "equestrian-v1/idle.mp4",
+      "name": "02_骑马装_石头剪刀布_标准脸2K.mp4",
+      "cell": "I12",
+      "bytes": 2464556,
+      "sha256": "194a4ad3250c07fab1e77bdba2ec22fc9b415e0bcbe0dbf66ad7153b203acaeb",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "rock-win",
+      "id": "6882e4d3-41ed-5167-a4ab-bac17a6b537a",
+      "file": "equestrian-v1/rock-win.mp4",
+      "name": "03_骑装_石头赢_标准脸2K.mp4",
+      "cell": "J12",
+      "bytes": 3426267,
+      "sha256": "722f5912db3004157cc7557bd6eb01328e51231765f0c3c9a0064b6c35a90a1a",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 5833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "rock-lose",
+      "id": "f2f61eec-1571-5ac1-a386-c715c6340959",
+      "file": "equestrian-v1/rock-lose.mp4",
+      "name": "03_骑装_石头输_标准脸2K.mp4",
+      "cell": "K12",
+      "bytes": 3374144,
+      "sha256": "a90f32de8e84715f685d55aec9c991f74a3f8fd4c98fd159f760f2909e77c884",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 9667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "rock-tie",
+      "id": "d0e72252-836a-5ca8-807b-0e24ae39e1f4",
+      "file": "equestrian-v1/rock-tie.mp4",
+      "name": "03_骑装_石头平局_标准脸2K.mp4",
+      "cell": "L12",
+      "bytes": 2231113,
+      "sha256": "2fc646a9cd60b5c7375744d6a30d0d155774b2bc045a7a2aa626ce14385e9227",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 6500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "scissors-win",
+      "id": "1397376c-ec47-5340-91d1-3a2cea3b40ba",
+      "file": "equestrian-v1/scissors-win.mp4",
+      "name": "03_骑装_剪刀赢_标准脸2K.mp4",
+      "cell": "M12",
+      "bytes": 3736835,
+      "sha256": "df820ced0f6046d86fb73a7f91cc3a081affb8600fbe59121f6bae20231fbdcd",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "scissors-lose",
+      "id": "ec6d7f01-114f-5aaf-94af-e8afd4852618",
+      "file": "equestrian-v1/scissors-lose.mp4",
+      "name": "03_骑装_剪刀输_标准脸2K.mp4",
+      "cell": "N12",
+      "bytes": 2960268,
+      "sha256": "5a587d8e1bcae31e7ea10c724dba2b8640a850372a563085f8917eea53edc53a",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "scissors-tie",
+      "id": "c6d0059e-2427-5c25-b9c8-7470a564389c",
+      "file": "equestrian-v1/scissors-tie.mp4",
+      "name": "03_骑装_剪刀平局_标准脸2K.mp4",
+      "cell": "O12",
+      "bytes": 2722381,
+      "sha256": "7751c6c8a030ffd15f90943c821834bdbeed4cba382e10e635c1f06932302b60",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 1333,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "paper-win",
+      "id": "835cc878-4def-5099-8dc5-48267d2982ea",
+      "file": "equestrian-v1/paper-win.mp4",
+      "name": "03_骑装_布赢_标准脸2K.mp4",
+      "cell": "P12",
+      "bytes": 3583438,
+      "sha256": "c308922382a2cc0111213be77b484b4a401b82946081af24bec7304a18478773",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "paper-lose",
+      "id": "61be095e-7fdf-5f3a-ad6c-b96020bbbef1",
+      "file": "equestrian-v1/paper-lose.mp4",
+      "name": "03_骑装_布输_标准脸2K.mp4",
+      "cell": "Q12",
+      "bytes": 2980888,
+      "sha256": "1ad2ae7ce0a1c61b7acb793578407757deb40e3e6fbbc62ae5d089b094d74a85",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "key": "paper-tie",
+      "id": "eea3bc57-1b08-5df0-9a55-d101bb61020c",
+      "file": "equestrian-v1/paper-tie.mp4",
+      "name": "03_骑装_布平局_标准脸2K.mp4",
+      "cell": "R12",
+      "bytes": 3215955,
+      "sha256": "4e70e52b55d3fb33cebb04b5f72c90478c663ab1db2646422a1ca28579feb935",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "idle",
+      "id": "d5b2d8bd-3719-59b5-bf74-4d5fbe6f20cc",
+      "file": "fairy-v1/idle.mp4",
+      "name": "04_叶翼精灵裙_石头剪刀布_标准脸2K.mp4",
+      "cell": "I9",
+      "bytes": 3091607,
+      "sha256": "6f6807f33233243115933cdb535995bf13000611247e06ebb9157ecb8a2b3e22",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "rock-win",
+      "id": "698c0e6a-6ef4-589a-9f96-21290971e924",
+      "file": "fairy-v1/rock-win.mp4",
+      "name": "10_精灵_石头赢_标准脸2K.mp4",
+      "cell": "J9",
+      "bytes": 4227652,
+      "sha256": "03351ac69c567c597728c00ab40240a66e385d89392dc31d40c37866a3a3a07b",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 9000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "rock-lose",
+      "id": "41d60860-ebe4-59a5-b35a-ebfff6bedf20",
+      "file": "fairy-v1/rock-lose.mp4",
+      "name": "10_精灵_石头输_标准脸2K.mp4",
+      "cell": "K9",
+      "bytes": 4383216,
+      "sha256": "683dc33c9e4b19f55f500b71fc70200b447156f2a902cff2e615e40e95bf49b3",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 4333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "rock-tie",
+      "id": "a8eac44c-858d-518e-af42-5de116cbb79d",
+      "file": "fairy-v1/rock-tie.mp4",
+      "name": "10_精灵_石头平局_标准脸2K.mp4",
+      "cell": "L9",
+      "bytes": 2466728,
+      "sha256": "37cc1c6abcd8d324e9863c365374cc0ed242740cbf1d26f545b6f4490eee8fc5",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 6333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "scissors-win",
+      "id": "635b183a-0d86-58b6-8160-dfaa43517669",
+      "file": "fairy-v1/scissors-win.mp4",
+      "name": "10_精灵_剪刀赢_标准脸2K.mp4",
+      "cell": "M9",
+      "bytes": 3574280,
+      "sha256": "7f1925f8327b9d86865d61a1bc17e76431787ae129cb1500324354816410f169",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "scissors-lose",
+      "id": "819e3c81-678f-5fa5-a704-6be8771a84a2",
+      "file": "fairy-v1/scissors-lose.mp4",
+      "name": "10_精灵_剪刀输_标准脸2K.mp4",
+      "cell": "N9",
+      "bytes": 3270086,
+      "sha256": "64ab6c643cc7864e582111677419769205ab89c6eeb72c9dfe46c6d0ec9e279c",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "scissors-tie",
+      "id": "a6388824-32fb-51ee-91da-a5dea4aba01e",
+      "file": "fairy-v1/scissors-tie.mp4",
+      "name": "10_精灵_剪刀平局_标准脸2K.mp4",
+      "cell": "O9",
+      "bytes": 2981610,
+      "sha256": "b7135659543ed75603def5a45efccfedec1b8b45769157c21bec27df41332277",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 6333,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "paper-win",
+      "id": "20fb3690-c2b6-56ad-841a-22b365f0d2f3",
+      "file": "fairy-v1/paper-win.mp4",
+      "name": "10_精灵_布赢_标准脸2K.mp4",
+      "cell": "P9",
+      "bytes": 3580752,
+      "sha256": "d60afcf184d6efd28f9e153154c9e9f9a609a8a876b0ab186f167a0d26ce221d",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "paper-lose",
+      "id": "dca0dbef-2c27-5a76-aef5-fb26f730f400",
+      "file": "fairy-v1/paper-lose.mp4",
+      "name": "10_精灵_布输_标准脸2K.mp4",
+      "cell": "Q9",
+      "bytes": 3198521,
+      "sha256": "c6ee20f27d567bc02b9c08998e5f02416c7979fedee8fff4158173181a906b38",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 5000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "fairy-v1",
+      "key": "paper-tie",
+      "id": "28c0508f-463a-5c75-b54d-dbf062c5398d",
+      "file": "fairy-v1/paper-tie.mp4",
+      "name": "10_精灵_布平局_标准脸2K.mp4",
+      "cell": "R9",
+      "bytes": 3132777,
+      "sha256": "c24400417afd0ccaaeb00d5fde4d1e9e40c5887f28faa5cdc12aa0d7c916d3dd",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "idle",
+      "id": "887c3808-359b-578f-9c91-eff7ad14eeb5",
+      "file": "festival-v1/idle.mp4",
+      "name": "10_朱红国风裙_石头剪刀布_标准脸2K.mp4",
+      "cell": "I8",
+      "bytes": 2734907,
+      "sha256": "7952ff95dd61d475265484756652bef465cf2d57e39391d67c22cbaf9ff34fe0",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "rock-win",
+      "id": "b6d8f09d-b966-557d-b104-230ddb90a4ce",
+      "file": "festival-v1/rock-win.mp4",
+      "name": "12_中式_石头赢_标准脸2K.mp4",
+      "cell": "J8",
+      "bytes": 4343533,
+      "sha256": "fdac7c4f2804dc805cc6f30fa2339ff8b5e569d1535981acae3213cc3aede5ed",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "rock-lose",
+      "id": "b664cee0-b804-55a4-892c-10c8f6845bf7",
+      "file": "festival-v1/rock-lose.mp4",
+      "name": "12_中式_石头输_标准脸2K.mp4",
+      "cell": "K8",
+      "bytes": 3328321,
+      "sha256": "d274aba105536665f39c81c3a01e818e0ccf64a39e399a7dc277e10b3bdf5a91",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 5167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "rock-tie",
+      "id": "8e451125-cabc-506a-8416-4d325d60a7f4",
+      "file": "festival-v1/rock-tie.mp4",
+      "name": "12_中式_石头平局_标准脸2K.mp4",
+      "cell": "L8",
+      "bytes": 3205213,
+      "sha256": "ca947a311ed4ba0aa9679abff2091e8120117afcee11d96ec50f9fc74a1fba6f",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 1500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "scissors-win",
+      "id": "5e9f6919-d426-5394-91e3-aef31045887e",
+      "file": "festival-v1/scissors-win.mp4",
+      "name": "12_中式_剪刀赢_标准脸2K.mp4",
+      "cell": "M8",
+      "bytes": 3904373,
+      "sha256": "43ca8a4fe30d8f6434dcc0f13c14cbd10363689ee402c81c73ba09788cff9d23",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "scissors-lose",
+      "id": "15829d9a-abca-5761-8530-4431ec93a508",
+      "file": "festival-v1/scissors-lose.mp4",
+      "name": "12_中式_剪刀输_标准脸2K.mp4",
+      "cell": "N8",
+      "bytes": 3598727,
+      "sha256": "b20cc09b8572505b675b5d43d467059fda76d6a49c304a9b690949af6659d1b5",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 10000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "scissors-tie",
+      "id": "edc83830-4ecd-5d8b-ab37-e0968f6f9b16",
+      "file": "festival-v1/scissors-tie.mp4",
+      "name": "12_中式_剪刀平局_标准脸2K.mp4",
+      "cell": "O8",
+      "bytes": 2993394,
+      "sha256": "1e5e2e612c470e47107f017e39b43280ec80b8ad1ffd6555cbe1747fa27630e3",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "paper-win",
+      "id": "9ad9908a-12a2-5bd5-ae02-6d166e9cb317",
+      "file": "festival-v1/paper-win.mp4",
+      "name": "12_中式_布赢_标准脸2K.mp4",
+      "cell": "P8",
+      "bytes": 3917521,
+      "sha256": "7f6b6caca6de254195ecbcc08c2dddba3a85b71b2f999c1f632bd0b1112e9846",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "paper-lose",
+      "id": "4d6d4640-bde7-576d-93f6-f563ba58a323",
+      "file": "festival-v1/paper-lose.mp4",
+      "name": "12_中式_布输_标准脸2K.mp4",
+      "cell": "Q8",
+      "bytes": 3867099,
+      "sha256": "ce31f8e6c85d119d7f9d216781ec85c95f0dfe6cb17f88742537e89da6bf986c",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "festival-v1",
+      "key": "paper-tie",
+      "id": "2069dfbd-452b-5960-88ba-a1d34d9ca79f",
+      "file": "festival-v1/paper-tie.mp4",
+      "name": "12_中式_布平局_标准脸2K.mp4",
+      "cell": "R8",
+      "bytes": 3444556,
+      "sha256": "2813d2b05deb10076291f098aa0bca722cc861d62d85a63f414b99ec63785b1f",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "idle",
+      "id": "9abf89b1-4663-519f-88b5-3db3d01d3f38",
+      "file": "forest-v1/idle.mp4",
+      "name": "11_工装夹克_石头剪刀布_标准脸2K.mp4",
+      "cell": "I5",
+      "bytes": 2553553,
+      "sha256": "16776e49bfe9a4c65ea5623584706fa211490ea9c457f9c0b0f8eeccd84ac199",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "rock-win",
+      "id": "a4dddcf9-71ee-5ec6-aa62-dcd635599658",
+      "file": "forest-v1/rock-win.mp4",
+      "name": "13_工装_石头赢_标准脸2K.mp4",
+      "cell": "J5",
+      "bytes": 3781990,
+      "sha256": "e246867dadbddc9cb033708d536ed77f3339a0fcb9e1718e4087869ce50d569b",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "rock-lose",
+      "id": "862dcdf2-adcb-5fd1-bf66-b75fba420020",
+      "file": "forest-v1/rock-lose.mp4",
+      "name": "13_工装_石头输_标准脸2K.mp4",
+      "cell": "K5",
+      "bytes": 3038883,
+      "sha256": "fe3b452b3cad0b08115cd9485ef1ce96657dad9da25e451cf95713f0df2402a5",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 2833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "rock-tie",
+      "id": "5196f2b9-5b47-5d32-b44b-1fa7f95f9834",
+      "file": "forest-v1/rock-tie.mp4",
+      "name": "13_工装_石头平局_标准脸2K.mp4",
+      "cell": "L5",
+      "bytes": 2821054,
+      "sha256": "0e57d50e9467023ea8857101c066dbd1e14cbc36b2ff0c5f5fe5fd0b12cf8775",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 10500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "scissors-win",
+      "id": "3e01f6a2-ef43-5b04-9055-5a2b6f023dff",
+      "file": "forest-v1/scissors-win.mp4",
+      "name": "13_工装_剪刀赢_标准脸2K.mp4",
+      "cell": "M5",
+      "bytes": 3704888,
+      "sha256": "04057c9d8df2a7b04eea71c7e1384faaef3b127d546a19f52dd6cc8f25694da6",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "scissors-lose",
+      "id": "bb361893-4878-53f0-b844-6e6b52e16484",
+      "file": "forest-v1/scissors-lose.mp4",
+      "name": "13_工装_剪刀输_标准脸2K.mp4",
+      "cell": "N5",
+      "bytes": 3208828,
+      "sha256": "e9b8d053e8df90d05fd030a6ca8334a7ee0614ebdc1d305e97c574a6e54634bc",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "scissors-tie",
+      "id": "5a6c6887-d2fd-5435-83b8-ffd609c7aa31",
+      "file": "forest-v1/scissors-tie.mp4",
+      "name": "13_工装_剪刀平局_标准脸2K.mp4",
+      "cell": "O5",
+      "bytes": 2991322,
+      "sha256": "6f1133af58e8a522d0a59a17c2dfd5c474e214455967af1cfca7c38738aa0aa9",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3667,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "paper-win",
+      "id": "baf0d326-09ba-55fe-950b-f59e19054b61",
+      "file": "forest-v1/paper-win.mp4",
+      "name": "13_工装_布赢_标准脸2K.mp4",
+      "cell": "P5",
+      "bytes": 3444924,
+      "sha256": "a998569fc5566b9ba1e9d2de19c923e972bc635013a6a311fddf9360c264733f",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "paper-lose",
+      "id": "1e10fea2-2869-5ce4-9187-e3141e7914a0",
+      "file": "forest-v1/paper-lose.mp4",
+      "name": "13_工装_布输_标准脸2K.mp4",
+      "cell": "Q5",
+      "bytes": 3543648,
+      "sha256": "88178aec6b362d131f2e9cbb215a6060439c53e28cd4dc31c3dddeef8cb2ba94",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "forest-v1",
+      "key": "paper-tie",
+      "id": "a56da4c7-a83a-5e23-9552-c309f6ba9859",
+      "file": "forest-v1/paper-tie.mp4",
+      "name": "13_工装_布平局_标准脸2K.mp4",
+      "cell": "R5",
+      "bytes": 3079481,
+      "sha256": "6ba1aa92aaccbe1cc01edac6bfe97903140f75a07a0785b4ec053b3feb4563a6",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "idle",
+      "id": "a6867fe6-8a0d-5da7-93b6-cc992cf51dd3",
+      "file": "neko-v1/idle.mp4",
+      "name": "12_猫爪耳机装_石头剪刀布_标准脸2K.mp4",
+      "cell": "I14",
+      "bytes": 2891546,
+      "sha256": "483e3b0031a3bac20eda1f2f2ae950230e60e8ad1d1d95163e2798f2f526acc8",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "rock-win",
+      "id": "35201537-0e68-5d15-863b-9973a7d031bd",
+      "file": "neko-v1/rock-win.mp4",
+      "name": "09_猫耳_石头赢_标准脸2K.mp4",
+      "cell": "J14",
+      "bytes": 4002403,
+      "sha256": "81d3aea63f7c91736efec845743a52b99c23eb6297137f3edeed7e2eaced592a",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "rock-lose",
+      "id": "8f48a825-9797-5592-9a2d-4ff886c515e2",
+      "file": "neko-v1/rock-lose.mp4",
+      "name": "09_猫耳_石头输_标准脸2K.mp4",
+      "cell": "K14",
+      "bytes": 3478679,
+      "sha256": "6b4205e063cbe16f4271fe9a3479f283c20416393204bf3716e2b8be5e260390",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 5333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "rock-tie",
+      "id": "4974f932-67c5-5980-b410-63b734ad5628",
+      "file": "neko-v1/rock-tie.mp4",
+      "name": "09_猫耳_石头平局_标准脸2K.mp4",
+      "cell": "L14",
+      "bytes": 2619415,
+      "sha256": "9fd48468747d76d92deaf93ab60275083a3f2728be24e4b8588c756ad1706dc0",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 2833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "scissors-win",
+      "id": "0cd040ce-fdb3-51da-9ca3-e56ba6e5e059",
+      "file": "neko-v1/scissors-win.mp4",
+      "name": "09_猫耳_剪刀赢_标准脸2K.mp4",
+      "cell": "M14",
+      "bytes": 3990705,
+      "sha256": "e1c0dd83cd03f1de1f9bde37b8990b7247735ecd0b8d59bb38f34bacdbb8f543",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "scissors-lose",
+      "id": "989fb3ef-e952-5573-b88d-61201358fecc",
+      "file": "neko-v1/scissors-lose.mp4",
+      "name": "09_猫耳_剪刀输_标准脸2K.mp4",
+      "cell": "N14",
+      "bytes": 4023818,
+      "sha256": "9de112b593f481b798150dc288f6857b1881bdc1aa16961d3e7d1334e710a272",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 9500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "scissors-tie",
+      "id": "1cc78f2f-3106-5522-bfb9-fcef09e17252",
+      "file": "neko-v1/scissors-tie.mp4",
+      "name": "09_猫耳_剪刀平局_标准脸2K.mp4",
+      "cell": "O14",
+      "bytes": 2937961,
+      "sha256": "91f2a251c56fc44a8c6877764dd01fb70284dcf5ca0e953100e9c20777b3b1a0",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7167,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "paper-win",
+      "id": "fc586c5a-fd93-5bc6-a3b1-4fa1b693502c",
+      "file": "neko-v1/paper-win.mp4",
+      "name": "09_猫耳_布赢_标准脸2K.mp4",
+      "cell": "P14",
+      "bytes": 3856373,
+      "sha256": "4d6fa0fe592fde17dff98feba9165b10164abececc7822049ba2e2ffe3778f46",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "paper-lose",
+      "id": "b7d04661-5398-5e01-8fc0-149dad2f4584",
+      "file": "neko-v1/paper-lose.mp4",
+      "name": "09_猫耳_布输_标准脸2K.mp4",
+      "cell": "Q14",
+      "bytes": 4065378,
+      "sha256": "a201b3c6d56e5d63c9b62ed3c2c31c6ee325a74814d6cc33995764fae1449b8a",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 9167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "neko-v1",
+      "key": "paper-tie",
+      "id": "c9810197-dbf4-5aa0-b28a-fe3b98dc50b9",
+      "file": "neko-v1/paper-tie.mp4",
+      "name": "09_猫耳_布平局_标准脸2K.mp4",
+      "cell": "R14",
+      "bytes": 3647347,
+      "sha256": "472d00185d90b147cd3133bdd8f3d580c6cb6636cbd698fb2e2ecb99a1c643de",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "idle",
+      "id": "9529c5a6-9775-576e-8732-385690a5750d",
+      "file": "rabbit-v1/idle.mp4",
+      "name": "03_兔耳外套_石头剪刀布_标准脸2K.mp4",
+      "cell": "I15",
+      "bytes": 2589893,
+      "sha256": "bd92a739f437cf424424143471d8a855391552ba8878bd451ae0f71b0d86b7cf",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "rock-win",
+      "id": "662793b2-1b4b-5df2-9ab2-e64ec1930483",
+      "file": "rabbit-v1/rock-win.mp4",
+      "name": "11_兔耳_石头赢_标准脸2K.mp4",
+      "cell": "J15",
+      "bytes": 3676311,
+      "sha256": "5e94f92e676e4fdda0819f61648713e80fe1c1eaf46a429b1d17d865458bf9a3",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 8500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "rock-lose",
+      "id": "0595c5b7-3d60-515f-8267-d7d1d3ffb2e9",
+      "file": "rabbit-v1/rock-lose.mp4",
+      "name": "11_兔耳_石头输_标准脸2K.mp4",
+      "cell": "K15",
+      "bytes": 3451944,
+      "sha256": "dea9a182ade9c41eb2a4a53b15c8c08bdb4106b4f77b2a709b0e4ad98e2c1ab7",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 10333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "rock-tie",
+      "id": "e935aaa2-267f-5322-b32f-61b2ca8913d9",
+      "file": "rabbit-v1/rock-tie.mp4",
+      "name": "11_兔耳_石头平局_标准脸2K.mp4",
+      "cell": "L15",
+      "bytes": 2632661,
+      "sha256": "06f4eb1f505c204cdb6dd2256bbd66cf764ac2375252bcb8a63bcdc1a0888807",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "scissors-win",
+      "id": "6074df2d-5e79-5b44-8eb7-34a887cb763a",
+      "file": "rabbit-v1/scissors-win.mp4",
+      "name": "11_兔耳_剪刀赢_标准脸2K.mp4",
+      "cell": "M15",
+      "bytes": 3495514,
+      "sha256": "4b349d99ddb7503cca62c8ab05318fa22739b28b6635c01182e1bb735bc500af",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "scissors-lose",
+      "id": "0bcea013-7a54-5b68-a48a-da3e78a892b1",
+      "file": "rabbit-v1/scissors-lose.mp4",
+      "name": "11_兔耳_剪刀输_标准脸2K.mp4",
+      "cell": "N15",
+      "bytes": 2873267,
+      "sha256": "56c84628da41a86dd716a464ee421e3797bfe47e29b81e37d027377a7352de86",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 1167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "scissors-tie",
+      "id": "791bb923-9d51-523f-9de3-55338ddd36ed",
+      "file": "rabbit-v1/scissors-tie.mp4",
+      "name": "11_兔耳_剪刀平局_标准脸2K.mp4",
+      "cell": "O15",
+      "bytes": 3032982,
+      "sha256": "464c3836828d0aff856e76d33bfd0ca354b9acb3fe8169356203db5b7ae60142",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "paper-win",
+      "id": "849affc9-660b-5afe-81af-ce8b913661b7",
+      "file": "rabbit-v1/paper-win.mp4",
+      "name": "11_兔耳_布赢_标准脸2K.mp4",
+      "cell": "P15",
+      "bytes": 3496455,
+      "sha256": "dbdc26cd0853a2284f16f4e8b8fb82edd1e09867037a45d058fde30964a12e1a",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "paper-lose",
+      "id": "24bc3089-9cf5-568e-b2b0-d00886f552c8",
+      "file": "rabbit-v1/paper-lose.mp4",
+      "name": "11_兔耳_布输_标准脸2K.mp4",
+      "cell": "Q15",
+      "bytes": 3404744,
+      "sha256": "4c2f7a39084908f05f052ccc301c8fc187fc07f3d148c88f314b3af3cb5abf24",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4000,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "key": "paper-tie",
+      "id": "9008799d-f61d-5c58-923f-46e4336c2f42",
+      "file": "rabbit-v1/paper-tie.mp4",
+      "name": "11_兔耳_布平局_标准脸2K.mp4",
+      "cell": "R15",
+      "bytes": 3307637,
+      "sha256": "31dc12b7ac8e94644e66d3e5dbb92db0db9ff50591eba881811d5c0fd6ef1f57",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "idle",
+      "id": "e6c684ac-5171-5f1d-9159-b06c2f88f2cd",
+      "file": "retro-v1/idle.mp4",
+      "name": "13_贝雷帽风衣_石头剪刀布_标准脸2K.mp4",
+      "cell": "I6",
+      "bytes": 5216896,
+      "sha256": "39fe67363569afcf64257e84326cd0743762e840f25ac3e8a20dbfee46b5050d",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 13890,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "rock-win",
+      "id": "51dae870-fe9e-555a-a522-933b1b31a5c1",
+      "file": "retro-v1/rock-win.mp4",
+      "name": "08_风衣_石头赢_标准脸2K.mp4",
+      "cell": "J6",
+      "bytes": 3716793,
+      "sha256": "f8f2f75164595ba63f55cccc6c8964616656251d3c9e3641e33bb117cc4d4de7",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 6667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "rock-lose",
+      "id": "fb0d51e5-f02e-5488-9ab1-e5c0e545448d",
+      "file": "retro-v1/rock-lose.mp4",
+      "name": "08_风衣_石头输_标准脸2K.mp4",
+      "cell": "K6",
+      "bytes": 3136107,
+      "sha256": "b4d5987e409f0975ce1c40e7537991c16ea0637a968eb8d6e2c8d5f84b418135",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 9500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "rock-tie",
+      "id": "52651d6e-105c-5f96-a51d-38664d3ffc05",
+      "file": "retro-v1/rock-tie.mp4",
+      "name": "08_风衣_石头平局_标准脸2K.mp4",
+      "cell": "L6",
+      "bytes": 2260544,
+      "sha256": "2d5626c62d82886c1ca99defb2cbef9f391ff7ce930c85965cfd8b657a22bd88",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 7333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "scissors-win",
+      "id": "135685a6-2145-5f48-872a-cf4aadc22207",
+      "file": "retro-v1/scissors-win.mp4",
+      "name": "08_风衣_剪刀赢_标准脸2K.mp4",
+      "cell": "M6",
+      "bytes": 3967868,
+      "sha256": "ed295eaef646fd4837a738c189ab7a604af2210cc7c3e00e01b68473e1d764a9",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 6833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "scissors-lose",
+      "id": "cf2a8dd4-f9c5-50bb-a5b8-67dbbefc0ed3",
+      "file": "retro-v1/scissors-lose.mp4",
+      "name": "08_风衣_剪刀输_标准脸2K.mp4",
+      "cell": "N6",
+      "bytes": 2881268,
+      "sha256": "39054070fdba1d4a9f4e28fc5f1754a0b60de75de6da2fefee4a615d0a8304c8",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 8667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "scissors-tie",
+      "id": "f4afe6ca-18a2-56f4-ba13-30f0dd0d09b8",
+      "file": "retro-v1/scissors-tie.mp4",
+      "name": "08_风衣_剪刀平局_标准脸2K.mp4",
+      "cell": "O6",
+      "bytes": 2797312,
+      "sha256": "90005bbda79cc963e72d33a709c91fbd6c5d311f8305cab28760088fd60c00c9",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7333,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "paper-win",
+      "id": "04c50d84-1081-568f-8c84-3fd88b149744",
+      "file": "retro-v1/paper-win.mp4",
+      "name": "08_风衣_布赢_标准脸2K.mp4",
+      "cell": "P6",
+      "bytes": 3415287,
+      "sha256": "f5256b4518b7468b7c06ab19b2b6d891a6bda4988e480b6c6dd0fba453e45118",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 6667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "paper-lose",
+      "id": "502f9f65-c958-5c9a-908b-ff97946f874d",
+      "file": "retro-v1/paper-lose.mp4",
+      "name": "08_风衣_布输_标准脸2K.mp4",
+      "cell": "Q6",
+      "bytes": 4177248,
+      "sha256": "e3a0419e41139ce5a6dde22e09580ea593d267acc13c89b39820e239134c9d8b",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 9500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "retro-v1",
+      "key": "paper-tie",
+      "id": "64a0daa7-4811-53f5-b813-22693a03f66e",
+      "file": "retro-v1/paper-tie.mp4",
+      "name": "08_风衣_布平局_标准脸2K.mp4",
+      "cell": "R6",
+      "bytes": 3234292,
+      "sha256": "c956224c0c611d9eb525159914a9ef0c2452102747828c0695470f872e272298",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 12500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "idle",
+      "id": "acd3461d-9189-530a-90cd-b286a86a152e",
+      "file": "shirt-v1/idle.mp4",
+      "name": "08_白衬衫黑牛仔裤_石头剪刀布_标准脸2K.mp4",
+      "cell": "I3",
+      "bytes": 2249859,
+      "sha256": "da1f7c2382d9897b77bc19ff71931545e001a7bdf21c50a3aaed298c653511c3",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "rock-win",
+      "id": "e9d702e9-8b04-5622-9700-84719eb5642a",
+      "file": "shirt-v1/rock-win.mp4",
+      "name": "07_白衬衫_石头赢_标准脸2K.mp4",
+      "cell": "J3",
+      "bytes": 3251525,
+      "sha256": "5edb10e23531f0a3cf1eb89346de0c2274ea33c0b807866f3ebeac324c2769d9",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 10333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "rock-lose",
+      "id": "9bb89aef-1aa0-509d-b6e8-92e35f7e06c7",
+      "file": "shirt-v1/rock-lose.mp4",
+      "name": "07_白衬衫_石头输_标准脸2K.mp4",
+      "cell": "K3",
+      "bytes": 3013516,
+      "sha256": "2728733e5b2ac80d9b304a6ad37d30e51114c336694d5a455c5665b05397fac3",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 4833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "rock-tie",
+      "id": "ebc63a77-a846-5c8c-a1b9-f2810a8f7b78",
+      "file": "shirt-v1/rock-tie.mp4",
+      "name": "07_白衬衫_石头平局_标准脸2K.mp4",
+      "cell": "L3",
+      "bytes": 2591195,
+      "sha256": "7a4436cf44c5ce77cdf5880717fa2d8205a0bb9a4f4e5d82ececb3d8c065d1df",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 7500,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "scissors-win",
+      "id": "72f2621a-38ed-5d9a-9ccc-3ac1c581830f",
+      "file": "shirt-v1/scissors-win.mp4",
+      "name": "07_白衬衫_剪刀赢_标准脸2K.mp4",
+      "cell": "M3",
+      "bytes": 2851588,
+      "sha256": "2278b914121b36f2fb71aacd1c7df16d542a46426af4645f5ae7581601a9aa0f",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "scissors-lose",
+      "id": "6e5b4bad-bbd9-5a30-a5f7-f01e2364209b",
+      "file": "shirt-v1/scissors-lose.mp4",
+      "name": "07_白衬衫_剪刀输_标准脸2K.mp4",
+      "cell": "N3",
+      "bytes": 2956092,
+      "sha256": "e55275318b662a4d374c4063b4cc8ff2d33fcf7e54a467a6d7b605b13a80fddc",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 5833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "scissors-tie",
+      "id": "8b3ad129-5f73-5ad0-91ef-e44e7fa675aa",
+      "file": "shirt-v1/scissors-tie.mp4",
+      "name": "07_白衬衫_剪刀平局_标准脸2K.mp4",
+      "cell": "O3",
+      "bytes": 2482630,
+      "sha256": "b7fd290093b965d399d8e908535b730493849eadc19309b5e07db8030b6d35d3",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3833,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "paper-win",
+      "id": "efabbadd-14fb-58e1-a2df-9498e7702ddc",
+      "file": "shirt-v1/paper-win.mp4",
+      "name": "07_白衬衫_布赢_标准脸2K.mp4",
+      "cell": "P3",
+      "bytes": 3238113,
+      "sha256": "9a5aada5a6a7ed6f9f8b178b5b4ae3a3644e0e179efed03d9c15a61adbe95699",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "paper-lose",
+      "id": "5c9dfb38-e890-568f-b1d6-a839055237f2",
+      "file": "shirt-v1/paper-lose.mp4",
+      "name": "07_白衬衫_布输_标准脸2K.mp4",
+      "cell": "Q3",
+      "bytes": 3178580,
+      "sha256": "ccb7921d3fd686f1e6db1e45fd1e587ff5f477516dca5c83d793dd38fad44901",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 5833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "shirt-v1",
+      "key": "paper-tie",
+      "id": "6b04cee6-5679-5ef5-991a-a64b7a4970bf",
+      "file": "shirt-v1/paper-tie.mp4",
+      "name": "07_白衬衫_布平局_标准脸2K.mp4",
+      "cell": "R3",
+      "bytes": 2963211,
+      "sha256": "5be653302081e0c33ce2a2777839cf99bd0396647121a9ce05626ca20655d74a",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "idle",
+      "id": "32f9284e-eb63-54db-a836-d8791fae898b",
+      "file": "winter-v1/idle.mp4",
+      "name": "05_粉色羽绒服_石头剪刀布_标准脸2K.mp4",
+      "cell": "I7",
+      "bytes": 2430482,
+      "sha256": "40742b97d40dc8f1ce45ddcfec9dc1cdb7e4013aab1613eeebf73471116e333b",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 14000,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": []
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "rock-win",
+      "id": "88a6c85e-c04c-58b0-9d03-302b9b5fa8ac",
+      "file": "winter-v1/rock-win.mp4",
+      "name": "06_羽绒_石头赢_标准脸2K.mp4",
+      "cell": "J7",
+      "bytes": 4253897,
+      "sha256": "1d43cfefa764f7ffc9103c4e39f12348b39150eaaccb61e2f6accd0033a5250b",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "rock-lose",
+      "id": "00c7b185-8a30-524d-b482-c15e120754e0",
+      "file": "winter-v1/rock-lose.mp4",
+      "name": "06_羽绒_石头输_标准脸2K.mp4",
+      "cell": "K7",
+      "bytes": 3491450,
+      "sha256": "76bf216a565ace3258c25411fef7a3c7884400dd0cb67033554844e2221c2dad",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 1833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "rock-tie",
+      "id": "daaebff7-886b-54a4-9a09-e118629a0222",
+      "file": "winter-v1/rock-tie.mp4",
+      "name": "06_羽绒_石头平局_标准脸2K.mp4",
+      "cell": "L7",
+      "bytes": 2881227,
+      "sha256": "582730a9d9b980494823e53a948952a7ddcf1a7330f31ac934a0de9411c3a43b",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 3333,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "scissors-win",
+      "id": "a1c3e6b7-fb29-57fc-9f88-d3153265ac71",
+      "file": "winter-v1/scissors-win.mp4",
+      "name": "06_羽绒_剪刀赢_标准脸2K.mp4",
+      "cell": "M7",
+      "bytes": 3341322,
+      "sha256": "f2de6004d9c912fb330bf44b21bd8b4e62700134a4cf89f20360300cb7318a07",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "scissors-lose",
+      "id": "40ecc7f0-35bc-56dd-bd89-7d707e32e942",
+      "file": "winter-v1/scissors-lose.mp4",
+      "name": "06_羽绒_剪刀输_标准脸2K.mp4",
+      "cell": "N7",
+      "bytes": 3406963,
+      "sha256": "07932e6b67f6515734a2743275e5ebb7177ea394230e433c0d45f09a3b0e9759",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 13833,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "scissors-tie",
+      "id": "540c0ba8-0170-5590-84f2-776bd6e4c55a",
+      "file": "winter-v1/scissors-tie.mp4",
+      "name": "06_羽绒_剪刀平局_标准脸2K.mp4",
+      "cell": "O7",
+      "bytes": 3244322,
+      "sha256": "4d64f751b9b6e6a02523d73ef6c27c711028d97e73ddedd5451c8685e0861885",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 9833,
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "paper-win",
+      "id": "84ead918-a9a9-5fa5-a170-75e90f29ac47",
+      "file": "winter-v1/paper-win.mp4",
+      "name": "06_羽绒_布赢_标准脸2K.mp4",
+      "cell": "P7",
+      "bytes": 3635512,
+      "sha256": "f3e2d3ef6c163a4e2cc6cc049163d229e023df9f25431a3db2781e79e3813238",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "paper-lose",
+      "id": "ef187bc6-371c-551e-8744-84ea0987d5be",
+      "file": "winter-v1/paper-lose.mp4",
+      "name": "06_羽绒_布输_标准脸2K.mp4",
+      "cell": "Q7",
+      "bytes": 3142614,
+      "sha256": "67c56da47237390b8f91358f31aface5a077fe740f858227f86f8f0ee35f9507",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 10667,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "outfitId": "winter-v1",
+      "key": "paper-tie",
+      "id": "cee7b500-04c5-5ea0-afa7-eb98f489dfc0",
+      "file": "winter-v1/paper-tie.mp4",
+      "name": "06_羽绒_布平局_标准脸2K.mp4",
+      "cell": "R7",
+      "bytes": 3125441,
+      "sha256": "cea4fbff77c58eb2820b0f7563ff4961e021e16e0bf02ab638f4e5bf75301846",
+      "width": 2560,
+      "height": 1440,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "bytes": 52415856,
+      "sha256": "37aa380dd0a1d7c5233a14aabca5f42b32805dadac932ed92a8bca01580916e6",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 13890,
+      "entryMs": 0,
+      "idleMs": 0,
+      "key": "idle",
+      "outfitId": "original-4k-v1",
+      "id": "7d5c8e3f-c3ad-504d-b744-1c7d6b294674",
+      "file": "original-4k-v1/idle.mp4",
+      "name": "剪刀石头布_prob4.mp4",
+      "cell": "I3",
+      "subtitles": []
+    },
+    {
+      "bytes": 27132924,
+      "sha256": "559412323b6e5dd3fd71e7126557355b53b5ec1e8f6808437b9fe3676fd65bee",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 3500,
+      "key": "rock-win",
+      "outfitId": "original-4k-v1",
+      "id": "8c3d2530-d7d6-5ebf-a1b8-d175f320d8c6",
+      "file": "original-4k-v1/rock-win.mp4",
+      "name": "石头赢_prob4.mp4",
+      "cell": "J3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1740,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2580,
+          "endMs": 3380,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6460,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "bytes": 24826057,
+      "sha256": "127fba4400a7c7ddaf6d38e90e27c871cc23c38afa295d37f33b2eca55af7cfc",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 6080,
+      "entryMs": 0,
+      "idleMs": 4167,
+      "key": "rock-lose",
+      "outfitId": "original-4k-v1",
+      "id": "8bb52a32-f145-56b9-92a8-34eae302c8a5",
+      "file": "original-4k-v1/rock-lose.mp4",
+      "name": "石头输_prob4.mp4",
+      "cell": "K3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 980,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 2140,
+          "endMs": 3460,
+          "text": "我输了。"
+        },
+        {
+          "startMs": 4160,
+          "endMs": 5840,
+          "text": "不过我下次一定要赢回来！"
+        }
+      ]
+    },
+    {
+      "bytes": 20098355,
+      "sha256": "0b13005a6289cf719b97f991df4d87095a2ccc40693f4dd8f12fbcf52033a54c",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 6050,
+      "entryMs": 0,
+      "idleMs": 7667,
+      "key": "rock-tie",
+      "outfitId": "original-4k-v1",
+      "id": "e3e1062c-35c7-5030-b05b-623d29cbd8ee",
+      "file": "original-4k-v1/rock-tie.mp4",
+      "name": "石头平局_prob4.mp4",
+      "cell": "L3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2020,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4320,
+          "endMs": 5780,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "bytes": 25086558,
+      "sha256": "a6074b04895c368c55c8489889a4738b15778b2934ac0a9141d99ba7cf513a3b",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7333,
+      "key": "scissors-win",
+      "outfitId": "original-4k-v1",
+      "id": "9d0818cb-466a-5fa1-a4af-018defa47008",
+      "file": "original-4k-v1/scissors-win.mp4",
+      "name": "剪刀赢_prob4.mp4",
+      "cell": "M3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 5260,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5800,
+          "endMs": 6600,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "bytes": 24379959,
+      "sha256": "a4511261a3dac00673c121ca153cb76bb3f12efc9478329e181b2b74461409fc",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 9500,
+      "key": "scissors-lose",
+      "outfitId": "original-4k-v1",
+      "id": "cb029f6b-c136-5109-90c4-cb366820ec19",
+      "file": "original-4k-v1/scissors-lose.mp4",
+      "name": "剪刀输_prob4.mp4",
+      "cell": "N3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1600,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4780,
+          "endMs": 6700,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "bytes": 24487698,
+      "sha256": "92e561aac288ba3fa8c6c8ad51efbb741d5bb7d42ef8aaa47b56c6a9e278d74c",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 11333,
+      "key": "scissors-tie",
+      "outfitId": "original-4k-v1",
+      "id": "a049244a-3001-5468-b25e-d13234d4dfce",
+      "file": "original-4k-v1/scissors-tie.mp4",
+      "name": "剪刀平局_prob4.mp4",
+      "cell": "O3",
+      "subtitles": [
+        {
+          "startMs": 780,
+          "endMs": 2540,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4720,
+          "endMs": 6360,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    },
+    {
+      "bytes": 27519286,
+      "sha256": "36805dff2afee0dc7ac3decb0884aab73c2518888b010ebb5ed7c8f5ef2f8296",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7000,
+      "key": "paper-win",
+      "outfitId": "original-4k-v1",
+      "id": "ce124145-784e-5069-a1b4-b744914ca17e",
+      "file": "original-4k-v1/paper-win.mp4",
+      "name": "布赢_prob4.mp4",
+      "cell": "P3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1880,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 5040,
+          "text": "Yes！"
+        },
+        {
+          "startMs": 5720,
+          "endMs": 6720,
+          "text": "我赢了！"
+        }
+      ]
+    },
+    {
+      "bytes": 25823000,
+      "sha256": "2e87a831bda1a349f47509e183d88a2c9b96fcee066618aeada974ec69ce9b47",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 7167,
+      "key": "paper-lose",
+      "outfitId": "original-4k-v1",
+      "id": "2d23913e-8504-5c56-9814-c789bf26647a",
+      "file": "original-4k-v1/paper-lose.mp4",
+      "name": "布输_prob4.mp4",
+      "cell": "Q3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 1720,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 4360,
+          "endMs": 6260,
+          "text": "下次我一定会赢的！"
+        }
+      ]
+    },
+    {
+      "bytes": 26103536,
+      "sha256": "10e86edf3517008cfae075e1e468ab555abf5f9f8f89d58496b5957230b3e5bd",
+      "width": 3840,
+      "height": 2160,
+      "durationMs": 7070,
+      "entryMs": 0,
+      "idleMs": 0,
+      "key": "paper-tie",
+      "outfitId": "original-4k-v1",
+      "id": "25d607a6-182c-51e2-a3d7-e54dbb0b462a",
+      "file": "original-4k-v1/paper-tie.mp4",
+      "name": "布平局_prob4.mp4",
+      "cell": "R3",
+      "subtitles": [
+        {
+          "startMs": 0,
+          "endMs": 2340,
+          "text": "剪刀、石头、布！"
+        },
+        {
+          "startMs": 5320,
+          "endMs": 6840,
+          "text": "平局不算，我们再来！"
+        }
+      ]
+    }
+  ]
+}

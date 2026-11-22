@@ -1,0 +1,50 @@
+/* 创建角色 (character-wizard.tsx, D014 / R057): one page to fill, one page of results, actions at the bottom.
+   Over the home page it fills the page like 角色设置; inside the first-run setup it is a part of the setup card. */
+.character-wizard{position:absolute;inset:0;z-index:20;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--panel);color:var(--text)}
+.character-wizard.embedded{position:static;inset:auto;z-index:auto;min-height:0;grid-template-rows:minmax(0,1fr) auto;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--canvas)}
+.character-wizard-head{display:flex;align-items:center;gap:16px;padding:10px 24px;border-bottom:1px solid var(--line)}
+.character-wizard-head h1{margin:0;font-size:16px;font-weight:600}
+.character-wizard-body{overflow:auto;padding:28px 32px}
+.character-wizard.embedded .character-wizard-body{padding:18px 20px}
+.character-wizard-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px;border-top:1px solid var(--line)}
+.character-wizard-foot>div{display:flex;align-items:center;gap:10px}
+.wizard-way-note{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted)}
+.wizard-error{max-width:880px;margin:14px auto 0}
+
+/* 填写 */
+.wizard-form{max-width:880px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:24px;align-items:start}
+.wizard-form-main{display:flex;flex-direction:column;gap:14px}
+.wizard-name{font-size:18px;font-weight:600;padding:10px 12px}
+.wizard-form textarea{resize:vertical;line-height:1.7}
+.wizard-label{font-size:13px;color:var(--text-muted);flex:none}
+.wizard-voice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wizard-voice>input,.wizard-voice .select{flex:1;min-width:200px}
+.wizard-hint{font-size:13px;color:var(--text-muted)}
+.wizard-check{display:inline-flex;align-items:center;gap:8px;font-size:13px}
+.wizard-check small{color:var(--text-muted)}
+.wizard-reference{display:flex;flex-direction:column;align-items:center;gap:6px}
+.wizard-reference-art{width:180px;height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0;border:1px dashed var(--line-strong);border-radius:var(--radius-card);background:var(--field);color:var(--text-muted);overflow:hidden}
+.wizard-reference-art img{width:100%;height:100%;object-fit:contain}
+.wizard-reference-art small{font-size:12px}
+
+/* 结果 */
+.wizard-result{max-width:980px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+.wizard-result-art{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px}
+.wizard-result-side,.wizard-result-card{display:flex;flex-direction:column;gap:10px;min-width:0}
+.wizard-cover{width:200px;height:356px;object-fit:contain;border:1px solid var(--line);border-radius:var(--radius-card);background:repeating-conic-gradient(var(--hover) 0 25%,var(--field) 0 50%) 0 0/14px 14px}
+.wizard-sheet{width:100%;aspect-ratio:4/3;object-fit:contain;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--field)}
+.wizard-slot{display:flex;align-items:center;justify-content:center;gap:8px;min-height:120px;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--radius-control);color:var(--text-muted);font-size:13px;text-align:center}
+.wizard-result-art>.wizard-slot{height:356px}
+.wizard-slot.error{color:var(--error-text);border-color:var(--error-line);background:var(--error-bg)}
+.wizard-avatar-row{display:flex;align-items:center;gap:10px}
+.wizard-avatar-row small{color:var(--text-muted);font-size:12px}
+.wizard-avatar{width:48px;height:48px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line);background-color:var(--accent-wash);background-size:300%;background-position:50% 4%;background-repeat:no-repeat;color:var(--accent-text);font-weight:600}
+.wizard-avatar.own{object-fit:cover;background:none}
+.wizard-row{display:flex;flex-wrap:wrap;gap:4px 14px}
+.wizard-picks{display:flex;gap:6px;flex-wrap:wrap}
+.wizard-picks button{width:44px;height:78px;padding:0;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--field);overflow:hidden}
+.wizard-picks img{width:100%;height:100%;object-fit:contain}
+.wizard-result-card textarea{resize:vertical;line-height:1.7}
+.wizard-voice-row{display:flex;align-items:center;gap:10px;font-size:13px}
+.wizard-voice-row .select{flex:1;min-width:0}
+@media (max-width:900px){.wizard-form,.wizard-result{grid-template-columns:minmax(0,1fr)}.wizard-reference{align-items:flex-start}}

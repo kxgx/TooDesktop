@@ -1,0 +1,220 @@
+{
+  "date": "2026-10-08",
+  "purpose": "User supplied replacement wardrobe images",
+  "tool": "built-in imagegen",
+  "useCase": "background-extraction",
+  "assets": [
+    {
+      "outfitId": "academy-v1",
+      "name": "晴日学园",
+      "role": "cover",
+      "file": "academy-cover.png",
+      "sourceName": "20261008-202227.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "435aec7ba35542b42548144aed5827e35e4dab33249bf6601310d140a8d3fae5",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "7dff028e3abcb17b7d0231c13c06c86aa44d6a56bfb4d508e22ad0ab7877f775",
+      "previousSha256": "04913b74a88f72d32fae2064db9e42f86849d1f6401c1215b947c8796d0317b2",
+      "toolOutput": "exec-635b9298-6f6a-47bc-adf2-3679a36f3736.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the straight front neutral pose, navy school jacket with crest and red ribbon badges, cream high-neck top, grey pleated skirt, white socks and black Mary Jane shoes. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "academy-v1",
+      "name": "晴日学园",
+      "role": "pose",
+      "file": "academy-pose.png",
+      "sourceName": "20261008-202216.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "15ec15e264aca3be584919596f311def38859c3df375aaf3a88d72e3531beb9e",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "05a96f120f3bca583834b5c699b9db03a205d94ce2029923b258df85842ca1f0",
+      "previousSha256": "07f514095443cdaca6490b03f4cf676db5c72957901d3583a42f86a8726db476",
+      "toolOutput": "exec-4ce495a1-4591-472a-87a4-945ff4bb7465.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white studio background to genuine transparent alpha for a wardrobe character cutout. Copy the same complete person from the provided image: preserve identical face, eyes, expression, head tilt, pink-and-white bob hair, blue/pink hairclip, body proportions, V-sign fingers, crossed-leg stance, navy school jacket, cream turtleneck, burgundy bow, grey skirt, white socks and black shoes. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen, crop or alter the person at all. Preserve every hair strand and all clothing details. Keep the original full-body composition and tall portrait canvas, ideally original 1536x2752. Remove studio floor shadows too. Output one faithful full-body PNG cutout with real alpha transparency, no checkerboard texture, no new items, no text, no grain. The task is extraction of the original person, not generation of another character."
+    },
+    {
+      "outfitId": "badminton-v1",
+      "name": "轻羽时刻",
+      "role": "cover",
+      "file": "badminton-cover.png",
+      "sourceName": "20261008-202239.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "5cea699b42b62f70e5aecbd09fed8b1eb2fbddab703a6e1445137803bbfe311e",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "13d163471ad28eec079d25e08521160f36041bf049b3b70151ab21f91fcdc7d0",
+      "previousSha256": "7d48a1167d3b04f2bc94f99b00023b7c1b8d2a984e84f549a7d5101f01b3289c",
+      "toolOutput": "exec-622e7a8c-09f9-46a0-bc23-da50a53e4684.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the straight front neutral stance, blue/white sports polo and navy pleated skort, two pink wristbands, white blue-striped socks and blue/white trainers. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "badminton-v1",
+      "name": "轻羽时刻",
+      "role": "pose",
+      "file": "badminton-pose.png",
+      "sourceName": "20261008-202236.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "22fb0edfed62f6e81f1d4f2d300a7e0b0c2e05e4dc372464e89d015e0b42577a",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "1b9480a1c8c9f6f5697e87dd13c959d7a3e6b659f58f8c4d45f8d63a3bba0928",
+      "previousSha256": "55620ce36fcc860ed505840d7116894430f434cd362c6fac1742c300034c22d5",
+      "toolOutput": "exec-ac49f463-4ed7-402f-aeb1-e38cfce4499d.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the raised-hand/hand-on-hip stance and head tilt, blue/white sports polo and navy pleated skort, pink wristband, white blue-striped socks and blue/white trainers. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "name": "马场清风",
+      "role": "cover",
+      "file": "equestrian-cover.png",
+      "sourceName": "20261008-202243.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "4b22147766115733bafaa9c7677cc48fab59ec8263733443e9bea4d62b2fb092",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "23ac0458d3e68ec3176c08842a68a24d3664a9a3871b523321786a839095fd19",
+      "previousSha256": "1cb4b4c2bae1b12fec55209298904d5e175e17a34f74841945ed88dcb2d98fe3",
+      "toolOutput": "exec-89d78fc4-3edc-4c0c-899f-16623be5f15a.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the straight front neutral stance, fitted navy riding jacket with blue pin and fine piping, white high-neck shirt, beige riding trousers, belt and tall black riding boots. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "name": "马场清风",
+      "role": "pose",
+      "file": "equestrian-pose.png",
+      "sourceName": "20261008-202234.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "2ee4bd9e1b538451f59a769023d1a6cd80547c803b0a080b765bdd2d790b9648",
+      "dimensions": [
+        937,
+        1679
+      ],
+      "sha256": "b2a3d6c77b6f88314e1ed5989925fcd1c1db6e10bae1627cbc9e9bdeac3f4c4f",
+      "previousSha256": "016e121ffc79757ef5879bc9904e92dc3b70dd22a54422e9c028c2d0c12320aa",
+      "toolOutput": "exec-30d00584-1879-44f5-bc5c-e5570abb6fc6.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the tilted head and cuff-adjusting pose, fitted navy riding jacket with pin and fine piping, white high-neck shirt, beige riding trousers, belt and tall black riding boots. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "fairy-v1",
+      "name": "晨露精灵",
+      "role": "cover",
+      "file": "fairy-cover.png",
+      "sourceName": "20261008-202246.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "c69ecae86ed8feaecd1a135d20e7d33782727f75f4b55db9621e20fe279de9de",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "72405857ed28d27ac36a28a057bf8e20f1ec1122e769465ec6fe33236b4805eb",
+      "previousSha256": "0ec784817682200f3b56bbef099d64117a3408f3dc5fcf86030eee2dc653c11d",
+      "toolOutput": "exec-dd6e1dac-8753-4a4f-b636-f4203544b3c5.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the straight front neutral stance, pale sage layered fairy dress, ivory leaf cape, gold leaf details, cream delicate shoes and all four translucent leaf wings. Keep translucent wing tissue, leaf veins and sheer layered skirt; don't erase them as background. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "fairy-v1",
+      "name": "晨露精灵",
+      "role": "pose",
+      "file": "fairy-pose.png",
+      "sourceName": "20261008-202251.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "188bce40016b5c0fba69eba46d19e7c8a1432b38f2e2e81df2c671d0404fa6e6",
+      "dimensions": [
+        937,
+        1679
+      ],
+      "sha256": "f9fdd9e8547e5b13190a9f3462f34f8f0efa1427223abdfa49834f4ad563dde3",
+      "previousSha256": "63a4d92c05d3d7d1851372192dfc865fb49100153bd142a5bff5219469073b2b",
+      "toolOutput": "exec-eba5db9f-9f9c-46ea-a249-c53dd95d1113.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the original tilted head, open palm and other hand lifting the skirt, crossed legs, pale sage layered fairy dress, ivory leaf cape, gold leaf details, cream delicate shoes and all four translucent leaf wings. Keep translucent wing tissue, leaf veins and sheer layered skirt; don't erase them as background. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "chef-v1",
+      "name": "小厨物语",
+      "role": "cover",
+      "file": "chef-cover.png",
+      "sourceName": "20261008-202254.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "24fc4760964cfefcef5f1a7c786f74e5ff8cb4666b4f5819d78d657e24e0d205",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "fc3d29b9d89f487a0fcff58370fa2ad74f358c1399d5225764114a10c76fec28",
+      "previousSha256": "f77eb1bdd9cceeefb09ac05296a668ea5634a138fe74ac555c0c4d4f5090d54c",
+      "toolOutput": "exec-e11efcb2-7904-4352-8264-4c160d23f073.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the straight front neutral stance, ivory white chef jacket and trousers, powder-blue waist apron and bow, and beige slip-on work shoes. Retain all white clothing completely. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    },
+    {
+      "outfitId": "chef-v1",
+      "name": "小厨物语",
+      "role": "pose",
+      "file": "chef-pose.png",
+      "sourceName": "20261008-202257.png",
+      "sourceDimensions": [
+        1536,
+        2752
+      ],
+      "sourceSha256": "1a7e9c8299b9ac1732554b0c56efff55747c5c010476b5b3008a1bb1b02984df",
+      "dimensions": [
+        937,
+        1678
+      ],
+      "sha256": "3a230fc7ac035c9609c855a235b8ea37710e849e4b1b7b0b0730ef89b1b57c70",
+      "previousSha256": "3295b5ca9848922400eefba3594d7a288d6137703b8d26f4e280abdff79f7f3d",
+      "toolOutput": "exec-4f9b3ee3-a5b1-4837-95b7-c54a7b50f00c.png",
+      "prompt": "Use case: background-extraction. Input image 1 is the exact edit target, not a style reference. Remove ONLY the white/light-grey studio background and floor shadow to genuine transparent alpha. Preserve the SAME full-body person, the original slightly turned stance, tilted smiling face, right-side open palm, other hand near waist, ivory white chef jacket and trousers, powder-blue waist apron and bow, beige work shoes. Retain all white clothing completely. Preserve identical face, eyes, expression, head angle, body proportions, pink-and-white bob hair and blue/pink hairclip, hands and every fabric detail. Do not redraw, reinterpret, beautify, retouch, recolor, relight, sharpen or change pose. Keep complete head to shoes and original tall portrait framing. Output one faithful PNG cutout with clean actual alpha transparency; no checkerboard, new background, grain, text or additional items. Extraction of the provided original person only."
+    }
+  ],
+  "duplicateInputs": [
+    {
+      "sourceName": "20261008-202241.png",
+      "sameAs": "20261008-202227.png"
+    }
+  ],
+  "notes": [
+    "Original files are preserved unchanged in the local recovery directory.",
+    "Each background extraction references only its corresponding original user image.",
+    "No new playable media, outfit IDs or wardrobe entries are created.",
+    "Unchanged decor assets remain in use."
+  ]
+}

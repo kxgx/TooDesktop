@@ -1,0 +1,195 @@
+TooDesktop third-party notices
+================================
+
+yazl 3.3.1 / yauzl 3.4.0
+Copyright (c) 2014 Josh Wolfe
+License: MIT (yazl-MIT.txt and yauzl-MIT.txt)
+Sources: https://github.com/thejoshwolfe/yazl
+         https://github.com/thejoshwolfe/yauzl
+Stream event project ZIP archives in the main process with validated entries.
+
+Pi SDK (@earendil-works/pi-coding-agent and pi-ai) 0.85.1
+License: MIT (Pi-MIT.txt)
+Source: https://github.com/earendil-works/pi/tree/v0.85.1
+TooDesktop uses the public session and custom-provider APIs in an isolated Node
+process. It does not copy Pi's UI or enable its built-in shell/file tools.
+
+Node.js 24.19.0 (Windows x64 or ARM64, matching the application package)
+Source: https://nodejs.org/dist/v24.19.0/
+The separately bundled runtime is verified against the official SHA-256 list.
+The complete LICENSE, including third-party runtime notices, is in resources/node.
+
+react-markdown 10.1.0
+License: MIT (react-markdown-MIT.txt)
+Source: https://github.com/remarkjs/react-markdown/tree/10.1.0
+Renders assistant text without HTML execution, remote images or active links.
+
+Noto Sans SC Variable (local Studio UI font subset)
+Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'
+License: SIL Open Font License 1.1
+Project: https://github.com/google/fonts/tree/main/ofl/notosanssc
+TooDesktop bundles a variable WOFF2 subset as TooDesktop Sans, with original
+copyright and license metadata retained. A copy of the license is included as
+Noto-Sans-SC-OFL.txt. This font does not require a network connection.
+
+Lively Wallpaper 2.2.1.0
+Copyright (c) Dani John and contributors
+License: GNU General Public License version 3
+Project: https://github.com/rocksdanister/lively
+Exact source: https://github.com/rocksdanister/lively/tree/v2.2.1.0
+Source archive: https://github.com/rocksdanister/lively/archive/refs/tags/v2.2.1.0.zip
+
+TooDesktop starts an unmodified Lively Wallpaper distribution as a separate
+background process through its documented command-line interface. A copy of
+the GNU GPL version 3 is installed beside this notice as Lively-GPL-3.0.txt.
+Lively is provided without warranty under the terms of that license.
+
+Microsoft .NET Runtime and Windows Desktop Runtime 9.0.19
+Project: https://github.com/dotnet/runtime
+Download: https://dotnet.microsoft.com/download/dotnet/9.0
+The unmodified x64 runtime files are installed under resources/dotnet so the
+framework-dependent Lively executable does not require a machine-wide .NET
+installation. Microsoft's LICENSE.txt and ThirdPartyNotices.txt are preserved
+in that directory.
+
+Rust libunwind runtime
+The native TooDesktop desktop runtime is built with the official Rust toolchain
+and ships its required libunwind.dll. Rust licensing information is available at:
+https://www.rust-lang.org/policies/licenses
+The ARM64 package uses Rust 1.98.0 aarch64-pc-windows-gnullvm libunwind.dll
+from the checksum-verified official rustc distribution. Rust compiler/runtime
+copyright and Apache-2.0/MIT texts are preserved in Rust-Compiler-Runtime-*.
+The LLVM libunwind license, including LLVM exceptions and legacy notices,
+is preserved in LLVM-Libunwind-LICENSE.txt (upstream llvmorg-22.1.0).
+Source: https://github.com/llvm/llvm-project/tree/llvmorg-22.1.0/libunwind
+Lively and its .NET runtime remain x64 in the ARM64 package and run through
+Windows 11 ARM x64 compatibility. Electron, Node and TooDesktop's native
+desktop helper use ARM64 binaries.
+
+extract-zip 2.0.1
+Copyright (c) 2014 Max Ogden and other contributors
+License: BSD 2-Clause
+Project: https://github.com/maxogden/extract-zip
+A copy of the license is included as extract-zip-BSD-2-Clause.txt.
+
+React Flow (@xyflow/react) 12.11.6
+Copyright (c) 2019-2025 webkid GmbH
+License: MIT
+Project: https://github.com/xyflow/xyflow
+A copy of the license is included as React-Flow-MIT.txt.
+
+Qwen3.8-27B (Q4_K_M distribution)
+License: Apache License 2.0
+Project: https://huggingface.co/Qwen/Qwen3.8-27B
+Registry: https://ollama.com/library/qwen3.8:27b
+Weights are downloaded separately using a pinned manifest. The license from
+that manifest is included as Qwen3.8-Apache-2.0.txt.
+
+Ollama 0.33.2
+License: MIT
+Project: https://github.com/ollama/ollama/tree/v0.33.2
+TooDesktop downloads the unmodified official Windows runtime separately and
+starts it as an owned local process with cloud features disabled.
+A copy of the upstream license is included as Ollama-MIT.txt.
+
+MiniMax H3
+Copyright © 2026 MiniMax. All Rights Reserved.
+MiniMax H3 is licensed under the MiniMax H3 Community License Agreement.
+The full agreement is included as MiniMax-H3-COMMUNITY-LICENSE.txt and is shown
+before model installation. MiniMax H3 model files are downloaded separately.
+
+sevenz-rust2 0.22.2 and lzma-rust2 0.20.1
+License: Apache-2.0
+Projects: https://github.com/hasenbanck/sevenz-rust2 and https://github.com/hasenbanck/lzma-rust2
+The native TooDesktop runtime uses these libraries to extract verified ComfyUI
+archives. A copy of the license is included as sevenz-rust2-Apache-2.0.txt.
+
+Additional JavaScript package names, versions, license identifiers and license
+texts remain available in the installed application package. The source-level
+inventory used for this build is recorded in pnpm-lock.yaml and
+docs/third-party.md in the TooDesktop project.
+
+PDF.js / pdfjs-dist 6.3.289
+Project: https://github.com/mozilla/pdf.js
+License: Apache-2.0; copy included as PDFjs-Apache-2.0.txt.
+Used to extract local PDF text in a worker thread. Upstream package license
+notices and optional native canvas dependency notices are retained in node_modules.
+
+remark-gfm 4.0.1
+Project: https://github.com/remarkjs/remark-gfm
+License: MIT; copy included as remark-gfm-MIT.txt.
+Used for read-only Markdown tables and formatting, with HTML and external media disabled.
+
+Matter.js 0.20.0
+Project: https://github.com/liabru/matter-js
+License: MIT; copy included as Matter-MIT.txt.
+Used for shared deterministic desktop icon rigid-body contacts and sleeping.
+Three.js 0.180.0
+Copyright © 2010-2025 three.js authors
+Project: https://github.com/mrdoob/three.js
+License: MIT; original copy included as Three-MIT.txt.
+Bundled locally for the wardrobe solid backing, lighting and image-plane rendering.
+
+Qwen3-TTS-12Hz-1.7B-Base (GGUF, ggml-org conversion)
+Copyright 2026 Alibaba Cloud
+Model: https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF
+License: Apache-2.0; upstream copy is Qwen3-TTS-Apache-2.0.txt.
+图零零's chat voice, run by the bundled llama.cpp server; weights are not bundled
+and are installed separately by the user (models/tts). The voice reference is user material.
+
+Qwen3-TTS / qwen-tts 0.1.1 and Qwen3-TTS-12Hz-0.6B-Base
+Copyright 2026 Alibaba Cloud
+Project: https://github.com/QwenLM/Qwen3-TTS
+Model: https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base
+License: Apache-2.0; upstream copy is Qwen3-TTS-Apache-2.0.txt.
+Optional private offline CPU speech runtime; weights are separately installed.
+Faster-whisper 1.2.1 / Systran faster-whisper-small: MIT.
+Python, PyTorch, torchaudio and audio-library license notices remain with the
+separately installed private runtime. The supplied voice reference is user material.
+
+sherpa-onnx 2.0.1 (with ONNX Runtime)
+Copyright (c) Xiaomi Corporation and the k2-fsa authors
+License: Apache-2.0 (sherpa-onnx-Apache-2.0.txt)
+Source: https://github.com/k2-fsa/sherpa-onnx
+Local wake word, speech detection, recognition and synthesis in the voice engine.
+
+Silero VAD (silero_vad.onnx, shipped in resources/voice/bundled-models/vad)
+Copyright (c) 2020-present Silero Team
+License: MIT (Silero-VAD-MIT.txt)
+Source: https://github.com/snakers4/silero-vad (file from the sherpa-onnx asr-models release)
+Speech detection for voice chat.
+
+bge-small-zh-v1.5 (BAAI; GGUF f16, shipped in resources/voice/bundled-models/embed)
+License: MIT (bge-small-zh-v1.5-MIT.txt)
+Model: https://modelscope.cn/models/BAAI/bge-small-zh-v1.5
+The memory's recall by meaning, run on the CPU by the bundled llama.cpp server; memory never leaves the PC.
+
+sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01 (shipped in resources/voice/bundled-models/wake)
+Copyright (c) Xiaomi Corporation and the k2-fsa authors
+License: Apache-2.0 (sherpa-onnx-Apache-2.0.txt)
+Source: https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models
+Wake word for voice chat.
+
+NAudio 2.2.1
+Copyright 2020 Mark Heath
+License: MIT (NAudio-MIT.txt)
+Source: https://github.com/naudio/NAudio
+Microphone capture in the voice engine.
+
+SharpZipLib 1.4.2
+Copyright © 2000-2018 SharpZipLib Contributors
+License: MIT (SharpZipLib-MIT.txt)
+Source: https://github.com/icsharpcode/SharpZipLib
+bzip2 decompression for the model archives the user adds (设置 → 模型) in the voice engine.
+
+pinyin-data (kMandarin.txt)
+Copyright (c) 2016 mozillazg
+License: MIT (pinyin-data-MIT.txt)
+Source: https://github.com/mozillazg/pinyin-data
+Turns user wake words into pinyin for the wake-word model.
+
+llama.cpp b12318 (Vulkan build, with LLVM OpenMP runtime)
+Copyright (c) 2023-2026 The ggml authors
+License: MIT (llama.cpp-MIT.txt); OpenMP: LICENSE-LLVM-OpenMP next to the binaries
+Source: https://github.com/ggml-org/llama.cpp
+Runs the local chat model the user downloads. No model weights are included.

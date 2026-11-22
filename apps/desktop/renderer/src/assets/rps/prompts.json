@@ -1,0 +1,12 @@
+{
+  "date": "2026-10-22",
+  "tool": "built-in image_gen (imagegen skill), three independent new-image calls, transparent_background=true",
+  "referenceImages": [],
+  "sharedPrompt": "Use case: stylized-concept. Asset type: a production-ready isolated game UI hand illustration for TooDesktop desktop rock-paper-scissors. Style: original cozy island-life videogame illustration, soft toy-like 3D forms with a gentle painted finish, friendly rounded silhouette, clean matte surfaces, very clear at 64 pixels. Colors: warm ivory glove, small pastel cherry-pink cuff, subtle sky-blue seam, warm rosy-brown soft outline. Frontal slightly three-quarter view, centered single hand fills 78% of a square canvas, wrist at bottom. Soft neutral diffuse light, no cast ground shadow. True transparent background. No face, no character, no text, no logo, no watermark, no grain/noise, no heavy texture, no other objects. Do not reproduce any existing game's specific characters, logos, currency icons or interface.",
+  "assets": [
+    {"file":"rock-v1.png","prompt":"Gesture: ROCK. One anatomically readable mitten-like closed fist, fingers folded with thumb across them, warm ivory glove with clear chunky knuckles."},
+    {"file":"scissors-v1.png","prompt":"Gesture: SCISSORS. One anatomically readable glove showing index and middle finger clearly raised and separated in a V; the other three digits folded; five total digits only. Delicate friendly tilt, no extra fingers."},
+    {"file":"paper-v1.png","prompt":"Gesture: PAPER. One anatomically readable open palm facing viewer with exactly five softly rounded fingers spread comfortably, warm ivory glove, no extra fingers."}
+  ],
+  "notes": "Original TooDesktop pastel assets. Generated images were copied unchanged into the project. No generated image was used as reference for another. Character videos remain unchanged."
+}

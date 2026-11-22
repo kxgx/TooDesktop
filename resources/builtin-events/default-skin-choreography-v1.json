@@ -1,0 +1,1554 @@
+{
+  "version": 2,
+  "revision": 618,
+  "repairs": [
+    {
+      "mediaId": "63b660e9-70fa-509f-897a-1bb6e27f6d4b",
+      "sha256": "148f2132ab061c1e099eba7a2c22e469ecdea2a883036045a3f5a1fa3b54369f",
+      "kind": "good-shot",
+      "before": {
+        "id": "1139863a-6184-5e7a-8dd1-37e2f4b66b60",
+        "name": "默认皮肤 · 打枪",
+        "assetId": "63b660e9-70fa-509f-897a-1bb6e27f6d4b",
+        "videoClips": [
+          {
+            "id": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "assetId": "63b660e9-70fa-509f-897a-1bb6e27f6d4b",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 15070
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "8d869fd7-c194-5556-ae5e-03e8d20bcf54",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 3858
+          },
+          {
+            "actionId": "6841dbcb-53a4-52be-adf6-bcd590479caa",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 4758
+          },
+          {
+            "actionId": "cf884c43-e97d-5099-90b0-29b5ed50a13a",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 5681
+          },
+          {
+            "actionId": "7de49048-a546-56da-b334-ab0d011cf46b",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 6547
+          }
+        ],
+        "durationMs": 15084,
+        "actions": [
+          {
+            "id": "ed3f9571-8567-5a8f-85a2-edd8e5013262",
+            "atMs": 0,
+            "trackId": "94cab1da-9d72-5a13-bf17-d69605a8c108",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "8d869fd7-c194-5556-ae5e-03e8d20bcf54",
+            "atMs": 3858,
+            "trackId": "28200038-86eb-5398-b584-eb65415b9c47",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 0.2577300663239659,
+              "height": 0.36464821304467737
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "6841dbcb-53a4-52be-adf6-bcd590479caa",
+            "atMs": 4758,
+            "trackId": "80c6262d-e7a6-5d0a-9b08-2b86b0b99c7a",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0.72255112134529,
+              "y": 0,
+              "width": 0.27744887865471,
+              "height": 0.4567738428147227
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "cf884c43-e97d-5099-90b0-29b5ed50a13a",
+            "atMs": 5681,
+            "trackId": "96641361-3546-55c4-87d8-d537e6b1c4d2",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0.5542812327576827,
+              "width": 0.2732975497429744,
+              "height": 0.4457187672423173
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "7de49048-a546-56da-b334-ab0d011cf46b",
+            "atMs": 6547,
+            "trackId": "e72db588-215a-58e2-9383-5d018d0d59e9",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "durationMs": 3847,
+            "staggerMs": 70,
+            "order": "top-to-bottom",
+            "style": "float",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "float",
+              "emitter": "radial",
+              "speed": 0.38,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 0.08,
+              "drag": 0.12,
+              "spin": 0.28,
+              "restitution": 0.12
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "0a100acb-cad0-5478-bf74-3f8d4d5d318b",
+            "atMs": 15056,
+            "trackId": "e0cc5bfb-314e-5236-a321-2a2d5d6dbe2a",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "94cab1da-9d72-5a13-bf17-d69605a8c108",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "28200038-86eb-5398-b584-eb65415b9c47",
+            "group": "animation",
+            "name": "图标效果 1",
+            "locked": false
+          },
+          {
+            "id": "80c6262d-e7a6-5d0a-9b08-2b86b0b99c7a",
+            "group": "animation",
+            "name": "图标效果 2",
+            "locked": false
+          },
+          {
+            "id": "96641361-3546-55c4-87d8-d537e6b1c4d2",
+            "group": "animation",
+            "name": "图标效果 3",
+            "locked": false
+          },
+          {
+            "id": "e72db588-215a-58e2-9383-5d018d0d59e9",
+            "group": "animation",
+            "name": "图标效果 4",
+            "locked": false
+          },
+          {
+            "id": "e0cc5bfb-314e-5236-a321-2a2d5d6dbe2a",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": true
+      },
+      "after": {
+        "id": "1139863a-6184-5e7a-8dd1-37e2f4b66b60",
+        "name": "默认皮肤 · 打枪",
+        "assetId": "63b660e9-70fa-509f-897a-1bb6e27f6d4b",
+        "videoClips": [
+          {
+            "id": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "assetId": "63b660e9-70fa-509f-897a-1bb6e27f6d4b",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 15070
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "8d869fd7-c194-5556-ae5e-03e8d20bcf54",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 4940
+          },
+          {
+            "actionId": "6841dbcb-53a4-52be-adf6-bcd590479caa",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 4940
+          },
+          {
+            "actionId": "cf884c43-e97d-5099-90b0-29b5ed50a13a",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 7440
+          },
+          {
+            "actionId": "7de49048-a546-56da-b334-ab0d011cf46b",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 7900
+          }
+        ],
+        "durationMs": 15084,
+        "actions": [
+          {
+            "id": "ed3f9571-8567-5a8f-85a2-edd8e5013262",
+            "atMs": 0,
+            "trackId": "94cab1da-9d72-5a13-bf17-d69605a8c108",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "8d869fd7-c194-5556-ae5e-03e8d20bcf54",
+            "atMs": 4940,
+            "trackId": "28200038-86eb-5398-b584-eb65415b9c47",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 0.2577300663239659,
+              "height": 0.36464821304467737
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "6841dbcb-53a4-52be-adf6-bcd590479caa",
+            "atMs": 4940,
+            "trackId": "80c6262d-e7a6-5d0a-9b08-2b86b0b99c7a",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0.72255112134529,
+              "y": 0,
+              "width": 0.27744887865471,
+              "height": 0.4567738428147227
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "cf884c43-e97d-5099-90b0-29b5ed50a13a",
+            "atMs": 7440,
+            "trackId": "96641361-3546-55c4-87d8-d537e6b1c4d2",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0.5542812327576827,
+              "width": 0.2732975497429744,
+              "height": 0.4457187672423173
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "7de49048-a546-56da-b334-ab0d011cf46b",
+            "atMs": 7900,
+            "trackId": "e72db588-215a-58e2-9383-5d018d0d59e9",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "durationMs": 3847,
+            "staggerMs": 70,
+            "order": "top-to-bottom",
+            "style": "float",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "float",
+              "emitter": "radial",
+              "speed": 0.38,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 0.08,
+              "drag": 0.12,
+              "spin": 0.28,
+              "restitution": 0.12
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "0a100acb-cad0-5478-bf74-3f8d4d5d318b",
+            "atMs": 15056,
+            "trackId": "e0cc5bfb-314e-5236-a321-2a2d5d6dbe2a",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "94cab1da-9d72-5a13-bf17-d69605a8c108",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "28200038-86eb-5398-b584-eb65415b9c47",
+            "group": "animation",
+            "name": "图标效果 1",
+            "locked": false
+          },
+          {
+            "id": "80c6262d-e7a6-5d0a-9b08-2b86b0b99c7a",
+            "group": "animation",
+            "name": "图标效果 2",
+            "locked": false
+          },
+          {
+            "id": "96641361-3546-55c4-87d8-d537e6b1c4d2",
+            "group": "animation",
+            "name": "图标效果 3",
+            "locked": false
+          },
+          {
+            "id": "e72db588-215a-58e2-9383-5d018d0d59e9",
+            "group": "animation",
+            "name": "图标效果 4",
+            "locked": false
+          },
+          {
+            "id": "e0cc5bfb-314e-5236-a321-2a2d5d6dbe2a",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": false
+      },
+      "previous": {
+        "id": "1139863a-6184-5e7a-8dd1-37e2f4b66b60",
+        "name": "默认皮肤 · 打枪",
+        "assetId": "63b660e9-70fa-509f-897a-1bb6e27f6d4b",
+        "videoClips": [
+          {
+            "id": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "assetId": "63b660e9-70fa-509f-897a-1bb6e27f6d4b",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 15070
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "8d869fd7-c194-5556-ae5e-03e8d20bcf54",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 4940
+          },
+          {
+            "actionId": "6841dbcb-53a4-52be-adf6-bcd590479caa",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 4940
+          },
+          {
+            "actionId": "cf884c43-e97d-5099-90b0-29b5ed50a13a",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 7440
+          },
+          {
+            "actionId": "7de49048-a546-56da-b334-ab0d011cf46b",
+            "clipId": "e95b88c3-c206-5e98-a4e9-f214241f0b09",
+            "sourceMs": 7900
+          }
+        ],
+        "durationMs": 15084,
+        "actions": [
+          {
+            "id": "ed3f9571-8567-5a8f-85a2-edd8e5013262",
+            "atMs": 0,
+            "trackId": "94cab1da-9d72-5a13-bf17-d69605a8c108",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "8d869fd7-c194-5556-ae5e-03e8d20bcf54",
+            "atMs": 4940,
+            "trackId": "28200038-86eb-5398-b584-eb65415b9c47",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 0.2577300663239659,
+              "height": 0.36464821304467737
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "6841dbcb-53a4-52be-adf6-bcd590479caa",
+            "atMs": 4940,
+            "trackId": "80c6262d-e7a6-5d0a-9b08-2b86b0b99c7a",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0.72255112134529,
+              "y": 0,
+              "width": 0.27744887865471,
+              "height": 0.4567738428147227
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "cf884c43-e97d-5099-90b0-29b5ed50a13a",
+            "atMs": 7440,
+            "trackId": "96641361-3546-55c4-87d8-d537e6b1c4d2",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0.5542812327576827,
+              "width": 0.2732975497429744,
+              "height": 0.4457187672423173
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "7de49048-a546-56da-b334-ab0d011cf46b",
+            "atMs": 7900,
+            "trackId": "e72db588-215a-58e2-9383-5d018d0d59e9",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "durationMs": 3847,
+            "staggerMs": 70,
+            "order": "top-to-bottom",
+            "style": "float",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": true,
+            "motion": {
+              "preset": "float",
+              "emitter": "radial",
+              "speed": 0.38,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 0.08,
+              "drag": 0.12,
+              "spin": 0.28,
+              "restitution": 0.12
+            },
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "0a100acb-cad0-5478-bf74-3f8d4d5d318b",
+            "atMs": 15056,
+            "trackId": "e0cc5bfb-314e-5236-a321-2a2d5d6dbe2a",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "94cab1da-9d72-5a13-bf17-d69605a8c108",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "28200038-86eb-5398-b584-eb65415b9c47",
+            "group": "animation",
+            "name": "图标效果 1",
+            "locked": false
+          },
+          {
+            "id": "80c6262d-e7a6-5d0a-9b08-2b86b0b99c7a",
+            "group": "animation",
+            "name": "图标效果 2",
+            "locked": false
+          },
+          {
+            "id": "96641361-3546-55c4-87d8-d537e6b1c4d2",
+            "group": "animation",
+            "name": "图标效果 3",
+            "locked": false
+          },
+          {
+            "id": "e72db588-215a-58e2-9383-5d018d0d59e9",
+            "group": "animation",
+            "name": "图标效果 4",
+            "locked": false
+          },
+          {
+            "id": "e0cc5bfb-314e-5236-a321-2a2d5d6dbe2a",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": true
+      }
+    },
+    {
+      "mediaId": "78e5b860-00b4-5b19-9414-590ce684badc",
+      "sha256": "dcb035b34afd148806e03eda1666cbd51d1b611e26d5d95de8a9e3e314d64573",
+      "kind": "wipe",
+      "before": {
+        "id": "a71ec381-1a09-5336-9ab6-112892d3514b",
+        "name": "默认皮肤 · 擦玻璃",
+        "assetId": "78e5b860-00b4-5b19-9414-590ce684badc",
+        "videoClips": [
+          {
+            "id": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "assetId": "78e5b860-00b4-5b19-9414-590ce684badc",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 15070
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "bb1a0e15-e355-5a4a-ab20-09a252aaff76",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 4734
+          },
+          {
+            "actionId": "52fbf0c3-17af-5c26-b683-1468f98c72ea",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 6313
+          },
+          {
+            "actionId": "c6548f02-cb1f-5c1e-8ed9-3222dd106e9a",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 6604
+          },
+          {
+            "actionId": "b0b0d632-54be-5bf6-ae6b-ac8e234bcf1f",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 6962
+          }
+        ],
+        "durationMs": 15084,
+        "actions": [
+          {
+            "id": "62d5905a-5af3-5506-9ca9-00090ccef89f",
+            "atMs": 0,
+            "trackId": "975ba08f-c08f-512c-b797-075e334760d6",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "bb1a0e15-e355-5a4a-ab20-09a252aaff76",
+            "atMs": 4734,
+            "trackId": "fa4058ec-a332-5f49-aa5f-76b45fc3c3f6",
+            "kind": "force-field",
+            "durationMs": 1000,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "repel",
+            "strength": 4,
+            "angleDeg": 0,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "52fbf0c3-17af-5c26-b683-1468f98c72ea",
+            "atMs": 6313,
+            "trackId": "07eb641a-ac44-5609-9ddb-2518cf9e048c",
+            "kind": "force-field",
+            "durationMs": 649,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 180,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "c6548f02-cb1f-5c1e-8ed9-3222dd106e9a",
+            "atMs": 6604,
+            "trackId": "01841cf8-fe2c-52b2-9e46-81bbfb19def4",
+            "kind": "force-field",
+            "durationMs": 663,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 0,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "b0b0d632-54be-5bf6-ae6b-ac8e234bcf1f",
+            "atMs": 6962,
+            "trackId": "6fcb9c0f-984e-5d29-93ed-2717638f9206",
+            "kind": "force-field",
+            "durationMs": 658,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 180,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "a5c587f0-73a6-50c8-92f1-576446a2646d",
+            "atMs": 15077,
+            "trackId": "7074a32f-7a05-5ff7-b331-9dcdccd544a0",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "975ba08f-c08f-512c-b797-075e334760d6",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "fa4058ec-a332-5f49-aa5f-76b45fc3c3f6",
+            "group": "field",
+            "name": "区域力场 1",
+            "locked": false
+          },
+          {
+            "id": "07eb641a-ac44-5609-9ddb-2518cf9e048c",
+            "group": "field",
+            "name": "区域力场 2",
+            "locked": false
+          },
+          {
+            "id": "01841cf8-fe2c-52b2-9e46-81bbfb19def4",
+            "group": "field",
+            "name": "区域力场 3",
+            "locked": false
+          },
+          {
+            "id": "6fcb9c0f-984e-5d29-93ed-2717638f9206",
+            "group": "field",
+            "name": "区域力场 4",
+            "locked": false
+          },
+          {
+            "id": "7074a32f-7a05-5ff7-b331-9dcdccd544a0",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": true
+      },
+      "after": {
+        "id": "a71ec381-1a09-5336-9ab6-112892d3514b",
+        "name": "默认皮肤 · 擦玻璃",
+        "assetId": "78e5b860-00b4-5b19-9414-590ce684badc",
+        "videoClips": [
+          {
+            "id": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "assetId": "78e5b860-00b4-5b19-9414-590ce684badc",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 15070
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "bb1a0e15-e355-5a4a-ab20-09a252aaff76",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 5310
+          },
+          {
+            "actionId": "52fbf0c3-17af-5c26-b683-1468f98c72ea",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 6200
+          },
+          {
+            "actionId": "c6548f02-cb1f-5c1e-8ed9-3222dd106e9a",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 6750
+          },
+          {
+            "actionId": "b0b0d632-54be-5bf6-ae6b-ac8e234bcf1f",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 7500
+          }
+        ],
+        "durationMs": 15084,
+        "actions": [
+          {
+            "id": "62d5905a-5af3-5506-9ca9-00090ccef89f",
+            "atMs": 0,
+            "trackId": "975ba08f-c08f-512c-b797-075e334760d6",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "bb1a0e15-e355-5a4a-ab20-09a252aaff76",
+            "atMs": 5310,
+            "trackId": "fa4058ec-a332-5f49-aa5f-76b45fc3c3f6",
+            "kind": "force-field",
+            "durationMs": 650,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "repel",
+            "strength": 4,
+            "angleDeg": 0,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "52fbf0c3-17af-5c26-b683-1468f98c72ea",
+            "atMs": 6200,
+            "trackId": "07eb641a-ac44-5609-9ddb-2518cf9e048c",
+            "kind": "force-field",
+            "durationMs": 550,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 180,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "c6548f02-cb1f-5c1e-8ed9-3222dd106e9a",
+            "atMs": 6750,
+            "trackId": "01841cf8-fe2c-52b2-9e46-81bbfb19def4",
+            "kind": "force-field",
+            "durationMs": 450,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 0,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "b0b0d632-54be-5bf6-ae6b-ac8e234bcf1f",
+            "atMs": 7500,
+            "trackId": "6fcb9c0f-984e-5d29-93ed-2717638f9206",
+            "kind": "force-field",
+            "durationMs": 750,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 180,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "a5c587f0-73a6-50c8-92f1-576446a2646d",
+            "atMs": 15077,
+            "trackId": "7074a32f-7a05-5ff7-b331-9dcdccd544a0",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "975ba08f-c08f-512c-b797-075e334760d6",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "fa4058ec-a332-5f49-aa5f-76b45fc3c3f6",
+            "group": "field",
+            "name": "区域力场 1",
+            "locked": false
+          },
+          {
+            "id": "07eb641a-ac44-5609-9ddb-2518cf9e048c",
+            "group": "field",
+            "name": "区域力场 2",
+            "locked": false
+          },
+          {
+            "id": "01841cf8-fe2c-52b2-9e46-81bbfb19def4",
+            "group": "field",
+            "name": "区域力场 3",
+            "locked": false
+          },
+          {
+            "id": "6fcb9c0f-984e-5d29-93ed-2717638f9206",
+            "group": "field",
+            "name": "区域力场 4",
+            "locked": false
+          },
+          {
+            "id": "7074a32f-7a05-5ff7-b331-9dcdccd544a0",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": false
+      },
+      "previous": {
+        "id": "a71ec381-1a09-5336-9ab6-112892d3514b",
+        "name": "默认皮肤 · 擦玻璃",
+        "assetId": "78e5b860-00b4-5b19-9414-590ce684badc",
+        "videoClips": [
+          {
+            "id": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "assetId": "78e5b860-00b4-5b19-9414-590ce684badc",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 15070
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "bb1a0e15-e355-5a4a-ab20-09a252aaff76",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 5310
+          },
+          {
+            "actionId": "52fbf0c3-17af-5c26-b683-1468f98c72ea",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 6200
+          },
+          {
+            "actionId": "c6548f02-cb1f-5c1e-8ed9-3222dd106e9a",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 6750
+          },
+          {
+            "actionId": "b0b0d632-54be-5bf6-ae6b-ac8e234bcf1f",
+            "clipId": "6a27ab5d-81d2-5bbe-8426-4e92b530de79",
+            "sourceMs": 7500
+          }
+        ],
+        "durationMs": 15084,
+        "actions": [
+          {
+            "id": "62d5905a-5af3-5506-9ca9-00090ccef89f",
+            "atMs": 0,
+            "trackId": "975ba08f-c08f-512c-b797-075e334760d6",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "bb1a0e15-e355-5a4a-ab20-09a252aaff76",
+            "atMs": 5310,
+            "trackId": "fa4058ec-a332-5f49-aa5f-76b45fc3c3f6",
+            "kind": "force-field",
+            "durationMs": 650,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "repel",
+            "strength": 4,
+            "angleDeg": 0,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "52fbf0c3-17af-5c26-b683-1468f98c72ea",
+            "atMs": 6200,
+            "trackId": "07eb641a-ac44-5609-9ddb-2518cf9e048c",
+            "kind": "force-field",
+            "durationMs": 550,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 180,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "c6548f02-cb1f-5c1e-8ed9-3222dd106e9a",
+            "atMs": 6750,
+            "trackId": "01841cf8-fe2c-52b2-9e46-81bbfb19def4",
+            "kind": "force-field",
+            "durationMs": 450,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 0,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "b0b0d632-54be-5bf6-ae6b-ac8e234bcf1f",
+            "atMs": 7500,
+            "trackId": "6fcb9c0f-984e-5d29-93ed-2717638f9206",
+            "kind": "force-field",
+            "durationMs": 750,
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "shape": "rectangle",
+            "forceType": "directional",
+            "strength": 2,
+            "angleDeg": 180,
+            "center": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "feather": 0.2,
+            "damping": 4,
+            "coordinateSpace": "primary"
+          },
+          {
+            "id": "a5c587f0-73a6-50c8-92f1-576446a2646d",
+            "atMs": 15077,
+            "trackId": "7074a32f-7a05-5ff7-b331-9dcdccd544a0",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "975ba08f-c08f-512c-b797-075e334760d6",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "fa4058ec-a332-5f49-aa5f-76b45fc3c3f6",
+            "group": "field",
+            "name": "区域力场 1",
+            "locked": false
+          },
+          {
+            "id": "07eb641a-ac44-5609-9ddb-2518cf9e048c",
+            "group": "field",
+            "name": "区域力场 2",
+            "locked": false
+          },
+          {
+            "id": "01841cf8-fe2c-52b2-9e46-81bbfb19def4",
+            "group": "field",
+            "name": "区域力场 3",
+            "locked": false
+          },
+          {
+            "id": "6fcb9c0f-984e-5d29-93ed-2717638f9206",
+            "group": "field",
+            "name": "区域力场 4",
+            "locked": false
+          },
+          {
+            "id": "7074a32f-7a05-5ff7-b331-9dcdccd544a0",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": true
+      }
+    },
+    {
+      "mediaId": "020fa7e6-34a5-5202-aedd-4ae1d39164ee",
+      "sha256": "0c359e644e9cf96ed84740839beaea48ca65a8cb1d57e92e72cc82045e881518",
+      "kind": "drag",
+      "before": {
+        "id": "36a58267-0637-5e2c-a4e5-7d5a5699ea02",
+        "name": "默认皮肤 · 拖动窗口",
+        "assetId": "020fa7e6-34a5-5202-aedd-4ae1d39164ee",
+        "videoClips": [
+          {
+            "id": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "assetId": "020fa7e6-34a5-5202-aedd-4ae1d39164ee",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 13060
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "2c84989e-09c2-54c6-bdf7-99cd08b09679",
+            "clipId": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "sourceMs": 4002
+          },
+          {
+            "actionId": "dfc2b755-f13d-5ac0-8566-b9b0db12c1ef",
+            "clipId": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "sourceMs": 4576
+          }
+        ],
+        "durationMs": 13060,
+        "actions": [
+          {
+            "id": "0697f235-9751-5040-9c3c-6cf8472f168c",
+            "atMs": 0,
+            "trackId": "7da9d99b-96f5-5bec-bb02-213783f0a252",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "2c84989e-09c2-54c6-bdf7-99cd08b09679",
+            "atMs": 4002,
+            "trackId": "815a4b89-96d7-5d08-a8b9-697dad75c545",
+            "kind": "window-open",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.011416154507272932,
+              "y": 0.0361327216042239,
+              "width": 0.4474386624937162,
+              "height": 0.49817696213896523
+            },
+            "durationMs": 1000,
+            "easing": "smooth"
+          },
+          {
+            "id": "dfc2b755-f13d-5ac0-8566-b9b0db12c1ef",
+            "atMs": 4576,
+            "trackId": "3285521b-c210-5554-82b4-3eb81e061b16",
+            "kind": "window-move",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.5110480483889276,
+              "y": 0.2809473701551425,
+              "width": 0.4889519516110724,
+              "height": 0.5475194494438015
+            },
+            "durationMs": 3249,
+            "easing": "smooth"
+          },
+          {
+            "id": "43511967-ba74-5b43-bc35-1354ca7c6919",
+            "atMs": 13055,
+            "trackId": "992885d5-2bb5-5a94-b737-25200a32ea92",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "7da9d99b-96f5-5bec-bb02-213783f0a252",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "558a3d36-b567-5bf1-a2bd-2a8e4087ba1b",
+            "group": "this-pc",
+            "name": "此电脑 1",
+            "locked": false
+          },
+          {
+            "id": "815a4b89-96d7-5d08-a8b9-697dad75c545",
+            "group": "this-pc",
+            "name": "此电脑 2",
+            "locked": false
+          },
+          {
+            "id": "3285521b-c210-5554-82b4-3eb81e061b16",
+            "group": "this-pc",
+            "name": "此电脑 3",
+            "locked": false
+          },
+          {
+            "id": "992885d5-2bb5-5a94-b737-25200a32ea92",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": true
+      },
+      "after": {
+        "id": "36a58267-0637-5e2c-a4e5-7d5a5699ea02",
+        "name": "默认皮肤 · 拖动窗口",
+        "assetId": "020fa7e6-34a5-5202-aedd-4ae1d39164ee",
+        "videoClips": [
+          {
+            "id": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "assetId": "020fa7e6-34a5-5202-aedd-4ae1d39164ee",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 13060
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "2c84989e-09c2-54c6-bdf7-99cd08b09679",
+            "clipId": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "sourceMs": 3450
+          },
+          {
+            "actionId": "dfc2b755-f13d-5ac0-8566-b9b0db12c1ef",
+            "clipId": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "sourceMs": 4950
+          }
+        ],
+        "durationMs": 13060,
+        "actions": [
+          {
+            "id": "0697f235-9751-5040-9c3c-6cf8472f168c",
+            "atMs": 0,
+            "trackId": "7da9d99b-96f5-5bec-bb02-213783f0a252",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "2c84989e-09c2-54c6-bdf7-99cd08b09679",
+            "atMs": 3450,
+            "trackId": "815a4b89-96d7-5d08-a8b9-697dad75c545",
+            "kind": "window-open",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.011416154507272932,
+              "y": 0.0361327216042239,
+              "width": 0.4474386624937162,
+              "height": 0.49817696213896523
+            },
+            "durationMs": 500,
+            "easing": "smooth"
+          },
+          {
+            "id": "dfc2b755-f13d-5ac0-8566-b9b0db12c1ef",
+            "atMs": 4950,
+            "trackId": "3285521b-c210-5554-82b4-3eb81e061b16",
+            "kind": "window-move",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.5110480483889276,
+              "y": 0.2809473701551425,
+              "width": 0.4889519516110724,
+              "height": 0.5475194494438015
+            },
+            "durationMs": 2950,
+            "easing": "smooth"
+          },
+          {
+            "id": "43511967-ba74-5b43-bc35-1354ca7c6919",
+            "atMs": 13055,
+            "trackId": "992885d5-2bb5-5a94-b737-25200a32ea92",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "7da9d99b-96f5-5bec-bb02-213783f0a252",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "558a3d36-b567-5bf1-a2bd-2a8e4087ba1b",
+            "group": "this-pc",
+            "name": "此电脑 1",
+            "locked": false
+          },
+          {
+            "id": "815a4b89-96d7-5d08-a8b9-697dad75c545",
+            "group": "this-pc",
+            "name": "此电脑 2",
+            "locked": false
+          },
+          {
+            "id": "3285521b-c210-5554-82b4-3eb81e061b16",
+            "group": "this-pc",
+            "name": "此电脑 3",
+            "locked": false
+          },
+          {
+            "id": "992885d5-2bb5-5a94-b737-25200a32ea92",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": false
+      },
+      "previous": {
+        "id": "36a58267-0637-5e2c-a4e5-7d5a5699ea02",
+        "name": "默认皮肤 · 拖动窗口",
+        "assetId": "020fa7e6-34a5-5202-aedd-4ae1d39164ee",
+        "videoClips": [
+          {
+            "id": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "assetId": "020fa7e6-34a5-5202-aedd-4ae1d39164ee",
+            "atMs": 0,
+            "inMs": 0,
+            "durationMs": 13060
+          }
+        ],
+        "actionLinks": [
+          {
+            "actionId": "2c84989e-09c2-54c6-bdf7-99cd08b09679",
+            "clipId": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "sourceMs": 3450
+          },
+          {
+            "actionId": "dfc2b755-f13d-5ac0-8566-b9b0db12c1ef",
+            "clipId": "9c8de77d-2166-52b4-bdaf-8a7ab439db0f",
+            "sourceMs": 4950
+          }
+        ],
+        "durationMs": 13060,
+        "actions": [
+          {
+            "id": "0697f235-9751-5040-9c3c-6cf8472f168c",
+            "atMs": 0,
+            "trackId": "7da9d99b-96f5-5bec-bb02-213783f0a252",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "2c84989e-09c2-54c6-bdf7-99cd08b09679",
+            "atMs": 3450,
+            "trackId": "815a4b89-96d7-5d08-a8b9-697dad75c545",
+            "kind": "window-open",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.011416154507272932,
+              "y": 0.0361327216042239,
+              "width": 0.4474386624937162,
+              "height": 0.49817696213896523
+            },
+            "durationMs": 500,
+            "easing": "smooth"
+          },
+          {
+            "id": "dfc2b755-f13d-5ac0-8566-b9b0db12c1ef",
+            "atMs": 4950,
+            "trackId": "3285521b-c210-5554-82b4-3eb81e061b16",
+            "kind": "window-move",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.5110480483889276,
+              "y": 0.2809473701551425,
+              "width": 0.4889519516110724,
+              "height": 0.5475194494438015
+            },
+            "durationMs": 2950,
+            "easing": "smooth"
+          },
+          {
+            "id": "43511967-ba74-5b43-bc35-1354ca7c6919",
+            "atMs": 13055,
+            "trackId": "992885d5-2bb5-5a94-b737-25200a32ea92",
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "7da9d99b-96f5-5bec-bb02-213783f0a252",
+            "group": "windows",
+            "name": "桌面窗口 1",
+            "locked": false
+          },
+          {
+            "id": "558a3d36-b567-5bf1-a2bd-2a8e4087ba1b",
+            "group": "this-pc",
+            "name": "此电脑 1",
+            "locked": false
+          },
+          {
+            "id": "815a4b89-96d7-5d08-a8b9-697dad75c545",
+            "group": "this-pc",
+            "name": "此电脑 2",
+            "locked": false
+          },
+          {
+            "id": "3285521b-c210-5554-82b4-3eb81e061b16",
+            "group": "this-pc",
+            "name": "此电脑 3",
+            "locked": false
+          },
+          {
+            "id": "992885d5-2bb5-5a94-b737-25200a32ea92",
+            "group": "windows",
+            "name": "桌面窗口 2",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": true
+      }
+    }
+  ]
+}

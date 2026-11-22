@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "minimax-h3-native",
+  "name": "MiniMax H3 原生工作流",
+  "version": "1.0.7",
+  "model": "MiniMax-H3",
+  "compatibleEngineIds": ["comfyui-0.34.0-win-cu130"],
+  "extraModelPaths": "node-paths.yaml",
+  "workflows": {
+    "fl2va": { "template": "workflows/fl2va.json" },
+    "ref2va": { "template": "workflows/ref2va.json" }
+  }
+}

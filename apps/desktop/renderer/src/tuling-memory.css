@@ -1,0 +1,40 @@
+/* R040 记忆: settings section and the chat lines. Semantic tokens only (light / dark / system). */
+.tuling-memory{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.tuling-memory-switches{display:flex;flex-direction:column}
+.tuling-memory-switches .settings-row>span{display:flex;flex-direction:column;gap:3px}
+.tuling-memory-note,.tuling-memory-empty{margin:0;font-size:12px;line-height:1.6;color:var(--text-muted)}
+.tuling-memory-add{display:flex;gap:8px}
+.tuling-memory-add input{flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--field);color:var(--text)}
+.tuling-memory-add button{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px}
+.tuling-memory-undo{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:var(--radius-control);font-size:12px;color:var(--text-secondary)}
+.tuling-memory-undo>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tuling-memory-undo .text-button{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.tuling-memory-group h4{display:flex;align-items:baseline;gap:6px;margin:0 0 6px;font-size:13px;font-weight:500}
+.tuling-memory-group h4 small{font-size:11px;font-weight:400;color:var(--text-muted)}
+.tuling-memory-group ul{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--radius-card)}
+.tuling-memory-group li{display:flex;align-items:center;gap:6px;min-height:40px;padding:5px 8px 5px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.tuling-memory-group li:last-child{border-bottom:0}
+.tuling-memory-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.55;overflow-wrap:anywhere}
+.tuling-memory-text small{font-size:11px;color:var(--text-muted)}
+.tuling-memory-group li.pinned .tuling-memory-text small{color:var(--accent-text)}
+.tuling-memory-group .icon-button.on{color:var(--accent-text)}
+.tuling-memory-group li form{display:flex;align-items:center;gap:6px;flex:1}
+.tuling-memory-group li input{flex:1;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--field);color:var(--text)}
+.tuling-memory.off .tuling-memory-group,.tuling-memory.off .tuling-memory-add{opacity:.55}
+.tuling-memory-actions{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary)}
+.tuling-memory-actions>span{flex:1}
+.tuling-memory-actions .text-button{gap:5px;font-size:12px}
+/* In the chat: a quiet line under the reply it came from. */
+.tuling-memory-line{align-self:center;display:flex;align-items:baseline;gap:8px;max-width:90%;margin:4px 0;font-size:12px;line-height:1.5;color:var(--text-muted)}
+.tuling-memory-line>span{min-width:0;overflow-wrap:anywhere}
+.tuling-memory-line .text-button{flex:none;font-size:12px}
+.tuling-memory-intro{align-self:stretch;display:flex;align-items:center;gap:8px;margin:4px 0 8px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:var(--radius-control);font-size:12px;line-height:1.5;color:var(--text-secondary)}
+.tuling-memory-intro>span{flex:1;min-width:0}
+/* TA 眼中的你 (phase three): the daily tidy-up's paragraph, editable. */
+.tuling-memory-rel{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--accent-wash)}
+.tuling-memory-rel h4{margin:0;font-size:13px;font-weight:500;color:var(--accent-text)}
+.tuling-memory-rel p{margin:0;font-size:13px;line-height:1.7;color:var(--text);overflow-wrap:anywhere}
+.tuling-memory-rel small{font-size:11px;color:var(--text-muted)}
+.tuling-memory-rel>div,.tuling-memory-rel form>div{display:flex;gap:8px}
+.tuling-memory-rel .text-button{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.tuling-memory-rel textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--field);color:var(--text);font:inherit;font-size:13px;resize:vertical}

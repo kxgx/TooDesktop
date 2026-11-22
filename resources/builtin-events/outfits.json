@@ -1,0 +1,170 @@
+{
+  "shirt-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "50cae988-7b70-441d-9484-e08df837dd59",
+      "8f7330c1-6669-45c4-b5bf-4fa35ac0d3c3",
+      "39550603-81b5-4566-8dc7-18a7b77bda54"
+    ]
+  },
+  "academy-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "469a2191-1100-4585-8ebf-128d3bbfd8f0",
+      "6955a630-1138-4cf6-8f6f-20c4373d64e6",
+      "bafaf017-731d-4eaa-961b-322dbd311153"
+    ]
+  },
+  "forest-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "ce5bb939-4d11-4935-8098-fca55d509658",
+      "5223359e-3772-4c02-8df9-3b6c6629842d",
+      "0e4adca8-8f36-5558-8a5a-d1f71e82b3fe"
+    ]
+  },
+  "retro-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "baacd684-471d-4268-84d0-5d279f48b4df",
+      "54d1cdf1-2cfd-40b6-a04d-b63200ff2b16",
+      "9ca1bc8d-9bde-57cc-8201-caee390ca94b"
+    ]
+  },
+  "winter-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "4628c1bb-4223-4399-99f3-8f62914e9ec3",
+      "8d0ccfe2-488a-52fa-a869-3a862c73981e",
+      "335b85f8-12f5-54c5-bd9c-ff9cb450583c"
+    ]
+  },
+  "festival-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "62be1583-3ee9-4455-9781-877225b94e73",
+      "faf86306-8b0b-4200-9e0e-68a0f36ce903",
+      "d3e9748f-2745-5805-8105-30f942bfb8c4"
+    ]
+  },
+  "fairy-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "964c4736-eb1a-4934-8c29-f2e012f185b4",
+      "2e16b94a-6124-42c4-b124-c1178ec831ba",
+      "7c98afd1-91e1-5bfb-8eda-d136a7df9848"
+    ]
+  },
+  "badminton-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "7d09ace6-f29d-49f0-9f0c-3873ede7cafe",
+      "b697d3d9-2223-49ce-9492-d1eaa5d28672",
+      "350fd7b9-d2af-5a5c-a7ee-d0c53a0ae17f"
+    ]
+  },
+  "chef-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "fafdc4ee-9c2e-4b44-9b67-a600ccf72771",
+      "69a5ffec-e4fe-5c8b-a7ae-81cfe91f58dc",
+      "7082b633-2073-5d5e-a59d-c280e171faac"
+    ]
+  },
+  "equestrian-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "1dbee0df-b385-4a79-a9ca-36635486e5af",
+      "3d986d1e-6782-4767-8530-350af9e83793",
+      "638245a5-5aa3-585d-ae02-a5d451ee10fd"
+    ]
+  },
+  "chess-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "2b8a844e-17ae-4098-a76d-7f51bcd1f0a8",
+      "bc56bc5a-64ee-5b22-a08f-524b9ae0c16c",
+      "1dfa26b5-d1e8-5a15-aa95-38f56edb24df"
+    ]
+  },
+  "neko-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "04e80df1-32cd-4806-a691-f5bf191556b9",
+      "baf7a3d6-4d28-4079-9d2e-4c259408d46b",
+      "f5eecc6d-ca11-57d6-93c1-75b0c83371d7"
+    ]
+  },
+  "rabbit-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "3d845454-bc95-4ce5-a4aa-6c914b2cd5e2",
+      "58d96a80-cd65-5055-a204-6d105e8f8916",
+      "f430a237-4181-5a16-9dd9-97079c3887a6"
+    ]
+  },
+  "original-4k-v1": {
+    "dailyNames": [
+      "沙发小憩",
+      "沙发平板",
+      "电脑办公"
+    ],
+    "eventIds": [
+      "1139863a-6184-5e7a-8dd1-37e2f4b66b60",
+      "a71ec381-1a09-5336-9ab6-112892d3514b",
+      "36a58267-0637-5e2c-a4e5-7d5a5699ea02"
+    ]
+  }
+}

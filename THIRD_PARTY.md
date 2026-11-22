@@ -1,0 +1,80 @@
+# 第三方许可清单
+
+TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组件、字体和模型各自有自己的许可，使用和再分发时要分别遵守。
+
+- 打进免安装包的组件，许可原文和说明在 [`resources/licenses/`](resources/licenses/)（总说明：[`THIRD-PARTY-NOTICES.txt`](resources/licenses/THIRD-PARTY-NOTICES.txt)），打包时会随程序一起放进 `resources/licenses`。
+- npm 依赖在 `pnpm install` 时从 npm 下载，不在仓库里。完整清单可以随时用 `pnpm licenses list` 查看；当前锁定版本共 747 个包，其中 MIT 561 个、Apache-2.0 62 个、ISC 50 个、BSD 44 个，其余为 BlueOak-1.0.0、MPL-2.0、0BSD、Unlicense、CC-BY-4.0 等。
+
+## 仓库里自带的第三方文件
+
+| 文件 | 来源 | 许可 |
+| --- | --- | --- |
+| `apps/desktop/renderer/src/fonts/TooDesktopSans.woff2` | Noto Sans SC Variable 的子集（界面字体，改名为 TooDesktop Sans，保留原版权信息） | SIL Open Font License 1.1（`resources/licenses/Noto-Sans-SC-OFL.txt`） |
+| `native/voice-engine/third-party/kMandarin.txt` | pinyin-data（汉字拼音表，唤醒词转拼音用） | MIT（`native/voice-engine/third-party/pinyin-data-LICENSE.txt`） |
+
+## 直接依赖（package.json）
+
+| 包 | 版本 | 许可 |
+| --- | --- | --- |
+| `extract-zip` | 2.0.1 | BSD-2-Clause |
+| `matter-js` | 0.20.0 | MIT |
+| `pdfjs-dist` | 6.3.289 | Apache-2.0 |
+| `yauzl` | 3.4.0 | MIT |
+| `yazl` | 3.3.1 | MIT |
+| `zod` | 4.5.4 | MIT |
+| `@earendil-works/pi-ai`、`@earendil-works/pi-coding-agent` | 0.85.1 | MIT |
+| `@xyflow/react` | 12.11.6 | MIT |
+| `electron` | 44.1.1 | MIT |
+| `electron-builder` | 26.15.3 | MIT |
+| `electron-vite` | 5.0.0 | MIT |
+| `lucide-react` | 1.39.0 | ISC |
+| `npm` | 12.0.2 | Artistic-2.0 |
+| `pixi.js` | 8.20.1 | MIT |
+| `playwright-core` | 1.62.1 | Apache-2.0 |
+| `react`、`react-dom` | 19.2.8 | MIT |
+| `react-markdown` | 10.1.0 | MIT |
+| `remark-gfm` | 4.0.1 | MIT |
+| `three` | 0.180.0 | MIT |
+| `typescript` | 7.0.2 | Apache-2.0 |
+| `vite` | 7.3.6 | MIT |
+| `vitest` | 4.1.11 | MIT |
+| `yaml` | 2.9.0 | ISC |
+| `@vitejs/plugin-react` 及各 `@types/*` | 见 package.json | MIT |
+
+`runtimes/gateway` 固定了 `openclaw` 2026.8.2（MIT），它会传递引入少量许可不同的包（例如 `@anthropic-ai/claude-agent-sdk` 使用自己的商业条款），只在安装依赖时下载，不在仓库里。
+
+## Rust（native/desktop-runtime）
+
+`serde`、`serde_json`（MIT 或 Apache-2.0）、`windows`、`windows-sys`（MIT 或 Apache-2.0）、`png`（MIT 或 Apache-2.0）、`base64`（MIT 或 Apache-2.0）、`sevenz-rust2` 0.22.2（Apache-2.0）。精确版本见 `native/desktop-runtime/Cargo.lock`。编译出的程序依赖 Rust 工具链的 `libunwind.dll`（Apache-2.0 WITH LLVM-exception），许可原文在 `resources/licenses`。
+
+## .NET（native/voice-engine）
+
+`org.k2fsa.sherpa.onnx` 2.0.1（Apache-2.0，含 ONNX Runtime，MIT）、`NAudio.Wasapi` / `NAudio.WinMM` 2.2.1（MIT）、`SharpZipLib` 1.4.2（MIT）。
+
+## 构建或运行时另外下载的组件（不在仓库里）
+
+| 组件 | 用途 | 许可 |
+| --- | --- | --- |
+| Lively Wallpaper 2.2.1.0 | 普通壁纸和桌面视频的播放引擎，作为独立进程运行 | GPL-3.0（`resources/licenses/Lively-GPL-3.0.txt`；分发打包好的程序时要同时提供 Lively 的源码获取方式，见 THIRD-PARTY-NOTICES） |
+| .NET Runtime / Windows Desktop Runtime 9.0.19 | Lively 和本地语音引擎的运行时 | MIT |
+| Node.js 24.19.0 | 助手 / 悬浮球的 Pi 进程 | MIT 等（随包附 LICENSE） |
+| llama.cpp（b12318，Vulkan x64） | 本地对话模型、本地语音合成、记忆向量 | MIT |
+| stable-diffusion.cpp | 本地生图 | MIT |
+| ComfyUI 及其依赖 | AI 创作的本地视频生成引擎 | GPL-3.0 |
+| Ollama 0.33.2（可选） | 旧版助手的托管模型 | MIT |
+
+## 模型（用户在应用里下载，不在仓库里）
+
+| 模型 | 用途 | 许可 |
+| --- | --- | --- |
+| Qwen3.5 / Qwen3.6 GGUF（unsloth 转换） | 本地对话 | Apache-2.0 |
+| Qwen3-TTS-12Hz-1.7B-Base GGUF（ggml-org 转换） | 本地语音合成（声音克隆） | Apache-2.0 |
+| sherpa-onnx FunASR Nano、MeloTTS | 本地语音识别、备用语音合成 | Apache-2.0 / MIT |
+| Silero VAD、sherpa-onnx 唤醒词模型、bge-small-zh-v1.5 | 语音检测、唤醒词、记忆检索（打包时随程序附带） | MIT / Apache-2.0 / MIT |
+| Qwen-Image-2.1 Turbo（GGUF）及其 VAE | 本地生图 | **Qwen Research License：仅限个人非商业使用** |
+| Qwen3-VL-8B-Instruct（GGUF） | 本地生图的文本 / 视觉编码器 | Apache-2.0 |
+| MiniMax H3 | AI 创作的本地视频生成 | MiniMax H3 社区许可（`resources/licenses/MiniMax-H3-COMMUNITY-LICENSE.txt`），使用前在应用里确认 |
+
+## 不开源的内容
+
+「图零零」的名称、形象、装扮图片、视频和声音不在本仓库里，也不在 MIT 许可范围内。仓库里只保留了它们的目录和校验信息（`resources/builtin-events`、`resources/rps-game`、`resources/music`、`resources/tuling-chat`、`resources/characters`），没有这些素材时软件照常运行，详见 [README](README.md#关于图零零的素材)。

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536" viewBox="0 0 1024 1536">
+  <!-- Original brand accessories, kept clear of the character. No background or glow. -->
+  <g transform="translate(530 210) rotate(12 190 210)">
+    <path d="M47 238V165C47-8 333-8 333 165v73" fill="none" stroke="#d4dce3" stroke-width="46"/>
+    <path d="M47 228V165C47 6 333 6 333 165v63" fill="none" stroke="#fff5f7" stroke-width="34"/>
+    <path d="M54 134C68 20 311 20 326 134" fill="none" stroke="#efabc5" stroke-width="25" stroke-linecap="round"/>
+    <rect x="8" y="196" width="93" height="180" rx="43" fill="#c9dce5"/>
+    <rect x="22" y="192" width="79" height="176" rx="36" fill="#f9f4f6"/>
+    <rect x="43" y="216" width="66" height="129" rx="31" fill="#e99bb9"/>
+    <path d="M62 237v86" stroke="#f6c7d9" stroke-width="11" stroke-linecap="round"/>
+    <rect x="279" y="196" width="93" height="180" rx="43" fill="#bcd1dc"/>
+    <rect x="279" y="192" width="79" height="176" rx="36" fill="#f9f4f6"/>
+    <rect x="274" y="216" width="66" height="129" rx="31" fill="#e99bb9"/>
+    <path d="M296 237v86" stroke="#f6c7d9" stroke-width="11" stroke-linecap="round"/>
+    <path d="M36 191v-35m309 35v-35" stroke="#9ecddc" stroke-width="32"/>
+  </g>
+  <g transform="translate(115 1040) rotate(-12 142 136)" stroke-linejoin="round">
+    <path d="M16 24 272 86 76 249Z" fill="none" stroke="#87b7c9" stroke-width="29"/>
+    <path d="M15 15 271 77 75 240Z" fill="none" stroke="#b5dce8" stroke-width="24"/>
+    <path d="m162 3-94 129 65 12-39 130L263 98l-82-15 59-64Z" fill="#cf769c"/>
+    <path d="m155 0-94 124 65 12-39 130L256 90l-82-15 59-64Z" fill="#efa8c5"/>
+    <path d="m153 15 60 9-59 64 72 10-103 111 27-88-63-10Z" fill="#f6c5d8"/>
+  </g>
+</svg>

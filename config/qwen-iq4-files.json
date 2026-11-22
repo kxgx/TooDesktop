@@ -1,0 +1,29 @@
+{
+  "source": "ModelScope / unsloth/Qwen3.8-27B-GGUF",
+  "files": [
+    {
+      "path": "Qwen3.8-27B-UD-IQ4_XS.gguf",
+      "bytes": 14252845984,
+      "sha256": "40fac4050e940397dbf13087afd50f4734a11805bf9d65ef8ddd7483470e6199",
+      "urls": [
+        "https://modelscope.cn/models/unsloth/Qwen3.8-27B-GGUF/resolve/cda69804e9a0bf6546a3adefb63a771c37e50a5d/Qwen3.8-27B-UD-IQ4_XS.gguf"
+      ]
+    },
+    {
+      "path": "mmproj-F16.gguf",
+      "bytes": 927607488,
+      "sha256": "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e",
+      "urls": [
+        "https://modelscope.cn/models/unsloth/Qwen3.8-27B-GGUF/resolve/276faa3e9be1b3b57954c1eec3b5e993802a880f/mmproj-F16.gguf"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 11343,
+      "sha256": "50cbab8a892c5f2993b8c7351a99182507472def3b1374558308605d99b86b32",
+      "urls": [
+        "https://modelscope.cn/models/Qwen/Qwen3.8-27B/resolve/8ddffd3618831138499b3017e071d4fbfeb1845b/LICENSE"
+      ]
+    }
+  ]
+}

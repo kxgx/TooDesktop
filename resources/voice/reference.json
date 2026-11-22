@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "图零零",
+  "source": "reference-original.wav",
+  "sourceSha256": "645279a9100d272423fd8075f7059ee7646d4ddc8f0934b0941b975879b99c09",
+  "reference": "reference.wav",
+  "sha256": "9240162ca956806f90e23b4c9f8cc191d6259fa7c6b7fd5ae9ef7c22981b853d",
+  "startSeconds": 4.7,
+  "durationSeconds": 3.7,
+  "text": "加油加油，你一定可以的，我相信你哦。",
+  "method": "Original user-provided WAV; separate mono 24kHz excerpt, original retained unchanged"
+}

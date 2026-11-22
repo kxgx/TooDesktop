@@ -1,0 +1,42 @@
+{
+  "language": {
+    "provider": "ollama",
+    "model": "qwen3.8:27b",
+    "digest": "22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643",
+    "source": "https://huggingface.co/Qwen/Qwen3.8-27B",
+    "registry": "https://ollama.com/library/qwen3.8:27b",
+    "quantization": "Q4_K_M",
+    "contextLength": 131072,
+    "maxOutputTokens": 32768,
+    "prefillBatch": 128,
+    "endpoint": "http://127.0.0.1:11435",
+    "cloudFallback": false
+  },
+  "flashNext": {
+    "model": "qwen3.8-flash-next:ud-q4-k-xl",
+    "contextLength": 131072,
+    "maxOutputTokens": 32768,
+    "prefillBatch": 512,
+    "threads": 32,
+    "cpuMoeLayers": 40,
+    "endpoint": "http://127.0.0.1:11436/v1",
+    "quantization": "UD-Q4_K_XL",
+    "reasoningEffort": "medium",
+    "speculativeTokens": 0
+  },
+  "video": {
+    "model": "MiniMax-H3",
+    "provider": "comfyui",
+    "endpoint": "http://127.0.0.1:8189"
+  },
+  "qwenIq4": {
+    "model": "qwen3.8-27b:ud-iq4-xs",
+    "contextLength": 131072,
+    "maxOutputTokens": 32768,
+    "prefillBatch": 256,
+    "threads": 16,
+    "endpoint": "http://127.0.0.1:11437/v1",
+    "quantization": "UD-IQ4_XS",
+    "reasoningEffort": "medium"
+  }
+}

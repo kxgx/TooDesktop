@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "note": "生成模板：角色三视图、全身图、头像、换装用本地生图模型（stable-diffusion.cpp）画；待机和日常视频用本地 H3。用户只能填 {name} {appearance} {outfit} {scene} {action} 这些空，模板本身不改。",
+  "templates": {
+    "turnaround": {
+      "label": "三视图",
+      "kind": "image",
+      "model": "nano-banana-pro-kie",
+      "aspectRatio": "4:3",
+      "resolution": "2K",
+      "base": "生成角色「{name}」的三视图：同一个人的正面、侧面、背面三个全身站姿从左到右并排，同一套衣服。{appearance}{reference}三个人等高、完整入画，头顶和脚底少量留白；站姿自然，双臂自然下垂，平视机位。纯白影棚背景，柔和均匀的影棚光。{style}画面干净，无文字、无标注、无其他人物、无噪点颗粒。",
+      "reference": "以参考图里的角色为准：脸、发型、发饰、服装和身材比例都和参考图一致。",
+      "style": {
+        "realistic": "写实 cosplay 摄影风，真人质感，皮肤细腻自然。",
+        "anime": "保持参考图的二次元画风：干净的线条和平涂上色。"
+      }
+    },
+    "cover": {
+      "label": "角色图",
+      "kind": "image",
+      "model": "gpt-image-2-5-sunburst-t2i-kie",
+      "aspectRatio": "9:16",
+      "resolution": "2K",
+      "background": "transparent",
+      "base": "生成角色「{name}」的封面立绘。{reference}{appearance}单人全身，面向镜头，摆一个符合人设的姿势，动作自然、不夸张，全身完整。{action}人物水平居中，头顶和脚底只留少量空白，人物高度约占画面 95%，脚完整在画面内。透明背景，人物边缘干净，边缘一圈很淡的白色柔光。柔和均匀的影棚光。{style}画面干净，无噪点颗粒、无暗角、无文字、无其他视角。",
+      "reference": "参考图是这个角色三视图里的正面全身像：只画这一个人，保持参考图里这个人的脸部身份（眼型和眼距、鼻子、嘴和唇形、脸型、下巴）、发型、发饰和身材比例不变，服装和参考图完全一致。",
+      "style": {
+        "realistic": "写实 cosplay 摄影风，和参考图同一画风，皮肤细腻自然。",
+        "anime": "保持参考图的二次元画风：干净的线条和平涂上色。"
+      }
+    },
+    "outfit": {
+      "label": "新衣服",
+      "kind": "image",
+      "model": "gpt-image-2-5-sunburst-t2i-kie",
+      "aspectRatio": "9:16",
+      "resolution": "2K",
+      "background": "transparent",
+      "base": "生成角色「{name}」换上一套新衣服的立绘。{reference}只换衣服，其余不变。新衣服：{outfit}单人正面全身站立，头摆正、正面平视、眼线水平，双臂自然下垂，双脚平行，自然站姿不摆造型。人物水平居中，头顶和脚底只留少量空白，人物高度约占画面 95%，脚完整在画面内。透明背景，人物边缘干净，边缘一圈很淡的白色柔光。柔和均匀的影棚光。{style}画面干净，无噪点颗粒、无暗角、无文字、无其他视角。",
+      "reference": "参考图是这个角色的三视图：保持参考图里这个人的脸部身份、发型、发饰和身材比例不变。",
+      "style": {
+        "realistic": "写实 cosplay 摄影风，和参考图同一画风，皮肤细腻自然。",
+        "anime": "保持参考图的二次元画风：干净的线条和平涂上色。"
+      }
+    },
+    "chatFrame": {
+      "label": "聊天形象首帧",
+      "kind": "image",
+      "model": "gpt-image-2-5-sunburst-t2i-kie",
+      "aspectRatio": "16:9",
+      "resolution": "2K",
+      "base": "参考图 1 是角色「{name}」的立绘，参考图 2 是一个空房间。让参考图 1 的这个角色穿着参考图 1 里同样的衣服，坐在参考图 2 这个明亮白色房间的白色真皮沙发正中，背后是大落地窗。中景，从头顶到膝盖，固定机位正面平视，人物水平居中，双手自然放在腿上，神情放松，看向镜头。房间、沙发、窗户、光线和色调都和参考图 2 一致。保持参考图 1 里这个人的脸部身份、发型和发饰不变。{style}画面干净，无文字。",
+      "style": {
+        "realistic": "写实摄影。",
+        "anime": "保持参考图 1 的二次元画风。"
+      }
+    },
+    "idle": {
+      "label": "待机视频",
+      "kind": "video",
+      "variant": "fl2va",
+      "durationSeconds": 6,
+      "aspectRatio": "16:9",
+      "resolution": "768p",
+      "base": "画面中的角色坐在白色沙发正中，固定机位平视中景，镜头完全不动，背景不动。人物安静地待着：{action}自然呼吸，偶尔眨眼，手指在腿上轻轻动一下，头微微歪一下又回到原位，表情温和放松。动作幅度很小，人物不离开沙发，结尾回到和开头完全一样的姿势。",
+      "style": {
+        "realistic": "",
+        "anime": "人物的画风和首帧保持一致。"
+      }
+    },
+    "scene": {
+      "label": "日常场景图",
+      "kind": "image",
+      "model": "gpt-image-2-5-sunburst-t2i-kie",
+      "aspectRatio": "16:9",
+      "resolution": "2K",
+      "base": "参考图是角色「{name}」的立绘。让参考图里的这个角色穿着同样的衣服，出现在这个场景里：{scene}镜头稍远、平视，能看到周围的环境，人物完整入画、在画面中间偏下，姿势自然放松。保持参考图里这个人的脸部身份、发型、发饰和身材比例不变。{style}画面干净，光线柔和自然，无文字。",
+      "style": {
+        "realistic": "写实摄影。",
+        "anime": "保持参考图的二次元画风。"
+      }
+    },
+    "daily": {
+      "label": "日常视频",
+      "kind": "video",
+      "variant": "fl2va",
+      "durationSeconds": 10,
+      "aspectRatio": "16:9",
+      "resolution": "768p",
+      "base": "画面中的角色在这个场景里过日常，固定机位，镜头不动，背景不动。日常小动作：{action}动作自然连贯、幅度不大，人物不走出画面，结尾回到和开头完全一样的姿势，便于循环播放。",
+      "style": {
+        "realistic": "",
+        "anime": "人物的画风和首帧保持一致。"
+      }
+    },
+    "avatar": {
+      "label": "头像",
+      "kind": "image",
+      "model": "gpt-image-2-5-sunburst-t2i-kie",
+      "aspectRatio": "1:1",
+      "resolution": "1K",
+      "base": "生成角色「{name}」的头像。{reference}{appearance}单人头肩特写，正面，看向镜头，表情自然带一点笑意。脸在画面正中，头顶留少量空白，画到肩膀。柔和的浅粉色纯色背景，柔和均匀的影棚光。{style}画面干净，无噪点颗粒、无暗角、无文字。",
+      "reference": "参考图是这个角色的全身立绘：脸部身份（眼型和眼距、鼻子、嘴和唇形、脸型、下巴）、发型、发饰、发色和服装领口都和参考图完全一致。",
+      "style": {
+        "realistic": "写实 cosplay 摄影风，和参考图同一画风，皮肤细腻自然。",
+        "anime": "保持参考图的二次元画风：干净的线条和平涂上色。"
+      }
+    }
+  }
+}

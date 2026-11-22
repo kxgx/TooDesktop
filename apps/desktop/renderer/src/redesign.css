@@ -1,0 +1,139 @@
+/* 2026-11-12 product redesign (loaded last). Friendlier consumer shell: page titles instead of engineering
+   breadcrumbs, no permanent engineering status bar, a real settings page. Colors are semantic tokens only. */
+
+/* Status bar only when it has something for the user: AI creation status or a failed performance. */
+.app-shell{grid-template-rows:var(--titlebar-height) minmax(0,1fr) auto auto}
+.app-shell:not(.generating) .app-footer:not(:has(.event-failure-status)){display:none}
+
+/* Title bar: brand + current page name. */
+.studio-breadcrumb strong{font-size:14px;font-weight:600}
+
+/* Sidebar: one flat list of destinations, comfortable targets. */
+.studio-sidebar nav .nav-item{min-height:38px;gap:10px;font-size:13px;border-radius:var(--radius-control)}
+.studio-sidebar-bottom button{border-radius:var(--radius-control);position:relative}
+.studio-sidebar-bottom button.active{background:var(--accent-wash);color:var(--accent-text)}
+.settings-dot{width:7px;height:7px;border-radius:50%;background:var(--warning);margin-left:auto;flex:none}
+
+/* Settings page */
+.settings-page{height:100%;display:grid;grid-template-columns:260px minmax(0,1fr);overflow:hidden;background:var(--canvas)}
+.settings-nav{display:flex;flex-direction:column;gap:4px;padding:28px 16px;border-right:1px solid var(--line);overflow:auto}
+.settings-nav h1{font-size:22px;font-weight:650;margin:0 8px 18px}
+.settings-nav button{justify-content:flex-start;gap:12px;border:0;padding:10px 12px;min-height:56px;text-align:left;border-radius:var(--radius-card);color:var(--text-secondary)}
+.settings-nav button span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.settings-nav button strong{font-size:14px;font-weight:600;color:var(--text)}
+.settings-nav button small{font-size:12px;color:var(--text-muted)}
+.settings-nav button.active{background:var(--accent-wash)}
+.settings-nav button.active strong,.settings-nav button.active svg{color:var(--accent-text)}
+.settings-content{overflow:auto;padding:32px 40px 48px}
+.settings-content>section{max-width:760px;display:flex;flex-direction:column;gap:18px}
+.settings-content header h2{font-size:22px;font-weight:650;margin:0}
+.settings-content header p{margin:6px 0 0;color:var(--text-muted);font-size:13px;line-height:1.6}
+.settings-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);padding:20px 22px}
+.settings-card h3{font-size:15px;font-weight:600;margin:0 0 12px}
+.settings-note{color:var(--text-muted);font-size:13px;line-height:1.6;margin:0 0 14px}
+.settings-actions{display:flex;flex-wrap:wrap;gap:10px}
+.settings-status{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:start;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.settings-status:first-of-type{border-top:0}
+.settings-status .status-mark{margin-top:7px}
+.settings-status strong{font-size:14px;font-weight:600}
+.settings-hint{margin-top:4px;font-size:13px;color:var(--text-muted);line-height:1.6}
+.settings-status details{margin-top:4px;font-size:12px;color:var(--text-faint)}
+.settings-status details summary{cursor:pointer;color:var(--text-muted)}
+.settings-status>span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--field)}
+.settings-status>span.ok{color:var(--blue-text)}
+.settings-status>span.warn{color:var(--warning)}
+.settings-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.settings-choices button{flex-direction:column;gap:10px;min-height:96px;border-radius:var(--radius-card);border:1px solid var(--line);font-size:14px}
+.settings-choices button.selected{border-color:var(--accent-line);background:var(--accent-wash);color:var(--accent-text)}
+/* Existing settings blocks placed inside cards keep their own layout. */
+.settings-card .companion-settings{padding:0;border:0}
+
+/* Settings → 图零零 */
+.tuling-settings{display:flex;flex-direction:column;gap:26px}
+.tuling-settings h3{font-size:15px;font-weight:600;margin:0 0 12px}
+.settings-choices.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.settings-choices button strong{font-size:15px}
+.settings-choices button small{font-size:12px;color:var(--text-muted);font-weight:400}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:12px;font-size:14px}
+.settings-row>span{display:flex;flex-direction:column;gap:2px}
+.settings-row small{font-size:12px;color:var(--text-muted)}
+.settings-row.column{flex-direction:column;align-items:stretch}
+.settings-row textarea{width:100%;padding:10px 12px;border:1px solid var(--line-strong);background:var(--canvas);color:var(--text);font-size:14px;line-height:1.6;resize:vertical}
+.tuling-online-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.tuling-online-list>button{align-self:flex-start}
+.tuling-online-item{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-card)}
+.tuling-online-item>div{flex:1;display:flex;flex-direction:column}
+.tuling-online-item small{font-size:12px;color:var(--text-muted)}
+.tuling-online-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;border:1px solid var(--accent-line);border-radius:var(--radius-card);background:var(--accent-wash)}
+.tuling-online-form label{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.tuling-online-form input{padding:8px 10px;border:1px solid var(--line-strong);background:var(--canvas);color:var(--text)}
+.tuling-online-form .settings-actions,.tuling-online-form .settings-notice{grid-column:1/-1}
+.tuling-personas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tuling-personas button{flex-direction:column;align-items:flex-start;gap:4px;min-height:72px;padding:12px 14px;text-align:left;border:1px solid var(--line);border-radius:var(--radius-card)}
+.tuling-personas button strong{font-size:14px}
+.tuling-personas button small{font-size:12px;color:var(--text-muted);font-weight:400}
+.tuling-personas button.selected{border-color:var(--accent-line);background:var(--accent-wash)}
+.tuling-personas button.selected strong{color:var(--accent-text)}
+.tuling-words{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.tuling-words>span{display:inline-flex;align-items:center;gap:2px;padding:4px 6px 4px 12px;border-radius:999px;background:var(--accent-wash);color:var(--accent-text);font-size:14px}
+.tuling-words>span .icon-button{min-width:22px;min-height:22px;padding:2px}
+.tuling-words form{display:flex;gap:6px}
+.tuling-words input{width:130px;padding:6px 10px;border:1px solid var(--line-strong);background:var(--canvas);color:var(--text)}
+.settings-notice{font-size:13px;color:var(--text-secondary);margin:0}
+.settings-notice.error{color:var(--error-text)}
+.settings-more summary{cursor:pointer;font-size:15px;font-weight:600}
+.settings-more[open] summary{margin-bottom:14px}
+
+/* Switches instead of bare checkboxes in settings. */
+.settings-page input[type=checkbox]{appearance:none;flex:none;width:40px;height:22px;margin:0;border-radius:999px;background:var(--line-strong);position:relative;cursor:pointer;transition:background .15s}
+.settings-page input[type=checkbox]::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--canvas);transition:transform .15s}
+.settings-page input[type=checkbox]:checked{background:var(--primary-bg)}
+.settings-page input[type=checkbox]:checked::after{transform:translateX(18px)}
+@media(prefers-reduced-motion:reduce){.settings-page input[type=checkbox],.settings-page input[type=checkbox]::after{transition:none}}
+
+/* Settings → 模型 (download guide) */
+.model-guide{display:flex;flex-direction:column;gap:12px}
+.model-guide-head{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.model-guide-head>div{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
+.model-guide-head strong{font-size:15px}
+.model-guide-head small{font-size:13px;color:var(--text-muted);line-height:1.6}
+.model-guide-head code{font-size:12px;color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-guide-item{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:14px;border:1px solid var(--line);border-radius:var(--radius-card)}
+.model-guide-item.ready{background:var(--field)}
+.model-guide-item svg{color:var(--text-faint);margin-top:2px}
+.model-guide-item svg.ok{color:var(--blue-text)}
+.model-guide-item h4{display:flex;align-items:center;gap:8px;margin:0;font-size:15px}
+.model-guide-item h4 span{font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--accent-wash);color:var(--accent-text)}
+.model-guide-item.ready h4 span{background:var(--canvas);color:var(--blue-text)}
+.model-guide-item p{margin:4px 0 8px;font-size:13px;color:var(--text-secondary)}
+.model-guide-item dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:13px}
+.model-guide-item dt{color:var(--text-muted)}
+.model-guide-item dd{margin:0;word-break:break-all}
+.model-guide-note{color:var(--warning)!important}
+.model-guide-links{display:flex;gap:14px;margin-top:8px}
+.model-guide-links a{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--accent-text);text-decoration:none}
+.model-guide-links a:hover{text-decoration:underline}
+
+/* Wallpaper cards: two labelled actions instead of a bare "+" */
+.desktop-cover-actions{display:inline-flex;gap:4px;margin-left:auto}
+.desktop-cover-actions .text-button{font-size:12px;padding:4px 8px;border-radius:var(--radius-control)}
+.desktop-cover-actions .text-button.strong{color:var(--accent-text)}
+.desktop-cover-image,.desktop-cover-image img{border-radius:var(--radius-card)}
+.model-guide-hw{display:inline-flex;align-items:center;gap:5px;margin-top:4px;color:var(--text-muted)}
+.model-guide-drop{display:flex;flex-direction:column;align-items:center;gap:6px;margin:4px 0 14px;padding:22px 16px;border:1.5px dashed var(--line-strong);border-radius:var(--radius-card);text-align:center;color:var(--text-muted)}
+.model-guide-drop strong{color:var(--text);font-size:14px;font-weight:500}
+.model-guide-drop small{font-size:12px}
+.model-guide-drop .primary{margin-top:6px}
+.model-guide-drop.over{border-color:var(--accent-text);background:var(--accent-wash)}
+.model-guide-drop.busy progress{width:min(360px,80%)}
+.model-guide-result{margin:-4px 0 14px;font-size:13px;line-height:1.7;color:var(--text)}
+.model-guide-result p{margin:0}
+.model-guide-result .skipped,.model-guide-result.skipped{color:var(--error-text)}
+.model-guide-note.warn{color:var(--error-text)}
+.model-guide-dir{margin:10px 0 0;font-size:12px;color:var(--text-muted)}
+/* 设置 → 运行方式 (本地): one line for the local models instead of the whole list. */
+.model-summary{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--field)}
+.model-summary>svg{color:var(--text-faint)}.model-summary>svg.ok{color:var(--blue-text)}
+.model-summary>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.model-summary strong{font-size:14px;font-weight:600}.model-summary small{font-size:12px;color:var(--text-muted)}
+.model-summary button{gap:6px;white-space:nowrap}

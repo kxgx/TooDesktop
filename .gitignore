@@ -1,0 +1,47 @@
+node_modules/
+out/
+dist/
+release/
+.runtime/
+.tools/
+.data/
+.cache/
+artifacts/
+native/desktop-runtime/target/
+*.log
+.env
+.env.*
+!.env.example
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.onnx
+models/
+*.lnk
+__pycache__/
+*.pyc
+
+# Large media and private recordings are not versioned (sync them as an asset pack instead).
+resources/**/*.mp4
+resources/voice/*.wav
+resources/voice/bundled-models/**/*
+!resources/voice/bundled-models/README.md
+resources/characters/outfits/**/*.png
+resources/characters/references/
+
+# 图零零's media are not part of the open-source repository (see README).
+resources/builtin-events/**/*.mp4
+resources/builtin-events/**/*.zip
+resources/rps-game/**/*.mp4
+resources/tuling-chat/**/*.mp4
+resources/characters/outfits/**/*.png
+resources/characters/outfits/**/*.webp
+
+# Local tools, editors and scratch output
+.claude/
+.vscode/
+.idea/
+outputs/
+*.tar
+*.tmp

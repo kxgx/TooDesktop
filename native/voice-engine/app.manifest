@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="too-voice"/>
+  <!-- sherpa-onnx receives strings (prompts, hot words, paths) in the ANSI code page. On a Chinese GBK
+       system that garbled the recognizer's Chinese prompt and it produced no text. UTF-8 as this
+       process's code page (Windows 10 1903+) makes it independent of the user's system language. -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

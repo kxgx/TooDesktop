@@ -1,0 +1,107 @@
+/* 图零零 voice / video chat page. Semantic tokens only (themes.css); no decorative shadows, and no backdrop blur
+   over the playing video (it would be recomputed every video frame). */
+.tuling-page{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,420px);gap:16px;padding:16px;background:var(--canvas);overflow:hidden}
+.tuling-loading{display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+
+/* ---------- stage: her video with a floating voice dock ---------- */
+.tuling-stage{position:relative;min-height:0;border-radius:var(--radius-panel);overflow:hidden;background:var(--preview-bg)}
+.tuling-stage-video{position:absolute;inset:0;isolation:isolate}
+.tuling-stage-video video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease}
+.tuling-stage-video video.shown{opacity:1}
+.tuling-status{position:absolute;top:16px;left:16px;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--image-caption-bg);color:var(--image-text);font-size:12px}
+.tuling-status i{width:7px;height:7px;border-radius:50%;background:var(--text-faint)}
+.tuling-status.awake i,.tuling-status.hearing i{background:var(--blue)}
+.tuling-status.thinking i,.tuling-status.speaking i{background:var(--pink)}
+.tuling-status.hearing i,.tuling-status.speaking i{animation:tuling-pulse 1s ease-in-out infinite}
+@keyframes tuling-pulse{50%{opacity:.35}}
+.tuling-subtitle{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);max-width:min(80%,720px);padding:10px 18px;border-radius:var(--radius-card);background:var(--image-caption-bg);color:var(--image-text);font-size:18px;line-height:1.5;text-align:center}
+.tuling-dock{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 8px;border-radius:999px;background:var(--image-caption-bg);white-space:nowrap}
+.tuling-mic{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 22px;font-size:14px;font-weight:600;border-radius:999px}
+.tuling-mic.on{background:var(--accent-wash);border-color:var(--accent-line);color:var(--accent-text)}
+/* 打断 sits on the dark dock over the video: a filled light-on-dark button, quieter (still a button) while she is idle. */
+.tuling-stop{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;font-size:14px;font-weight:600;background:var(--media-control-bg);border-color:var(--media-control-line);color:var(--media-control-text)}
+.tuling-stop:hover:not(:disabled){background:var(--media-control-hover);border-color:var(--media-control-text)}
+.tuling-stop:disabled{opacity:1;cursor:default;font-weight:500;background:var(--media-control-idle-bg);border-color:var(--media-control-idle-line);color:var(--media-control-idle-text)}
+.tuling-hint{padding-right:14px;color:var(--image-text);font-size:13px;opacity:.85}
+.tuling-error{position:absolute;top:16px;right:16px;max-width:min(60%,520px);display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-radius:var(--radius-card);background:var(--error-bg);border:1px solid var(--error-line);color:var(--error-text);font-size:13px}
+.tuling-error>span{flex:1;line-height:1.5}
+
+/* ---------- conversation ---------- */
+.tuling-chat{position:relative;min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);overflow:hidden}
+.tuling-chat header{display:flex;align-items:center;gap:10px;padding:14px 12px 14px 16px;border-bottom:1px solid var(--line)}
+.tuling-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tuling-who h2{font-size:15px;font-weight:650;margin:0;line-height:1.2}
+.tuling-presence{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted)}
+.tuling-presence i{width:7px;height:7px;border-radius:50%;background:var(--generation-success)}
+.tuling-presence.thinking i,.tuling-presence.speaking i{background:var(--pink);animation:tuling-pulse 1s ease-in-out infinite}
+.tuling-persona{min-height:28px;padding:0 10px;border-radius:999px;font-size:12px;color:var(--accent-text);background:var(--accent-wash);border-color:transparent}
+.tuling-clear-confirm{min-height:32px;padding:0 10px;font-size:12px;color:var(--error-text);border-color:var(--error-line);background:var(--error-bg);border-radius:var(--radius-control)}
+
+.tuling-avatar{flex:none;display:inline-block;width:32px;height:32px;border-radius:50%;background-color:var(--accent-wash);background-size:300%;background-position:50% 4%;background-repeat:no-repeat;border:1px solid var(--line)}
+.tuling-avatar.own{background-size:cover;background-position:center}
+.tuling-avatar.letter{display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--accent-text)}
+.tuling-avatar-space{flex:none;width:32px}
+
+.tuling-messages{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:16px 14px 8px;scroll-behavior:smooth}
+.tuling-time{align-self:center;margin:14px 0 6px;font-size:11px;color:var(--text-faint)}
+.tuling-row{display:flex;align-items:flex-end;gap:8px;max-width:100%}
+.tuling-row.first{margin-top:8px}
+.tuling-row.user{justify-content:flex-end}
+.tuling-bubble{max-width:78%;padding:9px 14px;font-size:14px;line-height:1.65;white-space:pre-wrap;word-break:break-word;border-radius:var(--radius-card)}
+.tuling-bubble.user{background:var(--primary-bg);color:var(--primary-text)}
+.tuling-bubble.assistant{background:var(--field);color:var(--text)}
+.tuling-caret{display:inline-block;width:2px;height:1em;margin-left:2px;vertical-align:-2px;background:var(--accent-text);animation:tuling-blink 1s steps(2) infinite}
+@keyframes tuling-blink{50%{opacity:0}}
+.tuling-bubble.typing{display:flex;gap:4px;padding:13px 14px}
+.tuling-bubble.typing i{width:6px;height:6px;border-radius:50%;background:var(--text-faint);animation:tuling-pulse 1s ease-in-out infinite}
+.tuling-bubble.typing i:nth-child(2){animation-delay:.2s}.tuling-bubble.typing i:nth-child(3){animation-delay:.4s}
+.tuling-copy{flex:none;width:26px;height:26px;min-height:0;padding:0;opacity:0;color:var(--text-muted);transition:opacity .15s}
+.tuling-row:hover .tuling-copy,.tuling-copy:focus-visible{opacity:1}
+.tuling-notice{align-self:center;max-width:90%;margin:8px 0;padding:6px 12px;border-radius:999px;background:var(--accent-wash);color:var(--accent-text);font-size:12px;line-height:1.5;text-align:center}
+
+.tuling-empty{margin:auto;padding:24px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.tuling-empty strong{font-size:17px;font-weight:650;color:var(--text)}
+.tuling-empty p{margin:0;max-width:300px;font-size:13px;line-height:1.7;color:var(--text-muted)}
+.tuling-suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}
+.tuling-suggestions button{min-height:32px;padding:0 14px;border-radius:999px;font-size:13px;background:var(--panel);border-color:var(--line-strong)}
+.tuling-suggestions button:hover{border-color:var(--accent-line);color:var(--accent-text);background:var(--accent-wash)}
+
+.tuling-latest{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border-radius:999px;font-size:12px;background:var(--panel);border-color:var(--line-strong)}
+
+.tuling-composer{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px}
+.tuling-composer-box{display:flex;align-items:flex-end;gap:6px;padding:6px 6px 6px 14px;border:1px solid var(--line-strong);border-radius:var(--radius-panel);background:var(--canvas);transition:border-color .15s}
+.tuling-composer-box:focus-within{border-color:var(--accent-line)}
+.tuling-composer textarea{flex:1;min-height:36px;max-height:160px;padding:8px 0;resize:none;border:0;outline:0;background:transparent;color:var(--text);font-size:14px;line-height:1.5}
+.tuling-composer-actions{display:flex;align-items:center;gap:4px}
+.tuling-composer-mic{width:36px;height:36px;min-height:0;padding:0;border-radius:50%;color:var(--text-muted)}
+.tuling-composer-mic.on{color:var(--accent-text);background:var(--accent-wash)}
+.tuling-send{width:36px;height:36px;min-height:0;padding:0;border-radius:50%}
+.tuling-send.stop{background:var(--text);color:var(--panel);border-color:transparent}
+.tuling-composer small{padding-left:6px;font-size:11px;color:var(--text-faint)}
+
+.tuling-setup{margin:auto 4px;padding:18px;border:1px solid var(--accent-line);background:var(--accent-wash);border-radius:var(--radius-card);font-size:13px;line-height:1.6;color:var(--text)}
+.tuling-setup strong{display:block;font-size:15px;margin-bottom:4px}
+.tuling-setup p{margin:0 0 6px;color:var(--text-muted)}
+.tuling-setup ul{margin:0 0 14px;padding-left:18px}
+.tuling-setup-actions{display:flex;flex-wrap:wrap;gap:8px}
+.tuling-setup-actions button{display:inline-flex;align-items:center;gap:6px}
+
+@media(max-width:1100px){.tuling-page{grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:12px}.tuling-hint{display:none}}
+@media(prefers-reduced-motion:reduce){.tuling-stage-video video,.tuling-copy{transition:none}.tuling-status i,.tuling-presence i,.tuling-bubble.typing i,.tuling-caret{animation:none}}
+.tuling-setup-bar{position:sticky;top:-16px;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:-16px -14px 8px;padding:8px 14px;background:var(--accent-wash);border-bottom:1px solid var(--accent-line);font-size:12px;color:var(--text)}
+.tuling-setup-bar span{flex:1;min-width:160px}
+.tuling-setup-bar .text-button{font-size:12px;color:var(--accent-text)}
+.tuling-stage-portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom}
+
+.tuling-setup .tuling-setup-detail{margin:12px 0 0;font-size:12px;color:var(--text-muted)}
+.tuling-setup-bar .text-button.recommend,.tuling-error .text-button.recommend{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--accent-text)}
+/* R027 聊天里切换角色 */
+.tuling-character-switch{position:relative}
+.tuling-character-button{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:transparent;color:var(--text)}
+.tuling-character-button h2{margin:0}
+.tuling-character-button>svg{color:var(--text-muted)}
+.tuling-character-switch .tuling-permission-menu{left:0;right:auto;min-width:240px}
+.tuling-character-switch .tuling-permission-menu .character-avatar{flex:none}
+.tuling-character-loading,.tuling-character-hint{display:block;padding:8px 12px;margin:0;font-size:12px;color:var(--text-muted)}
+.tuling-character-hint{border-top:1px solid var(--line)}
+.tuling-character-error{font-size:12px;color:var(--error-text)}

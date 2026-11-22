@@ -1,0 +1,219 @@
+{
+  "id": "50cae988-7b70-441d-9484-e08df837dd59",
+  "name": "枪法",
+  "assetId": "1eb5d756-3397-459f-a87d-0802bcad0eb1",
+  "videoClips": [
+    {
+      "id": "403dfe5f-bd2f-45f5-b226-2094e6bfd839",
+      "assetId": "1eb5d756-3397-459f-a87d-0802bcad0eb1",
+      "atMs": 0,
+      "inMs": 0,
+      "durationMs": 15084
+    }
+  ],
+  "actionLinks": [
+    {
+      "actionId": "d0672f3a-e5b4-4ba1-aa27-4cdd10f9e413",
+      "clipId": "403dfe5f-bd2f-45f5-b226-2094e6bfd839",
+      "sourceMs": 3858
+    },
+    {
+      "actionId": "f18df1e6-ac48-4bcd-957c-daf13195c78f",
+      "clipId": "403dfe5f-bd2f-45f5-b226-2094e6bfd839",
+      "sourceMs": 4758
+    },
+    {
+      "actionId": "64abe2ca-45a4-4ddb-be1e-386e6e02e14b",
+      "clipId": "403dfe5f-bd2f-45f5-b226-2094e6bfd839",
+      "sourceMs": 5681
+    },
+    {
+      "actionId": "64dda251-9426-4bcd-a0b3-e067ae6c2313",
+      "clipId": "403dfe5f-bd2f-45f5-b226-2094e6bfd839",
+      "sourceMs": 6547
+    }
+  ],
+  "durationMs": 15084,
+  "actions": [
+    {
+      "id": "16d7831e-da0d-483f-b0d3-afa7b862e183",
+      "atMs": 0,
+      "trackId": "5131a861-2ff6-4f35-85aa-be62e76647ee",
+      "kind": "show-desktop"
+    },
+    {
+      "id": "d0672f3a-e5b4-4ba1-aa27-4cdd10f9e413",
+      "atMs": 3858,
+      "trackId": "3959d0a0-b7af-4097-8836-b11b718148d6",
+      "kind": "icons-fall",
+      "region": {
+        "x": 0,
+        "y": 0,
+        "width": 0.2577300663239659,
+        "height": 0.36464821304467737
+      },
+      "durationMs": 900,
+      "staggerMs": 0,
+      "order": "center-out",
+      "style": "tumble",
+      "direction": "down",
+      "strength": 1,
+      "seed": 42,
+      "settleAtBottom": true,
+      "motion": {
+        "preset": "explode",
+        "emitter": "radial",
+        "speed": 0.65,
+        "angleDeg": 0,
+        "spreadDeg": 60,
+        "gravity": 1.35,
+        "drag": 0.16,
+        "spin": 1.4,
+        "restitution": 0.46
+      },
+      "coordinateSpace": "primary"
+    },
+    {
+      "id": "f18df1e6-ac48-4bcd-957c-daf13195c78f",
+      "atMs": 4758,
+      "trackId": "29bc7c0b-b7d2-49e1-b4ae-651926b78898",
+      "kind": "icons-fall",
+      "region": {
+        "x": 0.72255112134529,
+        "y": 0,
+        "width": 0.27744887865471,
+        "height": 0.4567738428147227
+      },
+      "durationMs": 900,
+      "staggerMs": 0,
+      "order": "center-out",
+      "style": "tumble",
+      "direction": "down",
+      "strength": 1,
+      "seed": 42,
+      "settleAtBottom": true,
+      "motion": {
+        "preset": "explode",
+        "emitter": "radial",
+        "speed": 0.65,
+        "angleDeg": 0,
+        "spreadDeg": 60,
+        "gravity": 1.35,
+        "drag": 0.16,
+        "spin": 1.4,
+        "restitution": 0.46
+      },
+      "coordinateSpace": "primary"
+    },
+    {
+      "id": "64abe2ca-45a4-4ddb-be1e-386e6e02e14b",
+      "atMs": 5681,
+      "trackId": "033d159e-9968-451f-ac43-b39d2cbc44eb",
+      "kind": "icons-fall",
+      "region": {
+        "x": 0,
+        "y": 0.5542812327576827,
+        "width": 0.2732975497429744,
+        "height": 0.4457187672423173
+      },
+      "durationMs": 900,
+      "staggerMs": 0,
+      "order": "center-out",
+      "style": "tumble",
+      "direction": "down",
+      "strength": 1,
+      "seed": 42,
+      "settleAtBottom": true,
+      "motion": {
+        "preset": "explode",
+        "emitter": "radial",
+        "speed": 0.65,
+        "angleDeg": 0,
+        "spreadDeg": 60,
+        "gravity": 1.35,
+        "drag": 0.16,
+        "spin": 1.4,
+        "restitution": 0.46
+      },
+      "coordinateSpace": "primary"
+    },
+    {
+      "id": "64dda251-9426-4bcd-a0b3-e067ae6c2313",
+      "atMs": 6547,
+      "trackId": "2cd79468-08b5-44c3-bdbc-350979eb53f9",
+      "kind": "icons-fall",
+      "region": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "durationMs": 3847,
+      "staggerMs": 70,
+      "order": "top-to-bottom",
+      "style": "float",
+      "direction": "down",
+      "strength": 1,
+      "seed": 42,
+      "settleAtBottom": true,
+      "motion": {
+        "preset": "float",
+        "emitter": "radial",
+        "speed": 0.38,
+        "angleDeg": 0,
+        "spreadDeg": 60,
+        "gravity": 0.08,
+        "drag": 0.12,
+        "spin": 0.28,
+        "restitution": 0.12
+      },
+      "coordinateSpace": "primary"
+    },
+    {
+      "id": "9bc9f212-5b06-43b1-8458-528dafd100fa",
+      "atMs": 15056,
+      "trackId": "74026678-8105-4a59-80bf-a92e5ab709c0",
+      "kind": "restore-windows"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "5131a861-2ff6-4f35-85aa-be62e76647ee",
+      "group": "windows",
+      "name": "桌面窗口 1",
+      "locked": false
+    },
+    {
+      "id": "3959d0a0-b7af-4097-8836-b11b718148d6",
+      "group": "animation",
+      "name": "图标效果 1",
+      "locked": false
+    },
+    {
+      "id": "29bc7c0b-b7d2-49e1-b4ae-651926b78898",
+      "group": "animation",
+      "name": "图标效果 2",
+      "locked": false
+    },
+    {
+      "id": "033d159e-9968-451f-ac43-b39d2cbc44eb",
+      "group": "animation",
+      "name": "图标效果 3",
+      "locked": false
+    },
+    {
+      "id": "2cd79468-08b5-44c3-bdbc-350979eb53f9",
+      "group": "animation",
+      "name": "图标效果 4",
+      "locked": false
+    },
+    {
+      "id": "74026678-8105-4a59-80bf-a92e5ab709c0",
+      "group": "windows",
+      "name": "桌面窗口 2",
+      "locked": false
+    }
+  ],
+  "fit": "cover",
+  "muted": true
+}

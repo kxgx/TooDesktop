@@ -1,0 +1,8 @@
+/* R039 说需求，AI 帮你写：一个输入框、一个按钮 */
+.ai-assist{display:flex;flex-direction:column;gap:6px}
+.ai-assist>form{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border:1px solid var(--accent-line);border-radius:var(--radius-control);background:var(--accent-wash)}
+.ai-assist>form>svg{flex:none;color:var(--accent-text)}
+.ai-assist input{flex:1;min-width:0;height:30px;padding:0 4px;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;outline:none}
+.ai-assist input::placeholder{color:var(--text-muted)}
+.ai-assist button{flex:none;height:30px;padding:0 12px;gap:5px;font-size:12px}
+.ai-assist-error{margin:0;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--error-text)}

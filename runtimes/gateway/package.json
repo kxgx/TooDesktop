@@ -1,0 +1,7 @@
+{
+  "name": "@too-desktop/gateway-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pinned OpenClaw runtime, launched in its own Node process",
+  "dependencies": { "openclaw": "2026.8.2" }
+}

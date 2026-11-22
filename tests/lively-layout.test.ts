@@ -1,0 +1,4 @@
+import{expect,it}from'vitest'
+import{join}from'node:path'
+import{closedOutfitLayout}from'../packages/integrations/lively-layout.ts'
+it('recognizes only closed owned transient projects in the actual library',()=>{const library='C:/fixture/library',path=join(library,'wallpapers','too-desktop-outfit-12345678-1234-1234-1234-123456789abc');expect(closedOutfitLayout([{LivelyInfoPath:path}],library,false)).toBe(true);expect(closedOutfitLayout([{LivelyInfoPath:path}],library,true)).toBe(false);expect(closedOutfitLayout([{LivelyInfoPath:join(library,'wallpapers','user-wallpaper')}],library,false)).toBe(false);expect(closedOutfitLayout([{LivelyInfoPath:path}],library+'-other',false)).toBe(false);expect(closedOutfitLayout([{LivelyInfoPath:path},{LivelyInfoPath:'C:/other'}],library,false)).toBe(false);expect(closedOutfitLayout([],library,false)).toBe(false)})

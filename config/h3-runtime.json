@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "comfyui-0.34.0-win-cu130",
+  "name": "ComfyUI H3 Windows CUDA 13",
+  "version": "0.34.0",
+  "platform": "win32-x64-nvidia",
+  "archive": {
+    "fileName": "comfyui-standalone-win-nvidia-v0.29.0-env1.7z",
+    "bytes": 2307213244,
+    "urls": [
+      "https://storage.googleapis.com/comfy-desktop-public/standalone-environments/win-nvidia/v0.29.0-env1/comfyui-standalone-win-nvidia-v0.29.0-env1.7z",
+      "https://desktop-assets.comfy.org/standalone-environments/win-nvidia/v0.29.0-env1/comfyui-standalone-win-nvidia-v0.29.0-env1.7z"
+    ],
+    "chunks": [
+      { "offset": 0, "bytes": 1992294400, "sha256": "01059183a2a34f252e1f0170636ac595e8e0b6630f9776ceec4e74e6d8647323" },
+      { "offset": 1992294400, "bytes": 314918844, "sha256": "9f5472f70feecc6d5a12dbb90f851ba77ee736273fa589dd92c7ab84823c6883" }
+    ]
+  },
+  "core": {
+    "fileName": "ComfyUI-v0.34.0.zip",
+    "bytes": 12613058,
+    "sha256": "7e0d0afd8e9b18d6df2b1401bc579187e36cebb5a0be69c3b2580bc48eca8a2a",
+    "directory": "ComfyUI-0.34.0",
+    "urls": [
+      "https://codeload.github.com/Comfy-Org/ComfyUI/zip/refs/tags/v0.34.0"
+    ]
+  },
+  "python": "standalone-env/python.exe",
+  "uv": "standalone-env/uv.exe",
+  "main": "ComfyUI/main.py",
+  "packageId": "minimax-h3-native",
+  "pythonIndexes": [
+    "https://mirrors.aliyun.com/pypi/simple/",
+    "https://mirrors.cloud.tencent.com/pypi/simple/",
+    "https://pypi.org/simple/"
+  ]
+}

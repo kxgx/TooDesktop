@@ -1,0 +1,69 @@
+/* Approved refined wardrobe: only its apply dock and illustrated mode entries use soft corners. */
+.character-showroom{--wardrobe-drawer-width:350px;--wardrobe-reserved:350px}
+.character-showroom .character-stage-viewport{bottom:96px}
+.character-showroom .character-stage-fallback{bottom:96px;height:calc(100% - 222px)}
+.character-showroom .character-stage-notice{bottom:100px}
+.character-showroom .character-content-peek{top:51px;bottom:auto;left:auto;right:28px;height:30px;border:0;padding:0}
+.character-showroom[data-drawer-open=true] .character-content-peek{right:calc(var(--wardrobe-reserved) + 28px)}
+.character-content-peek .character-content-open{color:var(--text-muted)}
+.character-showroom .wardrobe-desktop-action{--dock-space:0px;position:absolute;bottom:28px;left:calc((100% - var(--dock-space))/2);right:auto;width:calc(100% - var(--dock-space) - 60px);max-width:470px;transform:translateX(-50%);z-index:4;padding:0;display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:18px;align-items:center;border:0;background:transparent;transition:left .4s cubic-bezier(.2,.8,.2,1),width .4s cubic-bezier(.2,.8,.2,1)}
+.character-showroom[data-drawer-open=true] .wardrobe-desktop-action{--dock-space:var(--wardrobe-reserved)}
+.wardrobe-desktop-action .wardrobe-desktop-target{height:42px;border-bottom:1px solid var(--wardrobe-control-line)}
+.wardrobe-desktop-action .wardrobe-desktop-target>.ui-select{border:0;background:transparent;font-size:11px;padding-inline:4px}
+.wardrobe-desktop-action .wardrobe-set-desktop{min-height:42px;border-radius:7px;padding-inline:14px;font-size:13px;font-weight:600;background:var(--wardrobe-apply-bg);color:var(--wardrobe-apply-ink);border-color:transparent;transition:transform .18s ease,background-color .18s ease}
+.wardrobe-desktop-action .wardrobe-set-desktop:hover:not(:disabled){background:var(--wardrobe-apply-hover);transform:translateY(-2px)}
+.wardrobe-set-desktop[data-applied=true]{background:var(--accent-wash);color:var(--accent-text);opacity:1}
+.wardrobe-desktop-action>p{display:none;position:absolute;top:100%;left:4px;font-size:10px;line-height:1.6;color:var(--text-muted);margin:6px 0 0;min-width:0}
+.wardrobe-desktop-action[data-empty=true]>p{display:block}
+.wardrobe-rail-header[hidden]{display:none}
+.wardrobe-rail .wardrobe-gallery{padding-bottom:8px}
+.wardrobe-rail .wardrobe-filter-slot{height:48px}
+.wardrobe-rail .wardrobe-grid{gap:15px 11px}
+.wardrobe-rail .wardrobe-pagination{height:40px;padding-top:7px}
+.wardrobe-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:15px 20px 18px;flex:none;height:125px;border-top:1px solid var(--line);background:var(--panel)}
+.wardrobe-portal{position:relative;isolation:isolate;min-width:0;height:91px;overflow:hidden;border:1px solid var(--line);border-radius:12px 15px 11px 13px;background:var(--field);padding:0;text-align:left;transition:transform .22s ease,border-color .22s ease}
+.wardrobe-portal>img,.wardrobe-activity-poster>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 27%;z-index:-2;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.wardrobe-portal::before,.wardrobe-activity-poster::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,var(--wardrobe-portal-veil),transparent 95%)}
+.wardrobe-portal>span{position:absolute;left:10px;bottom:11px;right:8px;display:flex;flex-direction:column;gap:3px;color:var(--wardrobe-portal-ink)}
+.wardrobe-portal strong{font-size:14px;font-weight:600;white-space:nowrap}
+.wardrobe-portal small{font-size:9px;white-space:nowrap}
+.wardrobe-portal:hover{transform:translateY(-3px);border-color:var(--accent-line)}
+.wardrobe-portal:hover>img{transform:scale(1.045)}
+.wardrobe-portal:active{transform:translateY(0) scale(.98)}
+.wardrobe-portal[aria-pressed=true]{border-color:var(--pink)}
+.wardrobe-activity{flex:1;min-height:0;display:flex;flex-direction:column;animation:wardrobe-activity-enter .25s ease-out}
+.wardrobe-activity-heading{height:66px;flex:none;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px}
+.wardrobe-activity-heading>.text-button{font-size:12px;gap:7px;color:var(--text)}
+.wardrobe-activity-heading>span{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text-muted)}
+.wardrobe-activity-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.wardrobe-activity-poster{height:139px;position:relative;isolation:isolate;margin:15px 20px 0;overflow:hidden;border-radius:11px;background:var(--field)}
+.wardrobe-activity-poster strong{position:absolute;left:13px;bottom:13px;font-size:18px;font-weight:600;color:var(--wardrobe-portal-ink)}
+.wardrobe-activity-body{padding:18px 20px}
+.wardrobe-applied-outfit{display:flex;flex-direction:column;gap:7px;margin:0 0 17px}
+.wardrobe-applied-outfit>span{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text-muted)}
+.wardrobe-applied-outfit>strong{font-size:15px;font-weight:500}
+.wardrobe-activity .music-controls{padding:0}
+.wardrobe-activity .music-controls-title{gap:9px}
+.wardrobe-activity .music-controls-title strong{font-size:15px}
+.wardrobe-activity .music-controls-title span,.wardrobe-activity .music-note{font-size:11px}
+.wardrobe-activity .music-controls-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
+.wardrobe-activity .music-controls-actions>button{font-size:11px}
+.wardrobe-activity .music-controls-actions>.primary{flex:1;min-height:36px}
+.wardrobe-music-reminder{display:flex;align-items:center;justify-content:space-between;font-size:11px;padding:17px 0 13px;margin-top:16px;border-top:1px solid var(--line);gap:8px}
+.wardrobe-music-reminder input{accent-color:var(--pink)}
+.wardrobe-activity-note{font-size:11px;line-height:1.85;color:var(--text-muted);margin:11px 0}
+.wardrobe-activity-note .text-button,.wardrobe-activity-error .text-button{font-size:11px;margin-left:5px}
+.wardrobe-game-title{display:flex;align-items:center;gap:9px;margin-top:22px}
+.wardrobe-game-title>strong{font-size:18px;font-weight:500}
+.wardrobe-game-title>span{font-size:10px;color:var(--text-muted);padding:3px 6px;background:var(--field)}
+.wardrobe-game-steps{display:flex;align-items:center;justify-content:space-between;gap:5px;color:var(--text-secondary);font-size:11px;padding:14px 0 22px}
+.wardrobe-game-steps>svg{color:var(--text-muted)}
+.wardrobe-game-start{width:100%;min-height:40px;gap:7px;justify-content:center;font-size:12px}
+.wardrobe-game-start>svg:last-child{margin-left:auto}.wardrobe-game-start>svg:first-child{margin-right:auto}
+.wardrobe-game-footnote{text-align:center;font-size:10px;margin-top:13px}
+.wardrobe-activity-error{font-size:11px;line-height:1.7;color:var(--error-text)}
+@keyframes wardrobe-activity-enter{from{opacity:0;transform:translateX(9px)}to{opacity:1;transform:translateX(0)}}
+@media(min-width:1450px){.character-showroom{--wardrobe-drawer-width:360px;--wardrobe-reserved:360px}.wardrobe-shortcuts{padding-inline:24px}.wardrobe-activity-heading,.wardrobe-activity-body{padding-inline:24px}.wardrobe-activity-poster{margin-inline:24px}}
+@media(max-width:1180px){.character-showroom{--wardrobe-drawer-width:304px;--wardrobe-reserved:304px}.character-showroom .wardrobe-desktop-action{width:calc(100% - var(--dock-space) - 44px);grid-template-columns:minmax(0,1fr) 126px;gap:14px}.character-showroom .character-content-peek{right:22px}.character-showroom[data-drawer-open=true] .character-content-peek{right:calc(var(--wardrobe-reserved) + 22px)}.wardrobe-shortcuts{padding-inline:16px;gap:8px}.wardrobe-portal strong{font-size:13px}.wardrobe-portal small{font-size:8px}.wardrobe-activity-heading,.wardrobe-activity-body{padding-inline:18px}.wardrobe-activity-poster{margin-inline:18px}}
+@media(max-height:780px){.character-showroom .wardrobe-desktop-action{bottom:24px}.character-showroom .character-stage-viewport{bottom:94px}.character-showroom .character-stage-fallback{bottom:94px;height:calc(100% - 208px)}.character-showroom .character-content-peek{top:45px}.wardrobe-shortcuts{height:106px;padding-top:11px;padding-bottom:13px}.wardrobe-portal{height:81px}.wardrobe-rail .wardrobe-filter-slot{height:42px}.wardrobe-rail .wardrobe-grid{gap:10px 9px}.wardrobe-activity-heading{height:56px}.wardrobe-activity-poster{height:117px}.wardrobe-activity-body{padding-top:14px}}
+@media(prefers-reduced-motion:reduce){.wardrobe-activity{animation:none}.character-showroom .wardrobe-desktop-action,.wardrobe-portal,.wardrobe-portal>img,.wardrobe-desktop-action .wardrobe-set-desktop{transition:none}.wardrobe-portal:hover,.wardrobe-portal:hover>img,.wardrobe-portal:active,.wardrobe-desktop-action .wardrobe-set-desktop:hover:not(:disabled){transform:none}}

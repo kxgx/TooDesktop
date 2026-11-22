@@ -1,0 +1,22 @@
+/* 导览层（R042）：框外压暗、框里照常能点，旁边一句话。颜色、圆角都用 themes.css 的语义变量，浅色 / 深色自动跟。 */
+.guided-tour{position:fixed;inset:0;z-index:160;pointer-events:none}
+.guided-tour[data-hidden="true"]{visibility:hidden}
+.guided-tour[data-hidden="true"] *{visibility:hidden}
+.guided-tour-probe{position:absolute;left:100px;top:0;width:1px;height:1px}
+.guided-tour-shade{position:absolute;background:var(--modal-backdrop);pointer-events:auto}
+.guided-tour-ring{position:absolute;border:2px solid var(--pink);border-radius:var(--radius-control);outline:3px solid var(--accent-wash);outline-offset:0}
+.guided-tour[data-act="true"] .guided-tour-ring{border-style:dashed}
+.guided-tour-bubble{position:absolute;width:300px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:14px 16px 12px;background:var(--panel);color:var(--text);border:1px solid var(--line-strong);border-left:4px solid var(--pink);border-radius:var(--radius-card);pointer-events:auto}
+.guided-tour-bubble:focus{outline:none}
+.guided-tour-bubble p{margin:0 0 12px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.guided-tour-bubble footer{display:flex;align-items:center;gap:8px}
+.guided-tour-count{margin-right:auto;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.guided-tour-wait{font-size:12px;color:var(--accent-text)}
+.guided-tour-bubble .primary{min-height:30px;padding:4px 14px}
+.guided-tour-bubble .text-button{min-height:30px;font-size:12px}
+@media (prefers-reduced-motion:no-preference){
+  .guided-tour-ring,.guided-tour-bubble{transition:left .18s ease,top .18s ease,width .18s ease,height .18s ease}
+  .guided-tour-shade{transition:left .18s ease,top .18s ease,width .18s ease,height .18s ease}
+}
+.tour-replay{color:var(--text-muted)}
+.tour-replay:hover{color:var(--accent-text)}

@@ -1,0 +1,76 @@
+{
+  "version": 2,
+  "release": "final-20261109-refresh618",
+  "videos": [
+    {
+      "outfitId": "original-4k-v1",
+      "mediaId": "e1558c60-d673-53d2-86d2-e28cf128cd91",
+      "sha256": "19d3041bf762481e01d10396e589a15d74a0e9cabe1f8300f952215f94221a6a"
+    },
+    {
+      "outfitId": "shirt-v1",
+      "mediaId": "131d573a-35e1-5646-9968-09359bd8dc70",
+      "sha256": "fe2b1e38d8ff11573b6b947451405033f5a3854adf59e96fb45055588b506b57"
+    },
+    {
+      "outfitId": "academy-v1",
+      "mediaId": "59896b35-cceb-58d4-a966-53805275a61d",
+      "sha256": "c15f1dd332208d5a79eba727b8316cec03019f3c2b5b5f725104cb85cefd0bdc"
+    },
+    {
+      "outfitId": "forest-v1",
+      "mediaId": "7149b312-4a18-5603-b57f-b388bf337d03",
+      "sha256": "9d392171b24ab3d295938caad0ceb17b35ee0e71729be18af701154a15c3a4ca"
+    },
+    {
+      "outfitId": "retro-v1",
+      "mediaId": "48d325d4-8d24-5d81-a853-ee6794525423",
+      "sha256": "6002ab422514de1c2234b428f869ecfe12e447c37a5fefee49c3ef6a52c54fc3"
+    },
+    {
+      "outfitId": "winter-v1",
+      "mediaId": "337f07dd-2f92-599a-9554-d5c1c83f72f8",
+      "sha256": "65c3e8440391d42807c60f9cc401f25147b6dc9c2d343e0f357243bcf8b29513"
+    },
+    {
+      "outfitId": "festival-v1",
+      "mediaId": "d8aa9cb7-7bd8-52ee-9cc0-6f0ac4cc0add",
+      "sha256": "a097ea7a31a72be9f23300b791956cd12c7a9ee5795d5605c0bc9b28f345f21b"
+    },
+    {
+      "outfitId": "fairy-v1",
+      "mediaId": "780f11cd-1ef1-5860-926e-bb49c84014b8",
+      "sha256": "9a334968584a421190ce94676830e9f295e416f6caa84e3a73618f3af4083127"
+    },
+    {
+      "outfitId": "badminton-v1",
+      "mediaId": "b7b02d6b-98cb-5c50-b3ac-f8eb93fa2180",
+      "sha256": "eb6c87a9db8337cf023f0edf78f253e582d0ca541f7bfe70965191567252a471"
+    },
+    {
+      "outfitId": "chef-v1",
+      "mediaId": "4bd040db-1cf2-5895-b155-fcb8a5965b6a",
+      "sha256": "e9918bfe640787b717253f2993593ccb9e7fc5fbc06628edab9caef2568b595e"
+    },
+    {
+      "outfitId": "equestrian-v1",
+      "mediaId": "dd138b59-d822-5b0a-ab52-e82c2a94d7c7",
+      "sha256": "093b4cc6997ec5a973d1c7d0bafc481fcefbdafe007e0cf18a5bae59a7a613fc"
+    },
+    {
+      "outfitId": "chess-v1",
+      "mediaId": "a74378f9-7092-5526-9fcb-f7ac1bb37e18",
+      "sha256": "9300393f621a28e4ca0b1002a9e33ee0eb43eceeba6249e972c0ffdff410630b"
+    },
+    {
+      "outfitId": "neko-v1",
+      "mediaId": "a8df98db-44c9-5d2c-8ed3-2934a631e2ab",
+      "sha256": "c50fe5e2e9fb82bb86098c99f70d9b68c27d9e080582df585422f5a122f7da3f"
+    },
+    {
+      "outfitId": "rabbit-v1",
+      "mediaId": "8fb63bd4-cfd6-57e1-a75c-6c8a0f6b0a04",
+      "sha256": "159646333dafa7ba29d00881ef4af646abb042e69e3530c976f49120de573334"
+    }
+  ]
+}

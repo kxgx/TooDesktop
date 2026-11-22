@@ -1,0 +1,44 @@
+{
+  "ollama": {
+    "version": "0.33.2",
+    "url": "https://github.com/ollama/ollama/releases/download/v0.33.2/ollama-windows-amd64.zip",
+    "mirrors": ["https://twds.dl.sourceforge.net/project/ollama.mirror/v0.33.2/ollama-windows-amd64.zip", "https://master.dl.sourceforge.net/project/ollama.mirror/v0.33.2/ollama-windows-amd64.zip?viasf=1"],
+    "sha256": "2439cbea65310b1aadf7d8fc41d7faf5d033f920d42e00a476c58bf9bff6950e",
+    "bytes": 1460134793,
+    "archive": "ollama-windows-amd64-0.33.2.zip",
+    "destination": ".runtime/ollama"
+  },
+  "lively": {
+    "version": "2.2.1.0",
+    "url": "https://github.com/rocksdanister/lively/releases/download/v2.2.1.0/lively_setup_x86_full_v2210.exe",
+    "sha256": "98f4e96bb8e2c416384eeaf48016eadaea9dce8263b8d212052775ebcf2d7e34",
+    "bytes": 218063717,
+    "archive": "lively_setup_x86_full_v2210.exe",
+    "destination": ".runtime/lively-package",
+    "kind": "file"
+  },
+  "dotnet": {
+    "version": "9.0.19",
+    "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/9.0.19/dotnet-runtime-9.0.19-win-x64.zip",
+    "sha512": "06f5446bdbe91ccae7fdedd55c2d9074a089c2dda591830a356d16e52ee18051f2033613855c78da635e6c070227b3bc6d3097617ab1739886ddc7ec94eaec3d",
+    "bytes": 35907087,
+    "archive": "dotnet-runtime-9.0.19-win-x64.zip",
+    "destination": ".runtime/dotnet"
+  },
+  "dotnet-desktop": {
+    "version": "9.0.19",
+    "url": "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/9.0.19/windowsdesktop-runtime-9.0.19-win-x64.zip",
+    "sha512": "9de9021fe88f52610c0e1904e8d6f86d3097d92a9aaecbdeae488ffc22601982fa8e89176e7e2aca83841404a1819e5f5f866bee1cc033644745a1e7fa0166ca",
+    "bytes": 39104159,
+    "archive": "windowsdesktop-runtime-9.0.19-win-x64.zip",
+    "destination": ".runtime/dotnet"
+  },
+  "rustup": {
+    "version": "1.29.1",
+    "url": "https://static.rust-lang.org/rustup/archive/1.29.1/x86_64-pc-windows-msvc/rustup-init.exe",
+    "sha256": "6f4bef66261261fcb43131be8720bab817d403a09edec7455c371974b90bdb7e",
+    "archive": "rustup-init.exe",
+    "destination": ".tools/setup",
+    "kind": "file"
+  }
+}

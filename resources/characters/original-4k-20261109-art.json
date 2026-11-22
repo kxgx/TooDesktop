@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-09",
+  "outfitId": "original-4k-v1",
+  "sourceFile": "references/original4k-three-view.png",
+  "sourceDimensions": [
+    6433,
+    4800
+  ],
+  "sourceSha256": "1563f45ed09cf377fcd6890f79bcae12cbb87741af7fe0238ed71c6f15eb6d1d",
+  "policy": "Latest explicit user replacement: standing source for cover, waving source for stage. Both supplied transparent PNGs copied byte for byte; no imagegen, no matting, no retouching or resampling. Preserve original face and supplied alpha/glow. Previous approved art retained in private recovery.",
+  "assets": [
+    {
+      "role": "cover",
+      "file": "original4k-cover.png",
+      "sourceFile": "references/default-final-20261109-cover.png",
+      "sourceSha256": "e35e98bf23ce4d1ca0aeefb3a592e36dfeae2ff56983874ec2e9b0f6273d0038",
+      "sha256": "e35e98bf23ce4d1ca0aeefb3a592e36dfeae2ff56983874ec2e9b0f6273d0038",
+      "dimensions": [
+        1536,
+        2736
+      ],
+      "tool": "byte-identical copy of latest user-supplied transparent PNG",
+      "prompt": null
+    },
+    {
+      "role": "pose",
+      "file": "original4k-pose.png",
+      "sourceFile": "references/default-final-20261109-pose.png",
+      "sourceSha256": "31e4a62154185b664986281f31aa95b82d5c16a30e04dc44924d01efa7d663ba",
+      "sha256": "31e4a62154185b664986281f31aa95b82d5c16a30e04dc44924d01efa7d663ba",
+      "dimensions": [
+        1536,
+        2736
+      ],
+      "tool": "byte-identical copy of latest user-supplied transparent PNG",
+      "prompt": null
+    }
+  ],
+  "decor": {
+    "file": "original4k-decor.svg",
+    "method": "Original code-native SVG accessories; no raster glow or external images",
+    "sha256": "5f15c3b9470e621b16d02d94cd9cb5a1a9d91706151069bfb8a52d6a5f38edaa"
+  }
+}

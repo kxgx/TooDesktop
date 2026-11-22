@@ -1,0 +1,551 @@
+{
+  "academy-cover.png": {
+    "width": 937,
+    "height": 1678,
+    "x": 0.20384204909284953,
+    "y": 0.010131108462455305,
+    "bodyWidth": 0.6125933831376734,
+    "bodyHeight": 0.9809296781883194,
+    "sha256": "7dff028e3abcb17b7d0231c13c06c86aa44d6a56bfb4d508e22ad0ab7877f775"
+  },
+  "cyber-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.21875,
+    "y": 0.014322916666666666,
+    "bodyWidth": 0.556640625,
+    "bodyHeight": 0.9752604166666666,
+    "sha256": "263e1b1e766acb07241829bcd3100f8e528b8bf710340f0645ea64f80915972a"
+  },
+  "evening-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2685546875,
+    "y": 0.031901041666666664,
+    "bodyWidth": 0.46875,
+    "bodyHeight": 0.9440104166666666,
+    "sha256": "5805f268021e6fe693cae4c7a8a14c53597bfd07bd4dd1dfa4a7502750d40eaa"
+  },
+  "forest-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.248046875,
+    "y": 0.018229166666666668,
+    "bodyWidth": 0.494140625,
+    "bodyHeight": 0.9557291666666666,
+    "sha256": "e0c46d15492478813e402651c6a7e724def189a857f9b486246af1bd8fc926e2"
+  },
+  "garden-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.244140625,
+    "y": 0.014322916666666666,
+    "bodyWidth": 0.5185546875,
+    "bodyHeight": 0.9680989583333334,
+    "sha256": "d02d56dcd249c162cbeec41bb9f81b02259dd69f00916a8cd004a794d93c6f52"
+  },
+  "hanfu-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2138671875,
+    "y": 0.015625,
+    "bodyWidth": 0.572265625,
+    "bodyHeight": 0.9765625,
+    "sha256": "bee637b3757f1a81781ffc0f0e03d4f00a9df34ed21908b5f2d167d6569dcf75"
+  },
+  "retro-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.232421875,
+    "y": 0.005859375,
+    "bodyWidth": 0.53125,
+    "bodyHeight": 0.9791666666666666,
+    "sha256": "462852654cf9d7c5acbf368af27dc9ff99176a4205ed3214448540181b765b93"
+  },
+  "sailor-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2587890625,
+    "y": 0.01953125,
+    "bodyWidth": 0.482421875,
+    "bodyHeight": 0.9674479166666666,
+    "sha256": "9c697826df13e2321a462bf856e1b2e88458be4810c3734922c54a91929c2246"
+  },
+  "shirt-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2568359375,
+    "y": 0.018880208333333332,
+    "bodyWidth": 0.4853515625,
+    "bodyHeight": 0.9661458333333334,
+    "sha256": "1eafe98773f8a366c4253f9af2dd512cc6cdb5ae1e283deea12ed0e5d3c1599f"
+  },
+  "sport-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.259765625,
+    "y": 0.01953125,
+    "bodyWidth": 0.48046875,
+    "bodyHeight": 0.9641927083333334,
+    "sha256": "56f9f31da2d830c6b834eb5d01a8077509501a8807b887a86febaf7ae74dd74e"
+  },
+  "starlight-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2294921875,
+    "y": 0.011067708333333334,
+    "bodyWidth": 0.5244140625,
+    "bodyHeight": 0.9778645833333334,
+    "sha256": "543d5ee55cee789525a185971d08277419b326ddfc21ad57d83b1e0a9c938c4b"
+  },
+  "winter-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.224609375,
+    "y": 0.011067708333333334,
+    "bodyWidth": 0.5478515625,
+    "bodyHeight": 0.9798177083333334,
+    "sha256": "a426e8012554149ea8cc4c8437f68cac85bf9a7961cc9e0e7c83ee31c3535241"
+  },
+  "artist-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2529296875,
+    "y": 0.016276041666666668,
+    "bodyWidth": 0.48828125,
+    "bodyHeight": 0.9674479166666666,
+    "sha256": "7227ed6d48eb5324eafb138562b9d485128082b593e8b5dc820efdde5276cef9"
+  },
+  "astronaut-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.263671875,
+    "y": 0.014973958333333334,
+    "bodyWidth": 0.4658203125,
+    "bodyHeight": 0.9739583333333334,
+    "sha256": "9e4eae41e3ad142b93230de453de2d45c2115b556063406704466f32450a2340"
+  },
+  "badminton-cover.png": {
+    "width": 937,
+    "height": 1678,
+    "x": 0.23479188900747064,
+    "y": 0.043504171632896306,
+    "bodyWidth": 0.5165421558164355,
+    "bodyHeight": 0.9344457687723481,
+    "sha256": "13d163471ad28eec079d25e08521160f36041bf049b3b70151ab21f91fcdc7d0"
+  },
+  "baker-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2666015625,
+    "y": 0.009765625,
+    "bodyWidth": 0.447265625,
+    "bodyHeight": 0.9694010416666666,
+    "sha256": "35a233ae7c0876894b83a8b9665b672a260a13ea66f65debdc04c5195778a739"
+  },
+  "ballet-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2509765625,
+    "y": 0.015625,
+    "bodyWidth": 0.4755859375,
+    "bodyHeight": 0.9680989583333334,
+    "sha256": "18b57a23e4b190d9fb13ebe682fdf8a72fb5ba4c9b56b3e1a0ba3962f5ae0226"
+  },
+  "baseball-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.267578125,
+    "y": 0.03125,
+    "bodyWidth": 0.4599609375,
+    "bodyHeight": 0.94921875,
+    "sha256": "d5ae979156637751003ae1c82555e30e21f27a06bfe88d9c5cdb0a81441fff88"
+  },
+  "cafe-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.275390625,
+    "y": 0.014973958333333334,
+    "bodyWidth": 0.4443359375,
+    "bodyHeight": 0.96875,
+    "sha256": "38c1046327a640ed912dc311b94330705a734c841d696777e74f1c5d56bee064"
+  },
+  "captain-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2841796875,
+    "y": 0.014322916666666666,
+    "bodyWidth": 0.44140625,
+    "bodyHeight": 0.9661458333333334,
+    "sha256": "8b3674962df38d085d7f6490fb65b252505c1d761d4b61ebf35f4385d7ee50ce"
+  },
+  "chef-cover.png": {
+    "width": 937,
+    "height": 1678,
+    "x": 0.23585912486659552,
+    "y": 0.01907032181168057,
+    "bodyWidth": 0.5368196371398078,
+    "bodyHeight": 0.9481525625744934,
+    "sha256": "fc3d29b9d89f487a0fcff58370fa2ad74f358c1399d5225764114a10c76fec28"
+  },
+  "chess-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2294921875,
+    "y": 0.01171875,
+    "bodyWidth": 0.537109375,
+    "bodyHeight": 0.9713541666666666,
+    "sha256": "69fded199d14354703ca3e40d1fd11638aff5b733c751d77bc51797ce8cff363"
+  },
+  "christmas-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2529296875,
+    "y": 0.016927083333333332,
+    "bodyWidth": 0.4873046875,
+    "bodyHeight": 0.9700520833333334,
+    "sha256": "10c6996a071438338b634f79b5afcc509b5ae150d0074e624005cbe3a52c6184"
+  },
+  "cycling-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.244140625,
+    "y": 0.017578125,
+    "bodyWidth": 0.5146484375,
+    "bodyHeight": 0.9615885416666666,
+    "sha256": "e18d7fbbb4ba5e81d7b26027df6488a00aeed89096e5d9e726d4e42b3e538020"
+  },
+  "denim-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2900390625,
+    "y": 0.0234375,
+    "bodyWidth": 0.4560546875,
+    "bodyHeight": 0.953125,
+    "sha256": "ad2ca54b6e22bb85f8ba61fd46de9cb3185e3791299b8b6686e0c38858d2610e"
+  },
+  "detective-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.244140625,
+    "y": 0.004557291666666667,
+    "bodyWidth": 0.5009765625,
+    "bodyHeight": 0.9830729166666666,
+    "sha256": "41b18629c533057b20595a06c2610c578096b40d92a7d35021b67e964a8d5ef7"
+  },
+  "dunhuang-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2548828125,
+    "y": 0.017578125,
+    "bodyWidth": 0.4931640625,
+    "bodyHeight": 0.966796875,
+    "sha256": "14e2b6e9cdb9b5a4dd4244b957bd4ff07b499e449aca694f0693ae155723df62"
+  },
+  "equestrian-cover.png": {
+    "width": 937,
+    "height": 1678,
+    "x": 0.21771611526147278,
+    "y": 0.026221692491060787,
+    "bodyWidth": 0.5485592315901814,
+    "bodyHeight": 0.9594755661501788,
+    "sha256": "23ac0458d3e68ec3176c08842a68a24d3664a9a3871b523321786a839095fd19"
+  },
+  "fairy-cover.png": {
+    "width": 937,
+    "height": 1678,
+    "x": 0.21878335112059766,
+    "y": 0.0166865315852205,
+    "bodyWidth": 0.5635005336179295,
+    "bodyHeight": 0.9767580452920143,
+    "sha256": "72405857ed28d27ac36a28a057bf8e20f1ec1122e769465ec6fe33236b4805eb"
+  },
+  "festival-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2177734375,
+    "y": 0.009114583333333334,
+    "bodyWidth": 0.5791015625,
+    "bodyHeight": 0.978515625,
+    "sha256": "760c2f68c1d6cd2a9292fb612a27109421e0c074ca4a32e2bc091c3b218c66af"
+  },
+  "florist-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2744140625,
+    "y": 0.008463541666666666,
+    "bodyWidth": 0.44140625,
+    "bodyHeight": 0.98046875,
+    "sha256": "d81ca68fefc3e0d8748f5597417464b7f4d14a3228abb300bf4ed45a4c4d78f6"
+  },
+  "gothic-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2021484375,
+    "y": 0.016276041666666668,
+    "bodyWidth": 0.5947265625,
+    "bodyHeight": 0.9622395833333334,
+    "sha256": "8a89988b5c7b028ccd54f7260c03e26abf5508bbe6226cccc2291b80b9d0c3e0"
+  },
+  "idol-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.25,
+    "y": 0.014322916666666666,
+    "bodyWidth": 0.4990234375,
+    "bodyHeight": 0.970703125,
+    "sha256": "5d3591c6a2fbc80d7490d52f584a712ce1823acc34c8cf746fe931481b455149"
+  },
+  "knight-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2783203125,
+    "y": 0.01171875,
+    "bodyWidth": 0.455078125,
+    "bodyHeight": 0.9752604166666666,
+    "sha256": "0ac284068b311bf17322a187358524d4cd4990f789c54f6684cd4b023848dc4d"
+  },
+  "librarian-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2880859375,
+    "y": 0.01953125,
+    "bodyWidth": 0.4287109375,
+    "bodyHeight": 0.9622395833333334,
+    "sha256": "6ee8f270757342bccefb63b873b10cd6e24f8f5af5d44369d41e27b89afe26e4"
+  },
+  "lotus-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.205078125,
+    "y": 0.017578125,
+    "bodyWidth": 0.5888671875,
+    "bodyHeight": 0.9654947916666666,
+    "sha256": "c2cb8c074910f422820e94217d73c482965e6574280f58685a36ca73b0670487"
+  },
+  "magician-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2841796875,
+    "y": 0.014322916666666666,
+    "bodyWidth": 0.4404296875,
+    "bodyHeight": 0.9720052083333334,
+    "sha256": "e69838d8c505a228974f41d51a284c0642cea8c6a5c384d954b74bcdce32c560"
+  },
+  "marine-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.25390625,
+    "y": 0.016276041666666668,
+    "bodyWidth": 0.51953125,
+    "bodyHeight": 0.9720052083333334,
+    "sha256": "072ccd6657b3dd1d1665ef5f315285ff5b078127464c6bdf8df881d9df029bae"
+  },
+  "mechanic-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2734375,
+    "y": 0.022135416666666668,
+    "bodyWidth": 0.44921875,
+    "bodyHeight": 0.9602864583333334,
+    "sha256": "0e2792149eded8f0d08ad7d33c8423b03db82a317d9789a2c6c6f34fd213f4cb"
+  },
+  "neko-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2431640625,
+    "y": 0.0026041666666666665,
+    "bodyWidth": 0.513671875,
+    "bodyHeight": 0.9850260416666666,
+    "sha256": "9acf20c1a33a32dc16918a44aeb63a85ac4333144de963b3c00a4823fa98841d"
+  },
+  "pajama-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2587890625,
+    "y": 0.010416666666666666,
+    "bodyWidth": 0.4814453125,
+    "bodyHeight": 0.97265625,
+    "sha256": "d0821c616c3ff2989dc7415812a7345ba4624e897090573afcbcd69d42d509b1"
+  },
+  "photographer-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.26953125,
+    "y": 0.016927083333333332,
+    "bodyWidth": 0.4619140625,
+    "bodyHeight": 0.9661458333333334,
+    "sha256": "0c2a0bc8395e3a25b38d8e2c3eff5d75d99cfb967e2afb089187dceb738c6023"
+  },
+  "pilot-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.23828125,
+    "y": 0.020182291666666668,
+    "bodyWidth": 0.6669921875,
+    "bodyHeight": 0.9635416666666666,
+    "sha256": "a85c1ae575427caaa170fac1fd20509cdf075d9bcec5f6d5653139deaf7d8216"
+  },
+  "qipao-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2509765625,
+    "y": 0.014322916666666666,
+    "bodyWidth": 0.4814453125,
+    "bodyHeight": 0.9778645833333334,
+    "sha256": "4db0d9fd4dca42e6ca66374adfa662eaba9b113267fb999d67986b8773d5c884"
+  },
+  "rabbit-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2451171875,
+    "y": 0.009765625,
+    "bodyWidth": 0.5,
+    "bodyHeight": 0.9798177083333334,
+    "sha256": "f39f02a3cef3e711ae7935df24bdd077926376810e1e25c58a4b590cf5648651"
+  },
+  "racer-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2919921875,
+    "y": 0.017578125,
+    "bodyWidth": 0.42578125,
+    "bodyHeight": 0.96484375,
+    "sha256": "659dd4d13ccd16ed27a0342224c9120baf8af2a4b86da290d61965f640b4f653"
+  },
+  "rain-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2548828125,
+    "y": 0.016927083333333332,
+    "bodyWidth": 0.4814453125,
+    "bodyHeight": 0.9615885416666666,
+    "sha256": "4951cb430a03e050f174835a30b464f4e0993fc6ee7cd5b0a9a20710e9d1218c"
+  },
+  "ranger-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2451171875,
+    "y": 0.012369791666666666,
+    "bodyWidth": 0.50390625,
+    "bodyHeight": 0.9739583333333334,
+    "sha256": "888ce68e67d151a32e2991c84e38a2672aabdb7406eeeeecde457733a1ebc77a"
+  },
+  "safari-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.25390625,
+    "y": 0.014322916666666666,
+    "bodyWidth": 0.490234375,
+    "bodyHeight": 0.9752604166666666,
+    "sha256": "74c1327531d967adea34d606307674460b08690d7f728c4fea4ea9d5d0b024d5"
+  },
+  "sakura-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2177734375,
+    "y": 0.014973958333333334,
+    "bodyWidth": 0.5703125,
+    "bodyHeight": 0.9674479166666666,
+    "sha256": "f4916ee7fc0a8f061a1bbe4a184e1ba9a61fd4067e4aebbd05bfa895ae5a338b"
+  },
+  "skater-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2451171875,
+    "y": 0.01171875,
+    "bodyWidth": 0.501953125,
+    "bodyHeight": 0.9733072916666666,
+    "sha256": "884bfad2ddabed54092f24a0359afed929b1b8b691f78234768b0a47da9109ff"
+  },
+  "ski-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2392578125,
+    "y": 0.010416666666666666,
+    "bodyWidth": 0.517578125,
+    "bodyHeight": 0.9752604166666666,
+    "sha256": "3d2f928bcbcc92721a6c5d8e146327f9bb61be3ed726e94119155e902c97325f"
+  },
+  "steampunk-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2548828125,
+    "y": 0.026692708333333332,
+    "bodyWidth": 0.486328125,
+    "bodyHeight": 0.951171875,
+    "sha256": "64c970cab5840e43bad304f4c481f55e7ce2af05322ca7a3d78add5862d63a27"
+  },
+  "symphony-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.21875,
+    "y": 0.013020833333333334,
+    "bodyWidth": 0.587890625,
+    "bodyHeight": 0.96875,
+    "sha256": "4bc60c83acbfdf99a3c36449248694505bb4b6d1d2c0760d7395b9a2ebd6b1f7"
+  },
+  "synth-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.259765625,
+    "y": 0.013020833333333334,
+    "bodyWidth": 0.47265625,
+    "bodyHeight": 0.9720052083333334,
+    "sha256": "6f21bc045188a1f5f7c3d084b3643e8eb6acc9549439fd33ad2b5efeca04fd90"
+  },
+  "tennis-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2783203125,
+    "y": 0.031901041666666664,
+    "bodyWidth": 0.4404296875,
+    "bodyHeight": 0.9401041666666666,
+    "sha256": "d6afd37e4b3a2d991b9cd513e067bf07e658187268d595e4c88dc2ab42b359ac"
+  },
+  "victorian-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.1865234375,
+    "y": 0.017578125,
+    "bodyWidth": 0.626953125,
+    "bodyHeight": 0.966796875,
+    "sha256": "053dd4f4dfed8f86f1cdcad590d4e4c0a01ff7f70e8b390cdd5e5c2d37bda642"
+  },
+  "witch-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.265625,
+    "y": 0.00390625,
+    "bodyWidth": 0.4716796875,
+    "bodyHeight": 0.986328125,
+    "sha256": "0d26b5b5aadbb5242c76cb39782fcf86c51b7d482d307886623d9c4b05113ccc"
+  },
+  "wuxia-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.25,
+    "y": 0.013671875,
+    "bodyWidth": 0.517578125,
+    "bodyHeight": 0.974609375,
+    "sha256": "b1f1e4d0c9dc7a317321e1fc2fffe390ba193a23845aaf678efaa5ff6b7400b2"
+  },
+  "yukata-cover.png": {
+    "width": 1024,
+    "height": 1536,
+    "x": 0.2294921875,
+    "y": 0.01953125,
+    "bodyWidth": 0.5390625,
+    "bodyHeight": 0.9635416666666666,
+    "sha256": "5e41d6a6fe121db61a388eb747c60bcdfb5f82b51d0bd9b764b6a105df78e2f1"
+  },
+  "original4k-cover.png": {
+    "width": 1536,
+    "height": 2736,
+    "x": 0.22135416666666666,
+    "y": 0.010964912280701754,
+    "bodyWidth": 0.5553385416666666,
+    "bodyHeight": 0.9586988304093568,
+    "sha256": "e35e98bf23ce4d1ca0aeefb3a592e36dfeae2ff56983874ec2e9b0f6273d0038"
+  }
+}

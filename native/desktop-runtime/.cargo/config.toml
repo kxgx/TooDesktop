@@ -1,0 +1,8 @@
+[build]
+target = "x86_64-pc-windows-gnullvm"
+[target.x86_64-pc-windows-gnullvm]
+linker = "rust-lld"
+
+[target.aarch64-pc-windows-gnullvm]
+linker = "rust-lld"
+rustflags = ["-C", "link-self-contained=yes"]

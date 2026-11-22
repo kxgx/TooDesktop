@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "note": "图零零 video chat clips, taken from G1Studio's current configuration (2026-11-12). Media files sit next to this file and are synced as an asset pack (resources/**/*.mp4 is not in git). start/end are seconds; end 0 = to the end. R045 (2026-11-21): the idle loops are the user's tuling-idle-normal.mp4 (14 s) and tuling-idle-sleep.mp4 (10 s), played in random order; sleeping plays the sleep loop. The normal loop's ends do not match (first/last frame PSNR 21.8 dB), so the next clip cross-fades in over its last 0.6 s (fade; user: 「用个渐变的转场稍微挡一下」).",
+  "idle": [
+    { "id": "idle-normal", "file": "tuling-idle-normal.mp4", "start": 0, "end": 0, "fade": 0.6 },
+    { "id": "idle-sleep", "file": "tuling-idle-sleep.mp4", "start": 0, "end": 0 }
+  ],
+  "sleep": { "id": "sleep", "file": "tuling-idle-sleep.mp4", "start": 0, "end": 0 },
+  "wake": { "id": "wake", "file": "wake-76a37a70.mp4", "start": 1.1, "end": 2.53 },
+  "actions": [
+    { "id": "handshake", "label": "握手", "describe": "伸出右手和对方握手，表示友好、问好或达成约定。", "file": "handshake-5e6d91d7.mp4", "start": 0, "end": 6 },
+    { "id": "wave", "label": "挥手", "describe": "向对方挥手打招呼或道别。", "file": "wave.mp4", "start": 0, "end": 0 },
+    { "id": "clap", "label": "鼓掌", "describe": "为对方鼓掌，表示称赞、祝贺或开心。", "file": "clap.mp4", "start": 0, "end": 0 },
+    { "id": "kiss", "label": "飞吻", "describe": "用左手送出一个飞吻，表示喜欢或感谢。", "file": "kiss-left.mp4", "start": 0, "end": 0 },
+    { "id": "refuse", "label": "拒绝", "describe": "摆手表示拒绝、不要或不同意。", "file": "refuse.mp4", "start": 0, "end": 0 },
+    { "id": "ultraman", "label": "奥特曼光线", "describe": "双臂交叉摆出奥特曼光线的招式（只是姿势，不会真的发射）。", "file": "ultraman-a70a256b.mp4", "start": 0, "end": 5 }
+  ],
+  "keywords": [
+    { "id": "dayu", "keywords": ["大禹治水"], "file": "95dd7590.mp4", "start": 0, "end": 0, "reply": "哦哦，我知道。愚公移山移走了我的靠山，女娲造人给我造的全是小人" }
+  ]
+}

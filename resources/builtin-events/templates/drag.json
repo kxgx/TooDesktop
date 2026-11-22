@@ -1,0 +1,105 @@
+{
+  "id": "39550603-81b5-4566-8dc7-18a7b77bda54",
+  "name": "H3拖动",
+  "assetId": "d4bd4709-d19a-4ed2-bf82-96e0ebe9795e",
+  "videoClips": [
+    {
+      "id": "7a1e665e-5e69-4ebf-bd0e-497c200c9b76",
+      "assetId": "d4bd4709-d19a-4ed2-bf82-96e0ebe9795e",
+      "atMs": 0,
+      "inMs": 0,
+      "durationMs": 10125
+    }
+  ],
+  "actionLinks": [
+    {
+      "actionId": "aa18204b-091a-406b-856f-35dd60f24536",
+      "clipId": "7a1e665e-5e69-4ebf-bd0e-497c200c9b76",
+      "sourceMs": 4002
+    },
+    {
+      "actionId": "bc50d046-58d6-4134-b114-e8c7845b7431",
+      "clipId": "7a1e665e-5e69-4ebf-bd0e-497c200c9b76",
+      "sourceMs": 4576
+    }
+  ],
+  "durationMs": 10125,
+  "actions": [
+    {
+      "id": "033452ff-a8a0-4317-9dda-054b08bbdefa",
+      "atMs": 0,
+      "trackId": "d3fc5c70-fc71-4f39-8728-1879a7e9d1d9",
+      "kind": "show-desktop"
+    },
+    {
+      "id": "aa18204b-091a-406b-856f-35dd60f24536",
+      "atMs": 4002,
+      "trackId": "ab12dd17-66c7-41c7-bc2a-bc207ad12587",
+      "kind": "window-open",
+      "target": "this-pc",
+      "bounds": {
+        "x": 0.011416154507272932,
+        "y": 0.0361327216042239,
+        "width": 0.4474386624937162,
+        "height": 0.49817696213896523
+      },
+      "durationMs": 1000,
+      "easing": "smooth"
+    },
+    {
+      "id": "bc50d046-58d6-4134-b114-e8c7845b7431",
+      "atMs": 4576,
+      "trackId": "87e75f65-4178-4237-a377-f593126fe4b5",
+      "kind": "window-move",
+      "target": "this-pc",
+      "bounds": {
+        "x": 0.5110480483889276,
+        "y": 0.2809473701551425,
+        "width": 0.4889519516110724,
+        "height": 0.5475194494438015
+      },
+      "durationMs": 3249,
+      "easing": "smooth"
+    },
+    {
+      "id": "0e2b45e3-181d-43f9-a493-df06006cacb0",
+      "atMs": 10120,
+      "trackId": "811213cc-599d-4bd8-824b-01e742efcf82",
+      "kind": "restore-windows"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "d3fc5c70-fc71-4f39-8728-1879a7e9d1d9",
+      "group": "windows",
+      "name": "桌面窗口 1",
+      "locked": false
+    },
+    {
+      "id": "54dd95a1-45ac-4c85-b092-784826706caa",
+      "group": "this-pc",
+      "name": "此电脑 1",
+      "locked": false
+    },
+    {
+      "id": "ab12dd17-66c7-41c7-bc2a-bc207ad12587",
+      "group": "this-pc",
+      "name": "此电脑 2",
+      "locked": false
+    },
+    {
+      "id": "87e75f65-4178-4237-a377-f593126fe4b5",
+      "group": "this-pc",
+      "name": "此电脑 3",
+      "locked": false
+    },
+    {
+      "id": "811213cc-599d-4bd8-824b-01e742efcf82",
+      "group": "windows",
+      "name": "桌面窗口 2",
+      "locked": false
+    }
+  ],
+  "fit": "cover",
+  "muted": true
+}
