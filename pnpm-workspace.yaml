@@ -4,6 +4,9 @@ packages:
 # 安全：传递依赖 proxy-addr 存在 critical 级 IP 欺骗漏洞，固定到修复版本（>=2.0.8）。
 overrides:
   proxy-addr: '^2.0.8'
+# 修复 pi-coding-agent 的 PowerShell 查找：已知绝对路径优先，避免子进程探测超时误报「找不到 PowerShell」。
+patchedDependencies:
+  '@earendil-works/pi-coding-agent@0.85.1': patches/@earendil-works__pi-coding-agent@0.85.1.patch
 allowBuilds:
   electron: true
   esbuild: true

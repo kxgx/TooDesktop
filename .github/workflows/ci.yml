@@ -35,7 +35,7 @@ jobs:
       - name: 安装 Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: '24.19'
 
       - name: 启用 corepack（按 packageManager 锁定 pnpm 版本）
         run: corepack enable
@@ -43,7 +43,7 @@ jobs:
       - name: 配置依赖缓存
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: '24.19'
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
