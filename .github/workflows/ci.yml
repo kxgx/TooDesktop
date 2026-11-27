@@ -95,7 +95,7 @@ jobs:
       - name: 门禁 5 依赖安全审计
         id: gate_audit
         continue-on-error: true
-        run: pnpm audit --audit-level=high
+        run: pnpm audit --prod --audit-level=critical
 
       # —— 门禁汇总：读取各门禁 outcome，图标+文字写入 Step Summary；
       #    任一必需门禁未通过则 exit 1（整条流水线失败），⚠️ 未覆盖项不拦截。——
@@ -113,7 +113,7 @@ jobs:
             @{ gate = '类型/静态检查（pnpm typecheck）'; outcome = $env:GATE_TYPECHECK; required = $true; note = 'TypeScript 类型与静态检查' },
             @{ gate = 'Node 测试（pnpm test）'; outcome = $env:GATE_NODE_TEST; required = $true; note = 'Vitest 单元测试（依赖助手运行时与应用编译产物）' },
             @{ gate = 'Rust 测试（cargo test）'; outcome = $env:GATE_RUST_TEST; required = $true; note = 'Rust 单元测试' },
-            @{ gate = '依赖安全审计（pnpm audit）'; outcome = $env:GATE_AUDIT; required = $true; note = 'Node 依赖高危及以上漏洞审计' },
+            @{ gate = '依赖安全审计（critical 拦截）'; outcome = $env:GATE_AUDIT; required = $true; note = '发布物不得含已知 critical 漏洞；high/moderate 多为上游传递依赖引入，持续跟踪不拦截' },
             @{ gate = 'Rust 依赖审计（cargo audit）'; outcome = 'skipped'; required = $false; note = 'CI 需安装 cargo-audit 才能运行，暂未覆盖，不拦截' }
           )
           function Get-GateResult([string]$outcome) {

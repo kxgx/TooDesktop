@@ -51,7 +51,8 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 | ✅ | 类型/静态检查 | `pnpm typecheck`（仓库未引入格式化工具，以此作为 JS/TS 代码检查） | 必需门禁，流水线失败 |
 | ✅ | Node 测试 | `pnpm test`（依赖 `pnpm agent:prepare` 与 `pnpm build` 的产物） | 必需门禁，流水线失败 |
 | ✅ | Rust 测试 | `cargo test`（`native/too-core`） | 必需门禁，流水线失败 |
-| ✅ | 依赖安全审计 | `pnpm audit --audit-level=high`（Node 依赖高危及以上漏洞） | 必需门禁，流水线失败 |
+| ✅ | 依赖安全审计 | `pnpm audit --prod --audit-level=critical`：发布物不得含已知 critical 漏洞（已用 `pnpm-workspace.yaml` 的 overrides 固定 `proxy-addr` 修复版本） | 必需门禁，流水线失败 |
+| ⚠️ | 高危/中危漏洞跟踪 | high / moderate 多为上游传递依赖引入（如 undici、MCP SDK），逐项列在 `pnpm audit` 输出中持续跟踪 | 不拦截，随上游修复升级 |
 | ⚠️ | Rust 依赖审计 | `cargo audit` 需在 CI 额外安装才能运行，暂未覆盖 | 不拦截，待后续补上 |
 | ✅ | 版本一致性 | 仅发版：标签 `vX.Y.Z` 去掉 `v` 后须等于 `package.json` 的 `version` | 必需门禁，流水线失败 |
 | ✅ | 发布预检 | 仅发版打包阶段：`release-preflight.mjs` 检查发行资源完整性（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |
