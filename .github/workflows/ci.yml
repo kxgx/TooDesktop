@@ -15,6 +15,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Windows 默认 shell 是 Windows PowerShell 5.1，会把 UTF-8 脚本按 ANSI 误读导致中文/图标乱码甚至语法错误；
+# 统一用 PowerShell 7（pwsh，正确处理 UTF-8）。
+defaults:
+  run:
+    shell: pwsh
+
 jobs:
   checks:
     name: 质量门禁 / 编译

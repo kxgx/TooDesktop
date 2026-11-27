@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $env:RUSTUP_HOME = Join-Path $taskRoot '.tools\rustup'
 $env:CARGO_HOME = Join-Path $taskRoot '.tools\cargo'

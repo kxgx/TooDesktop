@@ -1,4 +1,4 @@
-param([ValidateSet('build','test')][string]$Task = 'build', [ValidateSet('x64','arm64')][string]$Architecture = 'x64')
+﻿param([ValidateSet('build','test')][string]$Task = 'build', [ValidateSet('x64','arm64')][string]$Architecture = 'x64')
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $env:RUSTUP_HOME = Join-Path $taskRoot '.tools\rustup'
