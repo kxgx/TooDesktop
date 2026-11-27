@@ -358,8 +358,8 @@ fn handle_conn(
     if let Some(n) = drop_after {
         stream.write_all(&body[..n.min(body.len())])?;
         stream.flush()?;
-        // 直接关闭，模拟网络中断
-        drop(stream);
+        // 半关闭（FIN）保证已发字节确定性送达；直接 drop 可能触发 RST 丢失尾部数据。
+        let _ = stream.shutdown(std::net::Shutdown::Write);
         return Ok(());
     }
     if let Some(n) = stall_after {
