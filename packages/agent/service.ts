@@ -2,7 +2,7 @@ import { mkdir, writeFile, lstat, realpath, rm } from 'node:fs/promises'
 import type { BrowserPage } from '../contracts/browser.ts'
 import { piTools, type PiInfo } from '../contracts/pi.ts'
 import { randomUUID, createHash } from 'node:crypto'
-import { join, dirname, resolve, relative } from 'node:path'
+import { join, dirname, resolve, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { aiChatRequestSchema, assistantToolSchema, type AssistantMessage, type AssistantOverview, type AssistantTask, type AssistantUpdate, type AssistantView, type HostMessage, type AssistantResult, type AssistantStep } from '../contracts/assistant.ts'
 import type { Command, Snapshot, Reply } from '../contracts/index.ts'
@@ -184,7 +184,11 @@ export class AgentService {
   private async piControl(command: Extract<Command,{type:`assistant.pi.${string}`}>) {
     if(command.type==='assistant.pi.resources')return this.client.request('control',randomUUID(),{action:'resources'})
     if(command.type==='assistant.pi.directory') {
-      const session=this.store.session(command.sessionId),root=await realpath(await this.sessionDirectory(session.id))
+      const session=this.store.session(command.sessionId)
+      const root=await realpath(await this.sessionDirectory(session.id))
+      // 真实路径规整后仍须校验根目录严格位于工作区基目录之内：防止 junction/符号链接把会话目录重定向到外部。
+      const base=await realpath(join(this.root,'workspaces'))
+      if(!root.startsWith(base+sep))throw new Error('工作区目录不可用，请在助手设置中重新关联文件夹')
       const binding=session.workspaceId?await this.workspaces.binding(session.workspaceId):{id:session.id,name:'会话目录',root,storage:'managed' as const,directory:root,instructions:'',writable:true,archived:false,revision:1}
       if(command.action==='read')return this.workspaces.read(binding,command.path,command.offset||0)
       if(command.action==='folder'){if(!this.port)throw new Error('文件夹打开组件不可用');return this.port.folder(binding.root)}

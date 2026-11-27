@@ -112,6 +112,7 @@ jobs:
             @{ gate = '代码格式化（cargo fmt --check）'; outcome = $env:GATE_FMT; required = $true; note = 'Rust 代码格式一致性' },
             @{ gate = '类型/静态检查（pnpm typecheck）'; outcome = $env:GATE_TYPECHECK; required = $true; note = 'TypeScript 类型与静态检查' },
             @{ gate = '依赖安全审计（critical 拦截）'; outcome = $env:GATE_AUDIT; required = $true; note = '发布物不得含已知 critical 漏洞；high/moderate 多为上游传递依赖引入，持续跟踪不拦截' },
+            @{ gate = '高危/中危漏洞跟踪'; outcome = 'skipped'; required = $false; note = 'high/moderate 明细见 pnpm audit 输出，随上游修复升级；风险已记录于 RELEASING.md' },
             @{ gate = 'Rust 依赖审计（cargo audit）'; outcome = 'skipped'; required = $false; note = 'CI 需安装 cargo-audit 才能运行，暂未覆盖，不拦截' },
             @{ gate = '版本一致性'; outcome = $env:GATE_VERSION; required = $true; note = '标签 vX.Y.Z 去掉 v 后须等于 package.json 的 version' }
           )
