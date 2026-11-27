@@ -17,9 +17,12 @@ cpSync(join(root, appStage ? 'package.json' : 'packages/agent/package.json'), jo
 // Derive a standalone importer from the committed workspace lock. Keep exact
 // transitive snapshots/integrities; never resolve a fresh unpinned dependency tree.
 const lock = YAML.parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'))
+const workspace = YAML.parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'))
 lock.importers = { '.': lock.importers[appStage ? '.' : 'packages/agent'] }
 writeFileSync(join(stage, 'pnpm-lock.yaml'), YAML.stringify(lock))
-writeFileSync(join(stage, 'pnpm-workspace.yaml'), YAML.stringify({ packages: [], nodeLinker: 'hoisted', supportedArchitectures: { os: ['win32'], cpu: [target.arch] } }))
+writeFileSync(join(stage, 'pnpm-workspace.yaml'), YAML.stringify({ packages: [], nodeLinker: 'hoisted', overrides: workspace.overrides, patchedDependencies: workspace.patchedDependencies, supportedArchitectures: { os: ['win32'], cpu: [target.arch] } }))
+// 锁文件带 overrides/patchedDependencies 时，补丁文件必须一并随附，冻结安装才能应用。
+if (workspace.patchedDependencies && existsSync(join(root, 'patches'))) cpSync(join(root, 'patches'), join(stage, 'patches'), { recursive: true })
 const result = spawnSync(process.execPath, [pnpm, '--dir', stage, 'install', '--prod', '--frozen-lockfile', '--ignore-scripts'], { cwd: stage, windowsHide: true, stdio: 'inherit', env: { ...process.env, CI: 'true' } })
 if (result.status !== 0) throw new Error(`助手依赖部署失败（exit=${result.status}, signal=${result.signal || 'none'}）${result.error ? ': '+result.error.message : ''}`)
 if (!existsSync(join(root, 'out/main/agent-host.js'))) throw new Error('请先 build')
