@@ -184,7 +184,7 @@ export class AgentService {
   private async piControl(command: Extract<Command,{type:`assistant.pi.${string}`}>) {
     if(command.type==='assistant.pi.resources')return this.client.request('control',randomUUID(),{action:'resources'})
     if(command.type==='assistant.pi.directory') {
-      const session=this.store.session(command.sessionId),root=await this.sessionDirectory(session.id)
+      const session=this.store.session(command.sessionId),root=await realpath(await this.sessionDirectory(session.id))
       const binding=session.workspaceId?await this.workspaces.binding(session.workspaceId):{id:session.id,name:'会话目录',root,storage:'managed' as const,directory:root,instructions:'',writable:true,archived:false,revision:1}
       if(command.action==='read')return this.workspaces.read(binding,command.path,command.offset||0)
       if(command.action==='folder'){if(!this.port)throw new Error('文件夹打开组件不可用');return this.port.folder(binding.root)}

@@ -230,7 +230,11 @@ impl TestServer {
                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(10));
                     }
-                    Err(_) => break,
+                    // Windows 下非阻塞 accept 会因对端提前断开等返回瞬时错误；
+                    // 必须跳过而不能退出循环，否则服务器被意外终止导致后续请求全拒。
+                    Err(_) => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
                 }
             }
         });
