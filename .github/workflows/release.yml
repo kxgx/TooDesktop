@@ -1,0 +1,600 @@
+# 标签发版：推送 vX.Y.Z 标签触发，四个阶段用 needs 依次串联：
+#   format → build → package → release
+# 每个阶段承载相应质量门禁（continue-on-error 独立执行），末尾输出「门禁汇总」；
+# release 阶段额外输出「全流程总览」。上游失败时发布步骤自动跳过、流水线标记失败。
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+# 同 workflow + 同 ref 分组；tag 触发不取消旧运行（每次发版互不影响）。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  # ── 阶段 1：标签校验 + 质量门禁 ────────────────────────────────────
+  format:
+    name: format — 标签校验与质量门禁
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      # 标签必须严格匹配 vX.Y.Z（如 v1.0.0），否则直接失败。
+      - name: 校验标签格式
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            Write-Host "::error::标签 $tag 不符合 vX.Y.Z 格式，发版中止"
+            exit 1
+          }
+          Write-Host "标签 $tag 格式校验通过"
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 启用 corepack（按 packageManager 锁定 pnpm 版本）
+        run: corepack enable
+
+      - name: 配置依赖缓存
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 安装 Rust 工具链（stable，含 rustfmt）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: 安装 JS 依赖
+        run: pnpm install --frozen-lockfile
+
+      # ── 质量门禁（continue-on-error：每项独立执行，全部跑完再汇总）──
+      - name: 门禁 1 代码格式化
+        id: gate_fmt
+        continue-on-error: true
+        working-directory: native/too-core
+        run: cargo fmt --check
+
+      # 仓库未引入 JS/TS 格式化工具，按现有工具链以类型检查作为代码检查步骤。
+      - name: 门禁 2 类型/静态检查
+        id: gate_typecheck
+        continue-on-error: true
+        run: pnpm typecheck
+
+      - name: 门禁 5 依赖安全审计
+        id: gate_audit
+        continue-on-error: true
+        run: pnpm audit --audit-level=high
+
+      - name: 门禁 6 版本一致性
+        id: gate_version
+        continue-on-error: true
+        run: |
+          $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tagVersion -ne $pkgVersion) {
+            Write-Host "::error::版本不一致：标签 $tagVersion 与 package.json 的 version $pkgVersion 不符（发版前需手动同步）"
+            exit 1
+          }
+          Write-Host "版本一致：$tagVersion"
+
+      # ── 门禁汇总：任一必需门禁未通过则 exit 1，⚠️ 未覆盖项不拦截 ──
+      - name: 门禁汇总
+        if: always()
+        env:
+          GATE_FMT: ${{ steps.gate_fmt.outcome }}
+          GATE_TYPECHECK: ${{ steps.gate_typecheck.outcome }}
+          GATE_AUDIT: ${{ steps.gate_audit.outcome }}
+          GATE_VERSION: ${{ steps.gate_version.outcome }}
+        run: |
+          $gates = @(
+            @{ gate = '代码格式化（cargo fmt --check）'; outcome = $env:GATE_FMT; required = $true; note = 'Rust 代码格式一致性' },
+            @{ gate = '类型/静态检查（pnpm typecheck）'; outcome = $env:GATE_TYPECHECK; required = $true; note = 'TypeScript 类型与静态检查' },
+            @{ gate = '依赖安全审计（pnpm audit）'; outcome = $env:GATE_AUDIT; required = $true; note = 'Node 依赖高危及以上漏洞审计' },
+            @{ gate = 'Rust 依赖审计（cargo audit）'; outcome = 'skipped'; required = $false; note = 'CI 需安装 cargo-audit 才能运行，暂未覆盖，不拦截' },
+            @{ gate = '版本一致性'; outcome = $env:GATE_VERSION; required = $true; note = '标签 vX.Y.Z 去掉 v 后须等于 package.json 的 version' }
+          )
+          function Get-GateResult([string]$outcome) {
+            switch ($outcome) {
+              'success' { '✅ 通过' }
+              'failure' { '❌ 未通过' }
+              default   { '⚠️ 未覆盖' }
+            }
+          }
+          $blocked = $false
+          $allPassed = $true
+          $rows = foreach ($g in $gates) {
+            $text = Get-GateResult $g.outcome
+            if ($g.required -and $g.outcome -eq 'failure') { $blocked = $true }
+            if ($g.required -and $g.outcome -ne 'success') { $allPassed = $false }
+            "| $($g.gate) | $text | $($g.note) |"
+          }
+          $title = if ($allPassed) { '### ✅ 全部门禁通过' } else { '### ❌ 存在未通过门禁' }
+          $md = @('## 🚦 门禁汇总', '', $title, '', '| 门禁 | 结果 | 说明 |', '| --- | --- | --- |') + $rows
+          $md -join "`n" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          if ($blocked) { Write-Host '存在未通过的必需门禁'; exit 1 }
+
+  # ── 阶段 2：编译（Windows 应用统一在 windows-latest 构建）──────────
+  build:
+    name: build — 编译
+    needs: format
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 启用 corepack（按 packageManager 锁定 pnpm 版本）
+        run: corepack enable
+
+      - name: 配置依赖缓存
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 安装 Rust 工具链（stable）
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 安装 JS 依赖
+        run: pnpm install --frozen-lockfile
+
+      # —— 前置准备与编译 ——
+      # Node 测试启动真实助手进程，依赖 .runtime/node 与 out/main/agent-host.js，必须先准备。
+      - name: 准备助手运行时
+        run: pnpm agent:prepare
+
+      - name: Rust 编译
+        working-directory: native/too-core
+        run: cargo build --release
+
+      - name: 应用编译
+        run: pnpm build
+
+      # ── 质量门禁 ──
+      - name: 门禁 3 Node 测试
+        id: gate_node_test
+        continue-on-error: true
+        run: pnpm test -- --maxWorkers=2 --retry=2
+
+      - name: 门禁 4 Rust 测试
+        id: gate_rust_test
+        continue-on-error: true
+        working-directory: native/too-core
+        run: cargo test
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-output
+          if-no-files-found: error
+          path: |
+            out/
+            native/too-core/target/release/too-core.exe
+
+      - name: 门禁汇总
+        if: always()
+        env:
+          GATE_NODE_TEST: ${{ steps.gate_node_test.outcome }}
+          GATE_RUST_TEST: ${{ steps.gate_rust_test.outcome }}
+        run: |
+          $gates = @(
+            @{ gate = 'Node 测试（pnpm test）'; outcome = $env:GATE_NODE_TEST; required = $true; note = 'Vitest 单元测试（依赖助手运行时与应用编译产物）' },
+            @{ gate = 'Rust 测试（cargo test）'; outcome = $env:GATE_RUST_TEST; required = $true; note = 'Rust 单元测试' }
+          )
+          function Get-GateResult([string]$outcome) {
+            switch ($outcome) {
+              'success' { '✅ 通过' }
+              'failure' { '❌ 未通过' }
+              default   { '⚠️ 未覆盖' }
+            }
+          }
+          $blocked = $false
+          $allPassed = $true
+          $rows = foreach ($g in $gates) {
+            $text = Get-GateResult $g.outcome
+            if ($g.required -and $g.outcome -eq 'failure') { $blocked = $true }
+            if ($g.required -and $g.outcome -ne 'success') { $allPassed = $false }
+            "| $($g.gate) | $text | $($g.note) |"
+          }
+          $title = if ($allPassed) { '### ✅ 全部门禁通过' } else { '### ❌ 存在未通过门禁' }
+          $md = @('## 🚦 门禁汇总', '', $title, '', '| 门禁 | 结果 | 说明 |', '| --- | --- | --- |') + $rows
+          $md -join "`n" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          if ($blocked) { Write-Host '存在未通过的必需门禁'; exit 1 }
+
+  # ── 阶段 3：真实准备运行组件 + 打包 Windows 便携版 zip ─────────────
+  # 与本地 package:portable 链一致：全部组件真实备齐 → 发布预检 → electron-builder
+  # → 发行产物校验，任何必需门禁失败都不允许发布（宁可不发版，不发缺件包）。
+  package:
+    name: package — 打包便携版
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 启用 corepack（按 packageManager 锁定 pnpm 版本）
+        run: corepack enable
+
+      - name: 配置依赖缓存
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 安装 JS 依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 下载构建产物
+        uses: actions/download-artifact@v8
+        with:
+          name: build-output
+          path: .
+
+      # —— 运行组件准备（与 README「运行组件」一一对应）——
+      - name: 安装 .NET 9 SDK（构建语音引擎用）
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+
+      - name: 安装 ffmpeg（内置视频压缩用）
+        run: choco install ffmpeg -y --no-progress
+
+      - name: 下载 Rust 工具链引导（desktop-runtime 用，按 config/runtimes.json 校验）
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/download-runtime.ps1 rustup
+
+      - name: 安装 Rust 原生工具链（desktop-runtime 的 gnullvm 工具链）
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-native.ps1
+
+      # desktop-runtime 走 gnullvm 工具链；too-core 走 MSVC 目标 + 静态 CRT（native.ps1 内固定），
+      # 只依赖 windows-latest 自带的 VS Build Tools，不需要 mingw/clang/MSYS2，也不产出 libunwind.dll 依赖。
+      - name: 构建桌面原生运行器（gnullvm）与 too-core（MSVC + 静态 CRT）
+        run: pnpm native:build
+
+      - name: 构建本地语音引擎
+        run: pnpm voice:build
+
+      - name: 准备助手运行时（Node）
+        run: pnpm agent:prepare
+
+      - name: 暂存助手进程
+        run: pnpm agent:stage
+
+      - name: 下载本地生图组件（stable-diffusion.cpp）
+        run: node scripts/prepare-sdcpp.mjs
+
+      - name: 下载 .NET 运行时（按 config/runtimes.json 校验）
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/download-runtime.ps1 dotnet
+
+      - name: 下载 .NET 桌面运行时（按 config/runtimes.json 校验）
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/download-runtime.ps1 dotnet-desktop
+
+      - name: 下载 Lively 安装包（按 config/runtimes.json 校验）
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/download-runtime.ps1 lively
+
+      - name: 解出 Lively 到 .runtime/lively
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem .runtime/lively-package -Filter '*.exe' -File | Select-Object -First 1
+          if (-not $setup) { throw '未找到 Lively 安装包' }
+          $stage = '.runtime/lively-stage'
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          7z x $setup.FullName "-o$stage" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Lively 安装包解压失败（7z 退出码 $LASTEXITCODE）" }
+          $exe = Get-ChildItem $stage -Recurse -Filter 'Lively.exe' -File | Select-Object -First 1
+          if (-not $exe) { throw '解压后未找到 Lively.exe' }
+          New-Item -ItemType Directory -Force -Path .runtime/lively | Out-Null
+          Copy-Item (Join-Path $exe.DirectoryName '*') .runtime/lively -Recurse -Force
+          Remove-Item -Recurse -Force $stage
+          Write-Host 'Lively 已就绪：.runtime/lively'
+
+      - name: 下载 llama.cpp（b12318 Vulkan x64，按官方资产校验）
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/ggml-org/llama.cpp/releases/download/b12318/llama-b12318-bin-win-vulkan-x64.zip'
+          $zip = '.cache/downloads/llama-b12318-bin-win-vulkan-x64.zip'
+          New-Item -ItemType Directory -Force -Path .cache/downloads | Out-Null
+          curl.exe --fail --location --silent --show-error --retry 5 --retry-delay 3 --output $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "llama.cpp 下载失败（curl 退出码 $LASTEXITCODE）" }
+          $expected = 'bbf0403e8608f8638073842c71a6e8ddeed6bc8aa5d89e4d569994d57ddc8a10'
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "llama.cpp 包 SHA-256 校验失败：$actual" }
+          $stage = '.runtime/llama-stage'
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
+          $exe = Get-ChildItem $stage -Recurse -Filter 'llama-server.exe' -File | Select-Object -First 1
+          if (-not $exe) { throw '解压后未找到 llama-server.exe' }
+          New-Item -ItemType Directory -Force -Path .runtime/llama | Out-Null
+          Copy-Item (Join-Path $exe.DirectoryName '*') .runtime/llama -Recurse -Force
+          Remove-Item -Recurse -Force $stage
+          Write-Host 'llama.cpp 已就绪：.runtime/llama'
+
+      # 语音小模型（发布预检必需）：从 sherpa-onnx 官方 release 取 vad / wake
+      # （来源见 resources/voice/bundled-models/README.md）。下载失败只告警不拦截，
+      # 缺失项由发布预检门禁如实列出。embed 模型为定制转换产物、无官方下载源，只能随资产包放置。
+      - name: 准备语音小模型（vad / wake）
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Get-Model($url, $dest) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+            curl.exe --fail --location --silent --show-error --retry 3 --output $dest $url
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dest)) {
+              Write-Host "::warning::语音小模型下载失败：$url（发布预检会列出缺失项）"
+            }
+          }
+          Get-Model 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx' 'resources/voice/bundled-models/vad/silero_vad.onnx'
+          Get-Model 'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01.tar.bz2' '.cache/downloads/kws-wenetspeech.tar.bz2'
+          if (Test-Path -LiteralPath '.cache/downloads/kws-wenetspeech.tar.bz2') {
+            tar -xjf .cache/downloads/kws-wenetspeech.tar.bz2 -C .cache/downloads
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host '::warning::唤醒词模型解压失败（发布预检会列出缺失项）'
+            } else {
+              $kws = Get-ChildItem .cache/downloads -Recurse -Directory -Filter 'sherpa-onnx-kws-zipformer-wenetspeech*' | Select-Object -First 1
+              if ($kws) {
+                New-Item -ItemType Directory -Force -Path resources/voice/bundled-models/wake | Out-Null
+                foreach ($f in 'encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx', 'decoder-epoch-12-avg-2-chunk-16-left-64.onnx', 'joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx', 'tokens.txt') {
+                  Copy-Item -LiteralPath (Join-Path $kws.FullName $f) -Destination resources/voice/bundled-models/wake/ -Force -ErrorAction SilentlyContinue
+                }
+                Write-Host '唤醒词模型已就绪：resources/voice/bundled-models/wake'
+              } else {
+                Write-Host '::warning::唤醒词模型解压目录未找到（发布预检会列出缺失项）'
+              }
+            }
+          }
+
+      - name: 压缩内置视频（无素材时仅复制目录文件）
+        run: node scripts/compact-release.mjs
+
+      # ── 硬门禁 1/3：发布预检（release-preflight，缺件如实列出）──
+      - name: 门禁 8 发布预检
+        id: gate_preflight
+        continue-on-error: true
+        run: |
+          $output = & node scripts/release-preflight.mjs 2>&1 | Out-String
+          Write-Host $output
+          # 只取真实报错行，排除堆栈里回显的源码模板片段（${...}）
+          $missing = ([regex]::Matches($output, '(?m)^- (.+?)\r?$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '\$\{' }) -join '、'
+          if (-not $missing) {
+            $m = [regex]::Match($output, '(?m)Error[：:](.+?)\r?$')
+            if ($m.Success -and $m.Groups[1].Value -notmatch '\$\{') { $missing = $m.Groups[1].Value.Trim() }
+          }
+          $optional = ([regex]::Matches($output, '(?m)可选未提供（可选功能降级）[：:](.+?)\r?$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '\$\{' }) -join '、'
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "missing=$missing"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "optional=$optional"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: 打包 Windows 便携版 zip
+        run: npx electron-builder --win zip --publish never
+
+      # 组装步骤：确保最终 zip 内含 resources/too-core/too-core.exe。
+      # electron-builder 的 extraResources 已配置 too-core 时跳过；否则把编译产物写入 zip（兜底）。
+      - name: 组装 too-core 并生成 SHA-256 校验文件
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+          $exe = 'native/too-core/target/release/too-core.exe'
+          if (-not (Test-Path $exe)) { throw "找不到 $exe，编译产物缺失" }
+          $zip = Get-ChildItem -Path release -Filter '*.zip' -File | Select-Object -First 1
+          if (-not $zip) { throw '打包目录中没有 zip 产物' }
+
+          $archive = [System.IO.Compression.ZipFile]::Open($zip.FullName, 'Update')
+          try {
+            $existing = $archive.Entries | Where-Object { $_.FullName -match '(^|/)resources/too-core/too-core\.exe$' }
+            if ($existing) {
+              Write-Host 'zip 已含 resources/too-core/too-core.exe，跳过组装'
+            } else {
+              # 以 zip 内 resources/app.asar 的位置推定 resources 目录（兼容有无顶层目录两种布局）
+              $asar = $archive.Entries | Where-Object { $_.FullName -match '(^|/)resources/app\.asar$' } | Select-Object -First 1
+              $prefix = if ($asar) { $asar.FullName -replace 'app\.asar$', '' } else { 'resources/' }
+              $entry = $prefix + 'too-core/too-core.exe'
+              [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $exe, $entry) | Out-Null
+              Write-Host "已写入 $entry"
+            }
+          } finally {
+            $archive.Dispose()
+          }
+
+          # 生成 sha256sum 兼容的校验文件：<hash>  <文件名>
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip.FullName).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath ($zip.FullName + '.sha256') -Value "$hash  $($zip.Name)" -Encoding ascii
+          Write-Host "校验文件已生成：$($zip.Name).sha256"
+
+      # ── 硬门禁 2/3：产物校验（zip / too-core / 版本命名 / SHA-256）──
+      - name: 门禁 7 产物校验
+        id: gate_artifact
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $problems = @()
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $zip = Get-ChildItem -Path release -Filter '*.zip' -File | Select-Object -First 1
+          if (-not $zip) {
+            $problems += '未找到 zip 产物'
+          } else {
+            if ($zip.Name -notlike "*$version*") { $problems += "zip 文件名未包含版本号 $version（实际 $($zip.Name)）" }
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
+            try {
+              $entry = $archive.Entries | Where-Object { $_.FullName -match '(^|/)resources/too-core/too-core\.exe$' } | Select-Object -First 1
+            } finally {
+              $archive.Dispose()
+            }
+            if (-not $entry) { $problems += 'zip 内缺少 resources/too-core/too-core.exe' }
+            $shaPath = $zip.FullName + '.sha256'
+            if (-not (Test-Path -LiteralPath $shaPath)) {
+              $problems += '缺少 .sha256 校验文件'
+            } else {
+              $expected = ((Get-Content -LiteralPath $shaPath -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+              $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip.FullName).Hash.ToLowerInvariant()
+              if ($expected -ne $actual) { $problems += "SHA-256 与实际哈希不一致（文件记录 $expected，实际 $actual）" }
+            }
+          }
+          if ($problems.Count -gt 0) {
+            Write-Host ('产物校验未通过：' + ($problems -join '；'))
+            exit 1
+          }
+          Write-Host ('产物校验通过：' + $zip.Name + '，命名含版本号，内含 resources/too-core/too-core.exe，SHA-256 一致')
+
+      # ── 硬门禁 3/3：发行产物校验（verify-release 解包逐项核对，缺件如实列出）──
+      - name: 门禁 9 发行产物校验
+        id: gate_verify
+        continue-on-error: true
+        run: |
+          $output = & node scripts/verify-release.mjs 2>&1 | Out-String
+          Write-Host $output
+          # 只取真实报错行，排除堆栈里回显的源码模板片段（${...}）
+          $missing = ([regex]::Matches($output, '(?m)缺失[：:](.+?)\r?$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '\$\{' }) -join '、'
+          if (-not $missing) {
+            $m = [regex]::Match($output, '(?m)Error[：:](.+?)\r?$')
+            if ($m.Success) { $missing = $m.Groups[1].Value.Trim() }
+          }
+          $optional = ([regex]::Matches($output, '(?m)可选未提供（可选功能降级）[：:](.+?)\r?$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '\$\{' }) -join '、'
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "missing=$missing"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "optional=$optional"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: 上传发布资产
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          if-no-files-found: error
+          path: |
+            release/*.zip
+            release/*.sha256
+            release/SHA256SUMS.txt
+
+      - name: 门禁汇总
+        if: always()
+        env:
+          GATE_PREFLIGHT: ${{ steps.gate_preflight.outcome }}
+          GATE_PREFLIGHT_MISSING: ${{ steps.gate_preflight.outputs.missing }}
+          GATE_PREFLIGHT_OPTIONAL: ${{ steps.gate_preflight.outputs.optional }}
+          GATE_VERIFY: ${{ steps.gate_verify.outcome }}
+          GATE_VERIFY_MISSING: ${{ steps.gate_verify.outputs.missing }}
+          GATE_VERIFY_OPTIONAL: ${{ steps.gate_verify.outputs.optional }}
+          GATE_ARTIFACT: ${{ steps.gate_artifact.outcome }}
+        run: |
+          $gates = @(
+            @{ gate = '产物校验（zip / too-core / SHA-256）'; outcome = $env:GATE_ARTIFACT; required = $true; note = 'zip 存在、命名含版本号、内含 resources/too-core/too-core.exe、.sha256 与实际哈希一致' },
+            @{ gate = '发布预检（release-preflight）'; outcome = $env:GATE_PREFLIGHT; required = $true; note = $(if ($env:GATE_PREFLIGHT_MISSING) { '缺少：' + $env:GATE_PREFLIGHT_MISSING } else { '发行资源完整性预检（含 resources/too-core/too-core.exe）' }) },
+            @{ gate = '发行产物校验（verify-release）'; outcome = $env:GATE_VERIFY; required = $true; note = $(if ($env:GATE_VERIFY_MISSING) { '缺少：' + $env:GATE_VERIFY_MISSING } else { '解包逐项校验 zip 内容与组件架构' }) }
+          )
+          function Get-GateResult([string]$outcome) {
+            switch ($outcome) {
+              'success' { '✅ 通过' }
+              'failure' { '❌ 未通过' }
+              default   { '⚠️ 未覆盖' }
+            }
+          }
+          $blocked = $false
+          $allPassed = $true
+          $rows = foreach ($g in $gates) {
+            $text = Get-GateResult $g.outcome
+            if ($g.required -and $g.outcome -eq 'failure') { $blocked = $true }
+            if ($g.required -and $g.outcome -ne 'success') { $allPassed = $false }
+            "| $($g.gate) | $text | $($g.note) |"
+          }
+          # 可选素材与增强模型：缺失仅提示功能降级，不拦截发布。
+          $optAll = @()
+          foreach ($v in @($env:GATE_PREFLIGHT_OPTIONAL, $env:GATE_VERIFY_OPTIONAL)) { if ($v) { $optAll += ($v -split '、') } }
+          $optAll = @($optAll | Select-Object -Unique)
+          $optText = if ($optAll.Count -gt 0) { '⚠️ 未提供（可选功能降级）' } else { '✅ 已提供' }
+          $optNote = if ($optAll.Count -gt 0) { $optAll -join '、' } else { '不开源素材与可选增强模型均已提供' }
+          $rows += "| 可选素材与增强模型 | $optText | $optNote |"
+          $title = if ($allPassed) { '### ✅ 全部门禁通过' } else { '### ❌ 存在未通过门禁' }
+          $md = @('## 🚦 门禁汇总', '', $title, '', '| 门禁 | 结果 | 说明 |', '| --- | --- | --- |') + $rows
+          $md -join "`n" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          if ($blocked) { Write-Host '存在未通过的必需门禁，不允许发布'; exit 1 }
+
+  # ── 阶段 4：创建 GitHub Release + 全流程总览 ───────────────────────
+  # needs 覆盖全部上游阶段，便于总览读取各阶段 result；
+  # 阶段链仍为 format → build → package → release。
+  # 仅当 format/build/package 全部成功才执行发布步骤（if 条件双重保护）；
+  # 上游失败时发布步骤跳过、本流水线由总览步骤标记失败。
+  release:
+    name: release — 发布
+    needs: [format, build, package]
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 下载发布资产
+        if: ${{ needs.format.result == 'success' && needs.build.result == 'success' && needs.package.result == 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: dist
+
+      - name: 创建 GitHub Release
+        id: publish_release
+        if: ${{ needs.format.result == 'success' && needs.build.result == 'success' && needs.package.result == 'success' }}
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.zip
+            dist/*.sha256
+            dist/SHA256SUMS.txt
+
+      # ── 全流程总览：format / build / package / release 四阶段各一行 ──
+      - name: 全流程总览
+        if: always()
+        env:
+          R_FORMAT: ${{ needs.format.result }}
+          R_BUILD: ${{ needs.build.result }}
+          R_PACKAGE: ${{ needs.package.result }}
+          R_RELEASE: ${{ steps.publish_release.outcome }}
+        run: |
+          function Get-StageResult([string]$outcome) {
+            switch ($outcome) {
+              'success' { '✅ 通过' }
+              'failure' { '❌ 未通过' }
+              default   { '⏭️ 跳过' }
+            }
+          }
+          $stages = @(
+            @{ stage = 'format（标签校验与质量门禁）'; outcome = $env:R_FORMAT },
+            @{ stage = 'build（编译与测试门禁）'; outcome = $env:R_BUILD },
+            @{ stage = 'package（组件准备、打包与校验门禁）'; outcome = $env:R_PACKAGE },
+            @{ stage = 'release（创建 GitHub Release）'; outcome = $env:R_RELEASE }
+          )
+          $rows = foreach ($s in $stages) { "| $($s.stage) | $(Get-StageResult $s.outcome) |" }
+          $md = @('## 🚦 全流程总览', '', '| 阶段 | 结果 |', '| --- | --- |') + $rows
+          $md -join "`n" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          if ($stages | Where-Object { $_.outcome -ne 'success' }) {
+            Write-Host '存在未完成或未通过的阶段'
+            exit 1
+          }

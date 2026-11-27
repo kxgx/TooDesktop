@@ -129,6 +129,11 @@ extraResources:
     filter:
       - too-desktop-runtime.exe
       - libunwind.dll
+  # 底层核心（下载/校验/解压/模型导入/硬件检测，契约见 native/too-core/README.md）。
+  - from: native/too-core/target/release
+    to: too-core
+    filter:
+      - too-core.exe
   - from: .runtime/lively
     to: lively
     filter:

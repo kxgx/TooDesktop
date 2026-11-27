@@ -10,7 +10,7 @@ import modelManifest from '../../config/qwen3.8-manifest.json' with { type: 'jso
 import type { LocalModelRuntime } from '../integrations/local-model.ts'
 
 export type InstallProgress = (stage: string, completed: number, total: number, download?:DownloadProgress) => void
-const transferStage=(p:DownloadProgress)=>({connecting:'正在连接下载源',downloading:'正在下载',retrying:'连接中断，正在重试',verifying:'正在校验文件'}[p.phase])+` · ${p.file}`
+const transferStage=(p:DownloadProgress)=>({connecting:'正在连接下载源',downloading:'正在下载',retrying:'连接中断，正在重试',verifying:'正在校验文件',moving:'正在放入'}[p.phase])+` · ${p.file}`
 
 export class LocalAIInstallation {
   private receipt: string

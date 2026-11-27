@@ -12,7 +12,7 @@ import catalog from '../../config/voice-runtime.json' with {type:'json'}
 export function validateVoiceRecording(bytes:Buffer){
  if(bytes.length<44||bytes.length>1920044||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE'||bytes.toString('ascii',12,16)!=='fmt '||bytes.readUInt32LE(16)!==16||bytes.readUInt16LE(20)!==1||bytes.readUInt16LE(22)!==1||bytes.readUInt32LE(24)!==16000||bytes.readUInt32LE(28)!==32000||bytes.readUInt16LE(32)!==2||bytes.readUInt16LE(34)!==16||bytes.toString('ascii',36,40)!=='data'||bytes.readUInt32LE(40)!==bytes.length-44||bytes.readUInt32LE(4)!==bytes.length-8)throw Error('录音格式无效，请重新录制')
 }
-type Options={root:string;resources:string;fetch?:typeof fetch;changed():void;report(error:unknown):void}
+type Options={root:string;resources:string;proxy?:string;changed():void;report(error:unknown):void}
 export class LocalVoice{
  private value:VoiceStatus={phase:'missing',stage:'尚未安装本地语音',completedBytes:0,totalBytes:0,referenceReady:false}
  private child?:ChildProcessWithoutNullStreams;private ready?:Promise<void>;private rejectReady?:(error:Error)=>void;private pending=new Map<string,{resolve(v:any):void;reject(e:Error):void}>();private installation?:Promise<void>;private installing?:AbortController;private closed=false
@@ -32,7 +32,7 @@ export class LocalVoice{
    // The private x64 Python speech process also runs under Windows ARM compatibility;
    // Electron, Pi Node and the desktop helper still use their native ARM64 binaries.
    if(process.platform!=='win32'||!['x64','arm64'].includes(process.arch))throw Error('此本地语音环境需要 Windows x64 或 ARM64')
-   const download=async(item:typeof catalog.python)=>{const path=join(this.o.root,'downloads',item.file);await downloadExact(path,{urls:[item.url],bytes:item.bytes,sha256:item.sha256},p=>this.update({stage:'下载语音运行环境：'+p.file,completedBytes:p.completedBytes,totalBytes:p.totalBytes}),controller.signal,{fetch:this.o.fetch});return path}
+   const download=async(item:typeof catalog.python)=>{const path=join(this.o.root,'downloads',item.file);await downloadExact(path,{urls:[item.url],bytes:item.bytes,sha256:item.sha256},p=>this.update({stage:'下载语音运行环境：'+p.file,completedBytes:p.completedBytes,totalBytes:p.totalBytes}),controller.signal,{proxy:this.o.proxy});return path}
    const archive=await download(catalog.python);controller.signal.throwIfAborted();await extractZip(archive,{dir:join(this.o.root,'python')});controller.signal.throwIfAborted()
    const pth=join(this.o.root,'python/python312._pth');await writeFile(pth,(await readFile(pth,'utf8')).replace('#import site','import site')+'\nLib/site-packages\n')
    const pip=await download(catalog.pip);await extractZip(pip,{dir:join(this.o.root,'python/Lib/site-packages')});controller.signal.throwIfAborted()

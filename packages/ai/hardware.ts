@@ -1,19 +1,12 @@
-import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { totalmem } from 'node:os'
+import { coreHardware } from './core-bridge.ts'
 
-export type Hardware = { gpu?: string; vramGb?: number; ramGb: number }
+export type Hardware = { gpu?: string; vramGb?: number; ramGb: number; dedicated?: boolean; source?: string; llamaDevices?: unknown[] }
 
 /**
- * The best GPU the bundled llama.cpp (Vulkan) can use and its memory: works the same for NVIDIA, AMD and Intel,
- * and is exactly what the local models will run on. Integrated GPUs report shared memory, which is fine for a hint.
+ * The best GPU on this PC and its memory, picked by the core from DXGI adapters by dedicated video memory (so an
+ * integrated GPU's shared memory never outranks a real card). Integrated-only PCs report the shared-memory pick
+ * with `dedicated: false`. llamaServer only adds llamaDevices for cross-reference when it is present.
  */
 export function detectHardware(server: string): Promise<Hardware> {
-  const ramGb = Math.round(totalmem() / 1024 ** 3)
-  if (!existsSync(server)) return Promise.resolve({ ramGb })
-  return new Promise(resolve => execFile(server, ['--list-devices'], { windowsHide: true, timeout: 20000 }, (_error, stdout, stderr) => {
-    const devices = [...`${stdout}\n${stderr}`.matchAll(/^\s*\w+\d+:\s*(.+?)\s*\((\d+)\s*MiB/gm)].map(m => ({ name: m[1].trim(), mib: Number(m[2]) }))
-    const best = devices.sort((a, b) => b.mib - a.mib)[0]
-    resolve(best ? { gpu: best.name, vramGb: Math.round(best.mib / 1024), ramGb } : { ramGb })
-  }))
+  return coreHardware(server)
 }

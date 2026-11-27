@@ -47,6 +47,10 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 
 `serde`、`serde_json`（MIT 或 Apache-2.0）、`windows`、`windows-sys`（MIT 或 Apache-2.0）、`png`（MIT 或 Apache-2.0）、`base64`（MIT 或 Apache-2.0）、`sevenz-rust2` 0.22.2（Apache-2.0）。精确版本见 `native/desktop-runtime/Cargo.lock`。编译出的程序依赖 Rust 工具链的 `libunwind.dll`（Apache-2.0 WITH LLVM-exception），许可原文在 `resources/licenses`。
 
+## Rust（native/too-core）
+
+`clap`（MIT 或 Apache-2.0）、`serde_json`（MIT 或 Apache-2.0）、`sha2`（MIT 或 Apache-2.0）、`reqwest`（MIT 或 Apache-2.0，TLS 用 `rustls`：Apache-2.0 OR ISC OR MIT）、`bzip2`（MIT）、`flate2`（MIT 或 Apache-2.0）、`tar`（MIT 或 Apache-2.0）、`zip`（MIT）、`windows` / `windows-sys`（MIT 或 Apache-2.0）。开发依赖 `tempfile`（MIT 或 Apache-2.0）。精确版本见 `native/too-core/Cargo.lock`。
+
 ## .NET（native/voice-engine）
 
 `org.k2fsa.sherpa.onnx` 2.0.1（Apache-2.0，含 ONNX Runtime，MIT）、`NAudio.Wasapi` / `NAudio.WinMM` 2.2.1（MIT）、`SharpZipLib` 1.4.2（MIT）。

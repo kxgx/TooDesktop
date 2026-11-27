@@ -1,5 +1,8 @@
 # 图零零桌面 TooDesktop（开源版）
 
+[![CI](https://github.com/kxgx/TooDesktop/actions/workflows/ci.yml/badge.svg)](https://github.com/kxgx/TooDesktop/actions/workflows/ci.yml)
+[![Release](https://github.com/kxgx/TooDesktop/actions/workflows/release.yml/badge.svg)](https://github.com/kxgx/TooDesktop/actions/workflows/release.yml)
+
 TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色、聊天陪伴，以及在本机运行的 AI 创作。它原本是为数字少女「图零零」做的桌面，这个仓库是它的开源版本。
 
 - **桌面**：普通壁纸（图片 / 视频轮播）和「图零零桌面」（按装扮轮播日常视频、互动演出、音乐模式、石头剪刀布）。
@@ -79,8 +82,9 @@ pnpm ui:check              # 界面样式规则（build 时也会跑）
 | --- | --- | --- |
 | Lively Wallpaper + .NET 9 | `scripts\download-runtime.ps1 lively`、`dotnet`、`dotnet-desktop`（下载官方文件并按 `config/runtimes.json` 校验）；把 Lively 安装包解出到 `.runtime\lively`（`Lively.exe` 在这个目录下） | 壁纸和桌面视频播放 |
 | 桌面原生运行器（Rust） | `scripts\download-runtime.ps1 rustup`，`scripts\setup-native.ps1`，然后 `pnpm native:build` | 桌面图标、窗口、鼠标、桌面层窗口 |
+| too-core 底层核心（Rust） | 随 `pnpm native:build` 一同构建（`native\too-core`，也可在该目录下 `cargo build --release`） | 下载、校验、解压、模型导入、硬件检测 |
 | 本地语音引擎（.NET） | 装 .NET 9 SDK 后 `pnpm voice:build`（找不到 `dotnet` 时设置环境变量 `DOTNET`） | 唤醒词、语音识别、语音合成 |
-| 语音小模型 | 见 `resources/voice/bundled-models/README.md` | 语音检测、唤醒词、记忆检索 |
+| 语音小模型 | 见 `resources/voice/bundled-models/README.md`（记忆检索的 embedding 模型为可选增强，缺失时该功能降级） | 语音检测、唤醒词、记忆检索 |
 | llama.cpp | 下载 llama.cpp 官方 release `b12318` 的 `llama-b12318-bin-win-vulkan-x64.zip`，解压到 `.runtime\llama`（`llama-server.exe` 在这个目录下） | 本地对话、本地语音合成 |
 | stable-diffusion.cpp | `node scripts/prepare-sdcpp.mjs` | 本地生图 |
 | Node（助手进程） | `pnpm agent:prepare` | 悬浮球和聊天背后的 Pi 进程 |

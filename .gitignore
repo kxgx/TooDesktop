@@ -8,6 +8,7 @@ release/
 .cache/
 artifacts/
 native/desktop-runtime/target/
+native/too-core/target/
 *.log
 .env
 .env.*

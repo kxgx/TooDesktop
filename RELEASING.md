@@ -1,0 +1,60 @@
+# 发版说明
+
+TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，GitHub Actions 自动完成检查、编译、打包与发布，产物为 Windows 便携版 zip。
+
+## 版本号规则
+
+- 版本标签格式为 `vX.Y.Z`（例如 `v0.1.0`），只允许三段数字。
+- **末位 Z 是小版本号**：日常迭代时递增，例如 `v0.1.0` → `v0.1.1`。
+- **X.Y 是大版本号**：重大更新时进位，例如 `v0.1.1` → `v0.2.0`；X 为 0 时由 Y 起大版本作用，例如 `v0.9.3` → `v0.10.0` 表示一次大版本更新。
+- 首个正式版本为 `v0.1.0`。
+- 版本号与 `package.json` 的 `version` 字段保持一致（不含 `v` 前缀），发版前请手动同步。例如标签 `v0.1.0` 对应 `"version": "0.1.0"`。
+
+## 发版流程
+
+1. 将待发布的改动合并到默认分支，确保 CI 通过。
+2. 手动同步 `package.json` 的 `version` 字段。
+3. 打标签并推送：
+
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+4. GitHub Actions 自动完成：格式化检查 → 编译 → 打包 → 发布。
+
+## 流水线说明
+
+推送标签后，Release 流水线按以下阶段依次执行：
+
+| 阶段 | 内容 |
+| --- | --- |
+| format | 校验标签必须为 `vX.Y.Z`；格式化、类型/静态检查、依赖审计、版本一致性门禁 |
+| build | 准备助手运行时后编译：Rust `cargo build --release`、应用 `pnpm build`；Node 测试、Rust 测试门禁 |
+| package | 真实准备全部运行组件后打包 Windows 便携版 zip（内含 `resources/too-core/too-core.exe`）并生成 SHA-256 校验文件；发布预检、产物校验、发行产物校验门禁 |
+| release | 创建 GitHub Release：标题为版本号，附 zip 与校验文件，发布说明自动生成；输出全流程总览 |
+
+- 上游阶段失败时，下游阶段依次跳过；release 阶段的发布步骤在上游未全部成功时自动跳过，整条流水线标记失败（release 阶段仍会输出「全流程总览」说明断在哪一步）。
+- 标签不符合 `vX.Y.Z`（如 `v1.0`、`v1.0.0.1`）时流水线直接失败，不会产生 Release。
+- 发布资产为 Windows 便携版 zip、同名 `.sha256` 校验文件与 `SHA256SUMS.txt`。
+- 日常 push 与 PR 会运行 CI（质量门禁 + 编译），发版前请确保其通过。
+
+## 质量门禁
+
+每个阶段的末尾都会输出「门禁汇总」表格（写入 Actions 的 Step Summary），逐项以图标+文字显示结果；发布阶段额外输出「全流程总览」（format / build / package / release 四阶段各一行）。
+
+**门禁显示约定**：✅ 通过 / ❌ 未通过 / ⚠️ 未覆盖（不拦截）/ ⚠️ 未提供（可选功能降级，不拦截）。任一**必需**门禁未通过时，汇总步骤以失败结束，整条流水线失败；⚠️ 项不拦截。真实运行组件（llama、语音引擎、桌面原生运行器、too-core、.NET 运行时、Lively、助手 Node、生图组件、vad/wake 语音小模型等）缺失时预检/校验门禁**如实失败**并列出缺失文件——宁可不发版，也不发缺件包；**可选素材与增强模型**（不开源素材、手工转换的记忆检索模型）缺失只降级提示，不拦截发布。
+
+| 图标 | 门禁 | 说明 | 失败影响 |
+| --- | --- | --- | --- |
+| ✅ | 代码格式化 | Rust `cargo fmt --check`（`native/too-core`） | 必需门禁，流水线失败 |
+| ✅ | 类型/静态检查 | `pnpm typecheck`（仓库未引入格式化工具，以此作为 JS/TS 代码检查） | 必需门禁，流水线失败 |
+| ✅ | Node 测试 | `pnpm test`（依赖 `pnpm agent:prepare` 与 `pnpm build` 的产物） | 必需门禁，流水线失败 |
+| ✅ | Rust 测试 | `cargo test`（`native/too-core`） | 必需门禁，流水线失败 |
+| ✅ | 依赖安全审计 | `pnpm audit --audit-level=high`（Node 依赖高危及以上漏洞） | 必需门禁，流水线失败 |
+| ⚠️ | Rust 依赖审计 | `cargo audit` 需在 CI 额外安装才能运行，暂未覆盖 | 不拦截，待后续补上 |
+| ✅ | 版本一致性 | 仅发版：标签 `vX.Y.Z` 去掉 `v` 后须等于 `package.json` 的 `version` | 必需门禁，流水线失败 |
+| ✅ | 发布预检 | 仅发版打包阶段：`release-preflight.mjs` 检查发行资源完整性（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |
+| ✅ | 产物校验 | 仅发版打包阶段：zip 存在且命名含版本号、内含 `resources/too-core/too-core.exe`、`.sha256` 与实际哈希一致 | 必需门禁，不产生 Release |
+| ✅ | 发行产物校验 | 仅发版打包阶段：`verify-release.mjs` 解包逐项校验 zip 内容与组件架构（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |
+| ⚠️ | 可选素材与增强模型 | 不开源素材（图零零默认装扮图）与手工转换的记忆检索模型：提供则随包，缺失显示「⚠️ 未提供（可选功能降级）」 | 不拦截，对应功能降级 |

@@ -49,21 +49,31 @@ const required = [
   'resources/voice/bundled-models/wake/decoder-epoch-12-avg-2-chunk-16-left-64.onnx',
   'resources/voice/bundled-models/wake/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx',
   'resources/voice/bundled-models/wake/tokens.txt',
-  // R040 / user 11-21 「B 打进安装包」: the memory's embedding model, the one model weight in the base package.
-  'resources/voice/bundled-models/embed/bge-small-zh-v1.5-f16.gguf',
+  // R040 / user 11-21 「B 打进安装包」: the embedding model is an optional enhancement (see the optional list
+  // below); its license file ships regardless.
   'resources/licenses/bge-small-zh-v1.5-MIT.txt',
   // R027 第四期: the empty room the 聊天形象 template draws her into.
-  'resources/character-studio/room.jpg'
-].map(path => path.replace('.data/build/agent/', target.agentDirectory + '/').replace('.runtime/node/', target.nodeDirectory + '/').replace('target/x86_64-pc-windows-gnullvm/', 'target/' + target.nativeTriple + '/'))
+  'resources/character-studio/room.jpg',
+  // too-core（底层核心）：打包后位于 resources/too-core/too-core.exe（electron-builder 映射自构建产物）。
+  'resources/too-core/too-core.exe'
+].map(path => path.replace('.data/build/agent/', target.agentDirectory + '/').replace('.runtime/node/', target.nodeDirectory + '/').replace('target/x86_64-pc-windows-gnullvm/', 'target/' + target.nativeTriple + '/').replace('resources/too-core/', 'native/too-core/target/release/'))
 
 const missing = required.filter(path => !existsSync(resolve(root, path)))
 if (target.arch === 'arm64') for (const name of ['LLVM-Libunwind-LICENSE.txt', 'Rust-Compiler-Runtime-COPYRIGHT.txt', 'Rust-Compiler-Runtime-Apache-2.0.txt', 'Rust-Compiler-Runtime-MIT.txt']) {
   if (!existsSync(resolve(root, 'resources/licenses', name))) missing.push('resources/licenses/' + name)
 }
 if (missing.length) throw new Error(`发行资源不完整：\n${missing.map(path => `- ${path}`).join('\n')}`)
-for (const path of [target.nodeDirectory + '/node.exe', `native/desktop-runtime/target/${target.nativeTriple}/release/too-desktop-runtime.exe`, `native/desktop-runtime/target/${target.nativeTriple}/release/libunwind.dll`]) {
+for (const path of [target.nodeDirectory + '/node.exe', `native/desktop-runtime/target/${target.nativeTriple}/release/too-desktop-runtime.exe`, `native/desktop-runtime/target/${target.nativeTriple}/release/libunwind.dll`, 'native/too-core/target/release/too-core.exe']) {
   if (peArchitecture(readFileSync(resolve(root, path))) !== target.arch) throw Error('发行组件架构不匹配：' + path)
 }
+// 可选组件（不开源素材 / 手工放置的增强模型）：存在则随包，缺失仅提示功能降级，不判失败。
+const optional = [
+  // D014: 图零零's default-skin picture（不开源素材，随资产包提供）。
+  'resources/characters/outfits/collection-v3/original4k-cover.png',
+  // R040: the memory's embedding model（手工转换的可选记忆检索增强）。
+  'resources/voice/bundled-models/embed/bge-small-zh-v1.5-f16.gguf'
+]
+for (const path of optional) if (!existsSync(resolve(root, path))) console.log(`可选未提供（可选功能降级）：${path}`)
 
 const packageInfo = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 console.log(`TooDesktop ${packageInfo.version} 发行检查通过`)

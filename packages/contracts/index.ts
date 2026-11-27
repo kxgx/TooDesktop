@@ -195,7 +195,7 @@ export const generationJobSchema = z.object({
 }).strict()
 export type GenerationJob = z.infer<typeof generationJobSchema>
 export type GenerationAttention = { jobId: string; detectedAt: string; lastActivityAt: string; stage: string; reason: 'no-progress' | 'status-unavailable' }
-export type LocalAIStatus = { model: string; state: 'missing' | 'installing' | 'loading' | 'running' | 'ready' | 'error'; stage: string; progress: number; completedBytes: number; totalBytes: number; error?: string; download?: {phase:'connecting'|'downloading'|'retrying'|'verifying';file:string;source:string;attempt:number;completedBytes:number;totalBytes:number;bytesPerSecond:number}; stopping?:boolean }
+export type LocalAIStatus = { model: string; state: 'missing' | 'installing' | 'loading' | 'running' | 'ready' | 'error'; stage: string; progress: number; completedBytes: number; totalBytes: number; error?: string; download?: {phase:'connecting'|'downloading'|'retrying'|'verifying'|'moving';file:string;source:string;attempt:number;completedBytes:number;totalBytes:number;bytesPerSecond:number}; stopping?:boolean }
 export type GenerationPackageInfo = { id: string; name: string; version: string; model: string; variants: ('fl2va' | 'ref2va')[]; active: boolean }
 export type H3ModelProfileStatus = { id: string; name: string; variant: 'fl2va' | 'ref2va'; ready: boolean; installedBytes: number; totalBytes: number }
 export type H3SetupStatus = {

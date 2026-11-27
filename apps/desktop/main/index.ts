@@ -10,6 +10,7 @@ import {TooVoiceEngine} from '../../../packages/ai/too-voice.ts'
 import {SmallChatModel} from '../../../packages/ai/small-llm.ts'
 import {VoiceClone} from '../../../packages/ai/voice-clone.ts'
 import {detectHardware} from '../../../packages/ai/hardware.ts'
+import {setCoreCommand} from '../../../packages/ai/core-bridge.ts'
 import {TulingChat} from '../../../packages/core/tuling-chat.ts'
 import {tulingCommand} from '../../../packages/contracts/tuling.ts'
 import {GameLauncher,installedSteamGames} from '../../../packages/core/game-launcher.ts'
@@ -27,7 +28,7 @@ import { DesktopHost, RemoteWindow, type ResolvedMedia } from './desktop-host-cl
 import { runDesktopHost } from './desktop-host.ts'
 import { desktopHostFlag } from './desktop-host-wire.ts'
 import { runInteractionCheck } from './interaction-check.ts'
-import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, Tray, Menu, screen, shell, clipboard, Notification, safeStorage, net } from 'electron'
+import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, Tray, Menu, screen, shell, clipboard, Notification, safeStorage, net, session } from 'electron'
 import { ModelRouter } from '../../../packages/ai/model-router.ts'
 import { prepareAssistantImage } from './assistant-image.ts'
 import { importablePicture, pictureError, pictureExtensions, readPicture } from './image-decode.ts'
@@ -90,6 +91,7 @@ const videoCheck = process.argv.includes('--video-check') && !app.isPackaged
 const visualCheck = process.argv.includes('--visual-check'), editorCheck = process.argv.includes('--editor-check'), generationCheck = process.argv.includes('--generation-check'), iconPerformanceCheck = process.argv.includes('--icon-performance-check'), smoke = process.argv.includes('--smoke') || visualCheck || editorCheck || generationCheck || iconPerformanceCheck || studioReview || assistantCheck || videoCheck || builtinCheck || desktopCheck
 const appDir = app.isPackaged ? dirname(process.execPath) : developmentRoot
 const resourceRoot = app.isPackaged ? process.resourcesPath : developmentRoot
+setCoreCommand(app.isPackaged?join(resourceRoot,'too-core','too-core.exe'):join(resourceRoot,'native/too-core/target/release/too-core.exe'))
 const dataDir = process.env.TOO_DATA_DIR || (app.isPackaged ? join(appDir, 'data') : join(developmentRoot, '.data', smoke ? `smoke-${Date.now()}` : 'app'))
 mkdirSync(dataDir, { recursive: true }); app.setPath('userData', join(dataDir, hostMode ? 'electron-desktop-host' : 'electron'))
 // Everything TooDesktop writes stays in its own folder: temp files of the app and of every helper it starts (voice
@@ -286,7 +288,9 @@ else void app.whenReady().then(async () => {
   const inferenceResources = new InferenceResources()
   const aiRoot = join(dataDir, 'ai')
   const modelRuntime = new LocalModelRuntime(developmentRoot, app.isPackaged || smoke ? { runtime: join(aiRoot,'runtime','ollama'),models:join(aiRoot,'models'),profile:join(aiRoot,'profile'),logs:join(aiRoot,'logs') } : undefined)
-  const localAI = new LocalAIService(aiRoot,modelRuntime,inferenceResources,changed,(level,message,details)=>diagnostics.record(level,'local-ai',message,details),{fetch:(input,init)=>net.fetch(input as string,init)})
+  // 下载走 too-core；系统代理由 Chromium 解析后代入（保持原先 net.fetch 的系统代理语义）。
+  const systemProxy=await session.defaultSession.resolveProxy('https://modelscope.cn').then(list=>{const address=/\bPROXY\s+([^;\s]+)/i.exec(list)?.[1];return address?/^[a-z]+:\/\//i.test(address)?address:'http://'+address:undefined}).catch(()=>undefined)
+  const localAI = new LocalAIService(aiRoot,modelRuntime,inferenceResources,changed,(level,message,details)=>diagnostics.record(level,'local-ai',message,details),{proxy:systemProxy})
   const generationBackend = new ScheduledGenerationBackend(new ComfyUIGenerationBackend(generationRoot, (level, message, details) => diagnostics.record(level, 'h3', message, details), bundledGenerationPackages),inferenceResources)
   // AI 创作 understands references with the same model as every other model call (设置 → 对话与语音 → 谁来回答).
   const preparer = new H3IntentPreparer(join(aiRoot,'generation-intents'),new SharedModelStructured({router:{resolve:(id,revision)=>companionRouter.resolve(id,revision),chat:(input,choice,signal,delta,progress)=>companionRouter.chat(input,choice,signal,delta,progress)},current:()=>{if(!tuling)throw Error('图零零对话尚未就绪');return tuling.chatModelId()},ready:async()=>{if(!tuling)throw Error('图零零对话尚未就绪');return tuling.sharedModel()}}),createReferenceReader(join(generationRoot,'engines',h3RuntimeCatalog.id,h3RuntimeCatalog.python)))
@@ -377,7 +381,7 @@ else void app.whenReady().then(async () => {
   // The legacy assistant remains paused. The orb gets a separate Pi store/session.
   const companionRoot=join(dataDir,'companion'),voiceResources=join(resourceRoot,app.isPackaged?'voice':'resources/voice')
   const publishCompanion=()=>{if(!companion)return;const event={type:'companion',state:companion.snapshot()};if(main&&!main.isDestroyed())main.webContents.send('too:event',event);for(const orb of launcher?.windows||[])orb.webContents.send('too:event',event)}
-  companionVoice=new LocalVoice({root:join(dataDir,'voice'),resources:voiceResources,fetch:net.fetch as typeof fetch,changed:publishCompanion,report:error=>diagnostics.exception('voice','本地语音未完成',error)})
+  companionVoice=new LocalVoice({root:join(dataDir,'voice'),resources:voiceResources,proxy:systemProxy,changed:publishCompanion,report:error=>diagnostics.exception('voice','本地语音未完成',error)})
   const secretCodec={encrypt:(value:string)=>{if(!safeStorage.isEncryptionAvailable())throw Error('系统密钥保护尚未就绪');return safeStorage.encryptString(value).toString('base64')},decrypt:(value:string)=>safeStorage.decryptString(Buffer.from(value,'base64'))}
   // Characters (docs/plans/characters-2026-11-20.md): the library owns them; chat, orb and voice read the active one.
   const libraryAsset=(id?:string)=>{if(!id)return undefined;try{return store.asset(id)}catch{return undefined}}

@@ -82,11 +82,10 @@ function OneClickDownload({ onChanged }: { onChanged(): void }) {
   const total = rows.reduce((n, r) => n + r.bytes, 0), done = rows.reduce((n, r) => n + r.have, 0), left = total - done
   const current = rows.find(r => r.state === 'running' || r.state === 'verifying' || r.state === 'installing')
   const speed = state?.bytesPerSecond ?? 0
-  const drive = plan.folder.replace(/[:\\/]+$/, '') + (/^[A-Za-z]:/.test(plan.folder) ? ' 盘' : '')
   const title = running ? '正在下载' : state?.phase === 'paused' ? '已暂停' : state?.phase === 'failed' ? '有几项没下好' : '一键下载本地模型'
   const line = running
     ? current?.state === 'verifying' ? `正在检查${downloadNames[current.kind]}模型` : current?.state === 'installing' ? `正在装好${downloadNames[current.kind]}模型` : speed > 0 ? `${size(done)} / ${size(total)} · 还要${duration(left / speed)}` : '正在连接…'
-    : `${[...new Set(rows.map(r => downloadNames[r.kind]))].join('、')} · 共 ${size(left)} · ${duration(left / (10 * 1024 ** 2))} · 存到 ${drive}${rows.some(r => r.kind === 'image') ? ' · 生图模型仅限个人非商业使用' : ''}`
+    : `${[...new Set(rows.map(r => downloadNames[r.kind]))].join('、')} · 共 ${size(left)} · ${duration(left / (10 * 1024 ** 2))} · 存到模型文件夹${rows.some(r => r.kind === 'image') ? ' · 生图模型仅限个人非商业使用' : ''}`
   const failures = [...new Set(rows.filter(r => r.state === 'failed' && r.error).map(r => r.error!))]
   return <section className="model-download" aria-label="一键下载">
     <div className="model-download-main">
@@ -96,7 +95,7 @@ function OneClickDownload({ onChanged }: { onChanged(): void }) {
         : <button className="primary" disabled={busy || !plan.enough} onClick={() => void act('start')}>{busy ? <Loader2 size={14} className="spin"/> : <Download size={14}/>}{state?.phase === 'failed' ? '重试' : done > 0 ? '继续下载' : '开始下载'}</button>}
     </div>
     {(running || done > 0) && <progress max={total} value={done} aria-label="下载进度"/>}
-    {!running && !plan.enough && <p className="model-download-warn" role="alert">磁盘空间不够：{drive}只剩 {size(plan.freeBytes)}，还要 {size(plan.needBytes)}</p>}
+    {!running && !plan.enough && <p className="model-download-warn" role="alert">磁盘空间不够：模型所在磁盘只剩 {size(plan.freeBytes)}，还要 {size(plan.needBytes)}</p>}
     {!running && failures.map(text => <p key={text} className="model-download-warn" role="alert">{text}</p>)}
     {error && <p className="model-download-warn" role="alert">{error}</p>}
   </section>
@@ -104,12 +103,12 @@ function OneClickDownload({ onChanged }: { onChanged(): void }) {
 
 export function ModelGuide({ incoming, onIncoming }: { incoming?: string[]; onIncoming?(): void } = {}) {
   const [files, setFiles] = useState<TulingModelFile[]>()
-  const [dir, setDir] = useState(''), [hardware, setHardware] = useState<TulingHardware>(), [chatModel, setChatModel] = useState<string>()
+  const [hardware, setHardware] = useState<TulingHardware>(), [chatModel, setChatModel] = useState<string>()
   const [busy, setBusy] = useState(false), [dragging, setDragging] = useState(false)
   const [importing, setImporting] = useState<TulingState['importing']>(), [result, setResult] = useState<TulingImportResult>(), [error, setError] = useState('')
   async function check() {
     setBusy(true)
-    try { const r = await window.too.tuling({ type: 'model-status' }); if (r.ok) { setFiles(r.files); setDir(r.modelsDir || ''); setHardware(r.hardware); setChatModel(r.chatModel) } }
+    try { const r = await window.too.tuling({ type: 'model-status' }); if (r.ok) { setFiles(r.files); setHardware(r.hardware); setChatModel(r.chatModel) } }
     finally { setBusy(false) }
   }
   useEffect(() => { void check(); return window.too.subscribe(e => { if (e.type === 'tuling') setImporting(e.state.importing) }) }, [])
@@ -161,7 +160,7 @@ export function ModelGuide({ incoming, onIncoming }: { incoming?: string[]; onIn
       </div>
     </article> })}
     </details>
-    {dir && <p className="model-guide-dir">模型文件夹：<code>{dir}</code></p>}
+    <p className="model-guide-dir">模型文件夹：软件数据 / models</p>
   </div>
 }
 

@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { fileURLToPath } from 'node:url'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setCoreCommand } from '../packages/ai/core-bridge.ts'
 import { downloadFailure, LocalModelDownloads, localModelItems, planDownloads, recommendedDownloads, type LocalModelItem } from '../packages/ai/model-download.ts'
 import type { TulingDownloadState } from '../packages/contracts/tuling.ts'
 
@@ -11,6 +13,8 @@ const temp = () => { const d = mkdtempSync(join(tmpdir(), 'r048-')); dirs.push(d
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 const ids = (items: LocalModelItem[]) => items.map(i => i.id)
+const fixture = fileURLToPath(new URL('./fixtures/fake-too-core.mjs', import.meta.url))
+const fake = (behavior: Record<string, unknown>) => setCoreCommand(process.execPath, [fixture, JSON.stringify(behavior)])
 
 describe('R048 one-click local models', () => {
   it('pins every file to public HTTPS with a size and sha256; GGUFs come from ModelScope', () => {
@@ -58,7 +62,7 @@ describe('R048 one-click local models', () => {
     expect((await planDownloads(dir, [])).enough).toBe(true)
   })
 
-  it('downloads, checks and installs: chat model becomes the one in use, an archive is extracted and removed, a GitHub failure does not stop the rest', async () => {
+  it('downloads, checks and installs: chat model becomes the one in use, an archive is imported and removed, a GitHub failure does not stop the rest', async () => {
     const dir = temp()
     const llm = Buffer.from('GGUF' + 'x'.repeat(4000)), archive = Buffer.from('BZh9' + 'y'.repeat(3000))
     const items: LocalModelItem[] = [
@@ -66,17 +70,17 @@ describe('R048 one-click local models', () => {
       { id: 'asr-test', kind: 'asr', file: 'sherpa-onnx-funasr-test.tar.bz2', bytes: archive.length, sha256: sha(archive), license: 'MIT', archive: true, urls: ['https://modelscope.cn/asr.tar.bz2'] },
       { id: 'voice-test', kind: 'voice', file: 'vits-melo-test.tar.bz2', bytes: 50, sha256: '0'.repeat(64), license: 'MIT', archive: true, urls: ['https://github.com/voice.tar.bz2'] },
     ]
-    const states: TulingDownloadState[] = [], extracted: string[] = [], installed: string[][] = [], reported: unknown[] = []
-    const fetch = (async (url: string) => {
-      if (String(url).includes('github.com')) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } })
-      const body = String(url).endsWith('gguf') ? llm : archive
-      return new Response(body, { status: 200, headers: { 'content-length': String(body.length) } })
-    }) as typeof globalThis.fetch
+    fake({
+      outFiles: { 'test-chat.gguf': llm.toString(), 'sherpa-onnx-funasr-test.tar.bz2': archive.toString() },
+      files: { 'asr/sherpa-onnx-funasr-test/model.onnx': 'onnx' },
+      data: { imported: [{ name: 'sherpa-onnx-funasr-test.tar.bz2', kind: 'asr' }], skipped: [] },
+      failUrls: ['github.com'], failError: { code: 'ECONNRESET', message: '网络断了或太慢，请稍后重试' },
+    })
+    const states: TulingDownloadState[] = [], installed: string[][] = [], reported: unknown[] = []
     let finished!: () => void
     const done = new Promise<void>(resolve => { finished = resolve })
     const downloads = new LocalModelDownloads({
-      modelsDir: dir, options: { fetch, attemptsPerSource: 1 },
-      extract: async (file, into) => { extracted.push(file); mkdirSync(join(into, 'sherpa-onnx-funasr-test'), { recursive: true }); writeFileSync(join(into, 'sherpa-onnx-funasr-test', 'model.onnx'), 'onnx') },
+      modelsDir: dir, extract: async () => {},
       changed: state => states.push(state),
       installed: async kinds => { installed.push([...kinds].sort()); finished() },
       report: error => reported.push(error),
@@ -92,7 +96,6 @@ describe('R048 one-click local models', () => {
     expect(JSON.parse(readFileSync(join(dir, 'llm', 'selected.json'), 'utf8')).file).toBe('test-chat.gguf')
     expect(existsSync(join(dir, 'asr', 'sherpa-onnx-funasr-test', 'model.onnx'))).toBe(true)
     expect(existsSync(join(dir, '.downloads', 'sherpa-onnx-funasr-test.tar.bz2'))).toBe(false)
-    expect(extracted).toHaveLength(1)
     expect(installed).toEqual([['asr', 'llm']])
     expect(reported).toHaveLength(1)
   })
@@ -100,41 +103,27 @@ describe('R048 one-click local models', () => {
   it('pauses without losing the downloaded part and resumes from it', async () => {
     const dir = temp(), data = Buffer.from('GGUF' + 'z'.repeat(200_000))
     const item: LocalModelItem = { id: 'llm-test', kind: 'llm', file: 'slow.gguf', bytes: data.length, sha256: sha(data), license: 'MIT', urls: ['https://modelscope.cn/slow.gguf'] }
-    const ranges: string[] = []
-    const fetch = (async (_url: string, init?: RequestInit) => {
-      const range = new Headers(init?.headers).get('range') ?? ''; ranges.push(range)
-      const offset = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0)
-      const signal = init?.signal
-      let sent = offset, cancelled = false
-      const body = new ReadableStream({
-        pull(c) {
-          return new Promise<void>(resolve => setTimeout(() => {
-            if (!cancelled && !signal?.aborted) { const end = Math.min(sent + 20_000, data.length); c.enqueue(data.subarray(sent, end)); sent = end; if (sent >= data.length) c.close() }
-            resolve()
-          }, 20))
-        },
-        cancel() { cancelled = true },
-      })
-      return offset ? new Response(body, { status: 206, headers: { 'content-range': `bytes ${offset}-${data.length - 1}/${data.length}` } }) : new Response(body, { status: 200, headers: { 'content-length': String(data.length) } })
-    }) as typeof globalThis.fetch
     const states: TulingDownloadState[] = []
     let settle!: () => void, waiting = new Promise<void>(r => { settle = r })
-    const downloads = new LocalModelDownloads({ modelsDir: dir, options: { fetch, attemptsPerSource: 1 }, extract: async () => {}, changed: s => { states.push(s); if (s.phase !== 'running') settle() }, installed: async () => {}, report: () => {} })
+    const downloads = new LocalModelDownloads({ modelsDir: dir, extract: async () => {}, changed: s => { states.push(s); if (s.phase !== 'running') settle() }, installed: async () => {}, report: () => {} })
+    fake({ hang: true, partialBytes: 5000, progress: [{ phase: 'downloading', completedBytes: 5000, totalBytes: data.length, bytesPerSecond: 100 }] })
     downloads.start([item])
-    await new Promise(r => setTimeout(r, 90))
+    const partial = join(dir, 'llm', 'slow.gguf.partial')
+    await vi.waitFor(() => expect(existsSync(partial)).toBe(true))
     downloads.pause()
     await waiting
     expect(states.at(-1)!.phase).toBe('paused')
-    const partial = join(dir, 'llm', 'slow.gguf.partial')
+    // The core keeps the resumable part at <目标>.partial; the finished file only appears after verification.
+    expect(existsSync(join(dir, 'llm', 'slow.gguf'))).toBe(false)
     const kept = statSync(partial).size
-    expect(kept).toBeGreaterThan(0)
-    expect(kept).toBeLessThan(data.length)
+    expect(kept).toBe(5000)
     expect(states.at(-1)!.rows[0].have).toBe(kept)
     waiting = new Promise<void>(r => { settle = r })
+    const sourceFile = join(temp(), 'slow-source.bin'); writeFileSync(sourceFile, data)
+    fake({ copyFiles: { 'slow.gguf': sourceFile }, progress: [{ phase: 'downloading', completedBytes: data.length, totalBytes: data.length, bytesPerSecond: 100 }] })
     downloads.start([item])
     await waiting
     expect(states.at(-1)!.phase).toBe('done')
-    expect(ranges.at(-1)).toBe(`bytes=${kept}-`)
     expect(readFileSync(join(dir, 'llm', 'slow.gguf')).equals(data)).toBe(true)
   })
 
@@ -143,5 +132,9 @@ describe('R048 one-click local models', () => {
     expect(downloadFailure(Error('本地模型所在磁盘空间不足'), modelscope)).toContain('磁盘空间不够')
     expect(downloadFailure(Error('x 下载未完成（github.com / ECONNRESET）'), github)).toContain('语音识别暂时下不了')
     expect(downloadFailure(Error('x 下载未完成（modelscope.cn / IDLE_TIMEOUT）'), modelscope)).toContain('已下的部分会保留')
+    // 缺少组件 is an installation problem: it must not be blamed on extraction or fixed by re-downloading.
+    expect(downloadFailure(Error('解压没有成功：缺少解压组件'), modelscope)).toContain('重新安装应用')
+    expect(downloadFailure(Error('解压没有成功：缺少解压组件'), modelscope)).not.toContain('没能解压')
+    expect(downloadFailure(Error('解压没有成功：压缩包已损坏或格式不支持'), modelscope)).toContain('没能解压')
   })
 })

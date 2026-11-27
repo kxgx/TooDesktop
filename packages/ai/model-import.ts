@@ -12,8 +12,8 @@ const kindNames: Record<ModelKind, string> = { llm: '对话模型', tts: '图零
 
 /**
  * What a downloaded file is, from its name (the files are the official releases the model guide links to).
- * Archives (.tar.bz2 / .tar.gz / .zip) are extracted by the bundled voice engine (Windows' own tar has no bzip2);
- * everything else is copied.
+ * Archives (.tar.bz2 / .tar.gz / .zip) are extracted by the bundled core through the extract callback (Windows'
+ * own tar has no bzip2); everything else is copied.
  */
 export function classifyModel(path: string, isDirectory: boolean): { kind: ModelKind; extract: boolean } | { reason: string } {
   const name = basename(path).toLowerCase()

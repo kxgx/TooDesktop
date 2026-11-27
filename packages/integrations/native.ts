@@ -57,8 +57,8 @@ export class NativeClient extends EventEmitter {
         const args = ['--pipe', pipe, nonce, String(process.pid)]
         this.child = spawn(this.executable, args, { windowsHide: true, stdio: 'ignore' })
         this.child.on('error', error => this.emit('fault', error))
-        this.child.on('exit', code => {
-          if (!this.input && !this.closing) this.emit('fault', new AppError('backend_unavailable', `Native pipe process exited (${code})`))
+        this.child.on('exit', () => {
+          if (!this.input && !this.closing) this.emit('fault', new AppError('backend_unavailable', '桌面交互组件意外退出，请重试或复制诊断'))
         })
       })
     }
@@ -77,7 +77,7 @@ export class NativeClient extends EventEmitter {
           if (msg.ok) request.resolve(msg.data)
           else {
             const error = String(msg.error)
-            const message = error === 'desktop_input_unavailable' ? '桌面操作拦截未能启动，演出没有开始。' : error.startsWith('guardian_unavailable') ? '桌面恢复守护进程未能启动，演出没有开始。' : error === 'wallpaper_layer_unavailable' ? '未找到可用的 Windows 桌面壁纸层，演出没有开始。' : error.startsWith('surface_') ? `演出画面无法挂载到桌面，演出没有开始（${error}）。` : error === 'desktop_unavailable' ? '当前不在可交互的 Windows 桌面，演出没有开始。' : error === 'desktop_icons_unavailable' ? '未找到桌面图标，请等待 Windows 资源管理器就绪后重试。' : error
+            const message = error === 'desktop_input_unavailable' ? '桌面操作拦截未能启动，演出没有开始。' : error.startsWith('guardian_unavailable') ? '桌面恢复守护进程未能启动，演出没有开始。' : error === 'wallpaper_layer_unavailable' ? '未找到可用的 Windows 桌面壁纸层，演出没有开始。' : error.startsWith('surface_') ? '演出画面无法挂载到桌面，演出没有开始。' : error === 'desktop_unavailable' ? '当前不在可交互的 Windows 桌面，演出没有开始。' : error === 'desktop_icons_unavailable' ? '未找到桌面图标，请等待 Windows 资源管理器就绪后重试。' : error
             request.reject(new AppError('execution_failed', message))
           }
         }

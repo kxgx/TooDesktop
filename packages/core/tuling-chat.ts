@@ -27,6 +27,7 @@ import { desktopPersona, personaPresets } from './tuling-persona.ts'
 import { applyPrefs, BUILTIN_PREFS_ID, hasCharacterPrefs, pickPrefs, seedPrefs, wakeWordsFor } from './character-prefs.ts'
 import { AppError } from './store.ts'
 import { importModels, type ImportResult } from '../ai/model-import.ts'
+import { coreExtract } from '../ai/core-bridge.ts'
 import { LocalModelDownloads, planDownloads, recommendedDownloads } from '../ai/model-download.ts'
 import { Hold } from '../ai/local-image.ts'
 import { importModelPack, isModelPack } from '../ai/model-pack.ts'
@@ -440,7 +441,7 @@ export class TulingChat {
   /** R048 一键下载: created on first use; it downloads in the background and reports through the state (downloading). */
   private downloader?: LocalModelDownloads
   private get downloads() {
-    return this.downloader ??= new LocalModelDownloads({ modelsDir: this.o.modelsDir, extract: (archive, into) => this.o.voice.request('extract', { archive, into }).then(() => {}),
+    return this.downloader ??= new LocalModelDownloads({ modelsDir: this.o.modelsDir, extract: coreExtract,
       changed: state => { const phase = this.value.downloading?.phase; this.value.downloading = state; if (state.phase !== phase) void this.refreshLocalImage(); this.emit() }, installed: kinds => this.modelsChanged(kinds), report: error => this.o.report(error) })
   }
   /** R060: state.localImage for the image buttons — 正在下载 while 一键下载 fetches the image models, else the service's own answer. */
@@ -824,7 +825,7 @@ export class TulingChat {
               if (r.generation) imported.generation = true
             } catch (error) { imported.skipped.push({ name: basename(pack), reason: error instanceof Error && /[一-鿿]/.test(error.message) ? error.message : '模型包读不了：文件可能没下载完整，请重新下载后再试' }) }
           }
-          if (files.length) { const r = await importModels(files, this.o.modelsDir, progress, (archive, into) => this.o.voice.request('extract', { archive, into })); imported.imported.push(...r.imported); imported.skipped.push(...r.skipped) }
+          if (files.length) { const r = await importModels(files, this.o.modelsDir, progress, coreExtract); imported.imported.push(...r.imported); imported.skipped.push(...r.skipped) }
         } finally { this.value.importing = undefined }
         if (imported.generation) await this.o.generationImported().catch(error => this.o.report(error))
         await this.modelsChanged(new Set(imported.imported.map(i => i.kind)))
@@ -839,7 +840,7 @@ export class TulingChat {
         if (command.action === 'start' && !this.downloads.running) {
           if (this.value.importing) throw new AppError('tuling_import', '正在放入模型，请等这一批完成')
           const gb = (n: number) => (n / 1024 ** 3).toFixed(1) + ' GB'
-          if (!plan.enough) throw new AppError('tuling_download', `磁盘空间不够：还要 ${gb(plan.needBytes)}，${plan.folder} 只剩 ${gb(plan.freeBytes)}。清出空间后再点「开始下载」`)
+          if (!plan.enough) throw new AppError('tuling_download', `磁盘空间不够：还要 ${gb(plan.needBytes)}，模型所在磁盘只剩 ${gb(plan.freeBytes)}。清出空间后再点「开始下载」`)
           this.downloads.start(items)
         }
         return { ok: true, state: this.snapshot(), download: plan }

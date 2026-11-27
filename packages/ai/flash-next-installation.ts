@@ -30,7 +30,7 @@ export class FlashNextInstallation {
     if (this.ready()) return
     let completed = 0
     for (const f of this.files.files) {
-      await downloadExact(join(this.paths.models, f.path), { ...f, name: f.path }, p => progress(p.phase === 'verifying' ? `校验 ${this.label} 文件` : `下载 ${this.label} · 国内 ModelScope`, completed + p.completedBytes, this.totalBytes, p), signal, this.downloads)
+      await downloadExact(join(this.paths.models, f.path), { ...f, name: f.path }, p => progress(p.phase === 'verifying' ? `校验 ${this.label} 文件` : p.phase === 'moving' ? `正在放入 ${this.label} 文件` : `下载 ${this.label} · 国内 ModelScope`, completed + p.completedBytes, this.totalBytes, p), signal, this.downloads)
       completed += f.bytes
     }
     const marker = join(this.paths.runtime, '.verified-manifest.json')

@@ -1,0 +1,42 @@
+[package]
+name = "too-core"
+version = "0.1.0"
+edition = "2021"
+description = "TooDesktop 底层核心：下载、校验、解压、模型导入、硬件检测"
+
+[lib]
+name = "too_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "too-core"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", default-features = false, features = ["std", "derive"] }
+serde_json = "1"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+bzip2 = "0.6"
+flate2 = "1"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["flate2", "deflate-flate2", "bzip2"] }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_SystemInformation",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# 构建说明：本机 MSVC 的 cl.exe 在带 /Z7（调试信息）编译 C 依赖时会报 D8050
+# （无法写入调试记录），因此开发/测试配置不生成调试信息。
+# 这只影响本地调试体验，不影响构建产物与测试结果；release 产物本就不含调试信息。
+[profile.dev]
+debug = false
+
+[profile.test]
+debug = false
