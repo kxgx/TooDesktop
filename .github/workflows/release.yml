@@ -313,8 +313,10 @@ jobs:
           if (-not $setup) { throw '未找到 Lively 安装包' }
           $stage = '.runtime/lively-stage'
           Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
-          7z x $setup.FullName "-o$stage" -y | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "Lively 安装包解压失败（7z 退出码 $LASTEXITCODE）" }
+          # Lively 安装包是 Inno Setup 格式，7z 无法识别；用专用提取器 innoextract 解出。
+          choco install innoextract -y --no-progress | Out-Null
+          innoextract -e $setup.FullName -d $stage
+          if ($LASTEXITCODE -ne 0) { throw "Lively 安装包解压失败（innoextract 退出码 $LASTEXITCODE）" }
           $exe = Get-ChildItem $stage -Recurse -Filter 'Lively.exe' -File | Select-Object -First 1
           if (-not $exe) { throw '解压后未找到 Lively.exe' }
           New-Item -ItemType Directory -Force -Path .runtime/lively | Out-Null
