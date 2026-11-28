@@ -167,6 +167,10 @@ jobs:
         working-directory: apps/desktop-egui
         run: cargo fmt --check
 
+      # 真实链路媒体用例需要 ffmpeg/ffprobe；runner 预装版本不一定在 PATH 上，显式保证。
+      - name: 安装 ffmpeg（真实链路媒体测试用）
+        run: choco install ffmpeg --no-progress -y
+
       - name: 构建与测试（含真实链路用例）
         working-directory: apps/desktop-egui
         run: cargo test --release -- --include-ignored
