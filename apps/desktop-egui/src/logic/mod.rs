@@ -8,6 +8,7 @@
 //! - 就绪检查与 `selected.json`：`packages/ai/{small-llm,voice-clone,local-image,model-import}.ts`
 //! - 路径：`apps/desktop/main/index.ts`（开发态 `<repo>/.data/app`，打包态 `<exeDir>/data`）
 
+pub mod assets;
 pub mod core;
 pub mod desktop;
 pub mod media;

@@ -624,6 +624,28 @@ impl Store {
         })
     }
 
+    /// 写入一条素材行（`store.ts:142` 的 `INSERT INTO assets`）。
+    ///
+    /// 素材文件/缩略图由 `logic::assets::AssetService` 负责；这里只碰 `assets` 表。
+    pub fn insert_asset(&self, id: &str, file: &str, data: &Value) -> Result<(), StoreError> {
+        let json = serde_json::to_string(data).map_err(StoreError::invalid_data)?;
+        self.db
+            .execute(
+                "INSERT INTO assets VALUES (?1, ?2, ?3)",
+                params![id, file, json],
+            )
+            .map_err(StoreError::database)?;
+        Ok(())
+    }
+
+    /// 删除一条素材行（`store.ts:113`；文件/缩略图由 `AssetService` 删除）。
+    pub fn delete_asset_row(&self, id: &str) -> Result<(), StoreError> {
+        self.db
+            .execute("DELETE FROM assets WHERE id=?1", [id])
+            .map_err(StoreError::database)?;
+        Ok(())
+    }
+
     // -----------------------------------------------------------------
     // drafts / revisions
     // -----------------------------------------------------------------

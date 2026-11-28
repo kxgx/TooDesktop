@@ -482,6 +482,28 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 | 测试点 | 探测结果与现有 `probe` 对比（尺寸/时长/缩略图）；HTTP Range（`index.ts:293-311`）；删除被占用素材的拒绝文案（`store.ts:93-115`）；SMB 大文件复制/改名；媒体面决策记录（内存/体积/兼容） |
 | 退出条件 | 图片可导入/缩略/删除；视频探测与播放方案确定并验证；原 Electron 版的已有素材仍可读 |
 
+**P3 完成状态**（2026-11-28，logic-p3；证据与命令见 `docs/p3-assets-report.md`）
+
+| 项 | 状态 |
+|---|---|
+| `logic/assets.rs` + `logic/assets/probe.rs` | ✅ `AssetService`：复制 → `.partial` 改名 → 探测 → `<uuid>.thumb.png` → 落 `assets` 表；图片用 `image` crate（PNG/JPG/WebP，640 宽缩略图），视频复用 `logic::media`（ffprobe + 首帧）；失败清理半成品 |
+| `logic/assets/range.rs` | ✅ `too-asset` 等价：URL 解析（`too-asset://media/<uuid>[/thumb]`）、`Content-Type` 表、`Accept-Ranges`/CORS/缓存头、`Range` 200/206/416 语义、`range(start,end) → bytes`、404 空响应 |
+| 删除/使用情况 | ✅ 内置素材拒绝（`内置内容不能删除`）、演出/桌面播放占用拒绝（`store.ts:95-99` 文案逐字）、清理两套桌面列表/当前项/旧 settings/角色素材/内容归属 → 删行 → 删文件与缩略图；`assets.usage` 走同一 `AssetUsage` |
+| 命令接线 | ✅ `Application` 新增 `assets.import`（`purpose`/`paths` 严格解析 + zod 约束）与 `assets.delete`；`assets.usage` 改由 `AssetService` 提供；导入返回与 TS 同字段的素材对象数组 |
+| 测试点 | ✅ 图片导入/缩略/删除/占用拒绝/内置拒绝/半成品清理/命名冲突（默认测试，24 个）；✅ 真实库副本旧素材可读；✅ 视频探测/首帧缩略/`Range`（`#[ignore]`，ffmpeg 合成视频）；✅ SMB 36 MB 复制/改名（`#[ignore]`，`X:\` 独立临时目录） |
+| 数据/兼容 | ✅ 未改 schema/DDL；`meta.schema` 保持 7；文件名与缩略图命名仍为 Electron 的 `<uuid><ext>` / `<uuid>.thumb.png`；`cargo test` 228 lib + 2 bin 通过、0 失败；`cargo fmt --check` 0 diff |
+| 像素 | ✅ `--skia-card` 912（与基线一致）；10 屏离屏回归全部与 P2 数字逐项相同（chat 5529、wardrobe 4055、show-editor 12773、creation-canvas 9485、settings-models 4711、settings-runtime 3943、wizard 2603、floating-ball 2095、rps 4508、music-mode 4270），全部 PASS |
+| 退出条件 | ✅ 图片可导入/缩略/删除；✅ 视频探测/缩略 + ffmpeg 播放方案（既有 media 测试 10/10）验证；✅ 旧素材行/缩略图/字节服务可读 |
+
+**P3 遗留项（按优先级）**
+
+1. **`MediaEditService` / `assets.derive`**：帧提取、裁剪、裁剪视频与 `mediaEditSchema`（`contracts/index.ts:228`）未实现；ffmpeg 已具备能力，建议 P3b/P5 接。
+2. **音频与更多图片格式导入**：Electron 导入 WAV/MP3/FLAC/M4A/AAC/OGG（波形缩略图）与 GIF/BMP/AVIF/ICO/TIFF/HEIC（转 PNG）；P3 只导入 PNG/JPG/WebP/MP4/WebM/MOV，旧音频素材行仍可读/删。
+3. **`assets.import` 无 `paths` 时的文件选择器**：逻辑层明确拒绝（`invalid_request`），窗口层在 P4 接。
+4. **删除的角色占用检查**：TS `Application` 先查 `characters.usedBy`（角色域 P6）；P3 只查演出/草稿/桌面播放/内置。
+5. **缩略图像素差异**：图片固定 640 宽（同 `nativeImage.resize({width:640})`）；视频沿用媒体层「只缩不放」，小于 640 的视频缩略图保持原尺寸（Electron canvas 会放大）。只影响缩略图像素。
+6. **大文件字节服务内存**：`serve`/`read_all` 按请求区间进内存，播放/大视频请用 `TooAssetServer::open` + seek/read（或已有 `VideoPlayer`）。
+
 ### P4 — 桌面播放、壁纸与演出链路
 
 | 项 | 内容 |

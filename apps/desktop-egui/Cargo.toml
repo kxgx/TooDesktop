@@ -36,8 +36,13 @@ rusqlite = { version = "0.32.1", features = ["bundled"] }
 # 发布版本/播放列表/装扮的新 id（`crypto.randomUUID()` 等价）。
 uuid = { version = "1", features = ["v4"] }
 
-# PNG 读写（截图落盘 / pxdiff 热力图）
-image = { version = "0.25", default-features = false, features = ["png"] }
+# 图片读写：截图落盘 / pxdiff 热力图（png）+ 素材导入探测/缩略图（jpeg/webp）。
+# 素材层与 Electron 的 `storedPictureExtensions`（PNG / JPG / WebP）保持同一范围。
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "webp",
+] }
 
 # 字体校验（ttf/otf 能否被 egui/ab_glyph 解析）
 ab_glyph = "0.2"

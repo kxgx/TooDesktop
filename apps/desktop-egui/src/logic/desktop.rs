@@ -22,6 +22,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::assets::AssetService;
 use super::store::contracts::CODE_INVALID_REQUEST;
 use super::store::contracts::{
     is_custom_outfit_id, is_uuid, spec_id, trim, CustomOutfit, DesktopItem, DesktopMode,
@@ -935,6 +936,37 @@ pub struct AssetsUsageArgs {
     pub id: String,
 }
 
+/// `assets.import` 的用途（`contracts/index.ts:248` 的 enum）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssetsImportPurpose {
+    /// 壁纸/素材库。
+    Wallpaper,
+    /// AI 创作参考素材。
+    Generation,
+}
+
+/// `assets.import`（`contracts/index.ts:248`）。
+///
+/// `paths` 缺省时 Electron 会弹文件选择器；逻辑层没有 UI，因此这里返回
+/// `invalid_request`（选择器在 P4 的窗口层接）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssetsImportArgs {
+    /// 用途（P3 对图片/视频是同一套导入；`generation` 的音频参考素材留待后续）。
+    pub purpose: Option<AssetsImportPurpose>,
+    /// 文件路径（1-50 个，每个 3-1024 字符；`contracts/index.ts:248` 的 zod 约束）。
+    pub paths: Option<Vec<String>>,
+}
+
+/// `assets.delete`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssetsDeleteArgs {
+    /// 素材 id。
+    pub id: String,
+}
+
 /// `draft.save`。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1011,6 +1043,12 @@ pub enum Command {
     /// 素材使用面。
     #[serde(rename = "assets.usage")]
     AssetsUsage(AssetsUsageArgs),
+    /// 导入素材（图片/视频）。
+    #[serde(rename = "assets.import")]
+    AssetsImport(AssetsImportArgs),
+    /// 删除素材（被占用时拒绝）。
+    #[serde(rename = "assets.delete")]
+    AssetsDelete(AssetsDeleteArgs),
     /// 保存草稿。
     #[serde(rename = "draft.save")]
     DraftSave(DraftSaveArgs),
@@ -1078,6 +1116,8 @@ impl Command {
                 Ok(Command::DesktopOutfitAssign(args!(DesktopOutfitAssignArgs)))
             }
             "assets.usage" => Ok(Command::AssetsUsage(args!(AssetsUsageArgs))),
+            "assets.import" => Ok(Command::AssetsImport(args!(AssetsImportArgs))),
+            "assets.delete" => Ok(Command::AssetsDelete(args!(AssetsDeleteArgs))),
             "draft.save" => Ok(Command::DraftSave(args!(DraftSaveArgs))),
             "draft.delete" => Ok(Command::DraftDelete(args!(DraftDeleteArgs))),
             "event.publish" => Ok(Command::EventPublish(args!(EventPublishArgs))),
@@ -1285,8 +1325,37 @@ impl Application {
             }
             Command::AssetsUsage(args) => {
                 require_uuid(&args.id, "id")?;
-                Ok(serde_json::to_value(self.store.asset_usage(&args.id)?)
-                    .map_err(StoreError::invalid_data)?)
+                Ok(
+                    serde_json::to_value(AssetService::new(&self.store).usage(&args.id)?)
+                        .map_err(StoreError::invalid_data)?,
+                )
+            }
+            Command::AssetsImport(args) => {
+                let paths = args
+                    .paths
+                    .as_deref()
+                    .filter(|paths| !paths.is_empty())
+                    .ok_or_else(|| {
+                        invalid_request("assets.import 需要提供文件路径（文件选择器在窗口层）")
+                    })?;
+                if paths.len() > 50 {
+                    return Err(invalid_request("assets.import 一次最多导入 50 个文件"));
+                }
+                for path in paths {
+                    let length = path.chars().count();
+                    if !(3..=1024).contains(&length) {
+                        return Err(invalid_request(
+                            "assets.import 的文件路径长度需在 3–1024 之间",
+                        ));
+                    }
+                }
+                let imported = AssetService::new(&self.store).import_files(paths)?;
+                Ok(serde_json::to_value(imported).map_err(StoreError::invalid_data)?)
+            }
+            Command::AssetsDelete(args) => {
+                require_uuid(&args.id, "id")?;
+                AssetService::new(&self.store).delete(&args.id)?;
+                Ok(Value::Null)
             }
             Command::DraftSave(args) => {
                 self.store.save_draft(&args.spec)?;
@@ -1862,6 +1931,106 @@ mod tests {
         assert_eq!(snapshot["desktop"]["version"], 1);
         assert!(app.store().meta_get(DESKTOP_STATE_KEY).unwrap().is_some());
         assert!(app.store().meta_get(SETTINGS_KEY).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// 现造一张 PNG（默认测试不 spawn、不依赖外部图片）。
+    fn write_test_png(path: &Path, width: u32, height: u32) {
+        let image =
+            image::RgbaImage::from_pixel(width, height, image::Rgba([0x30, 0x60, 0x90, 0xff]));
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut cursor, image::ImageFormat::Png)
+            .unwrap();
+        std::fs::write(path, cursor.into_inner()).unwrap();
+    }
+
+    #[test]
+    fn assets_import_usage_delete_commands_round_trip() {
+        let root = temp_dir("assets-commands");
+        let mut app = Application::open(&root).unwrap();
+        let source = root.join("导入 图片.png");
+        write_test_png(&source, 200, 100);
+
+        let imported = ok(app.handle_json(&json!({
+            "type": "assets.import",
+            "purpose": "wallpaper",
+            "paths": [source.to_string_lossy()]
+        })));
+        let assets = imported.as_array().unwrap();
+        assert_eq!(assets.len(), 1);
+        let asset = &assets[0];
+        let id = asset["id"].as_str().unwrap().to_string();
+        assert!(is_uuid(&id));
+        assert_eq!(asset["name"], "导入 图片.png");
+        assert_eq!(asset["kind"], "image");
+        assert_eq!(asset["width"], 200);
+        assert_eq!(asset["height"], 100);
+        assert_eq!(asset["durationMs"], Value::Null);
+        assert_eq!(asset["source"], "import");
+        assert_eq!(asset["url"], format!("too-asset://media/{id}"));
+        assert_eq!(asset["thumbnail"], format!("too-asset://media/{id}/thumb"));
+
+        let usage = ok(app.handle_json(&json!({"type": "assets.usage", "id": id})));
+        assert_eq!(
+            usage,
+            json!({"events":[],"drafts":[],"wallpaper":false,"tuling":false,"playing":false})
+        );
+        let media = root.join("assets").join(format!("{id}.png"));
+        let thumbnail = root.join("assets").join(format!("{id}.thumb.png"));
+        assert!(media.exists() && thumbnail.exists());
+
+        ok(app.handle_json(&json!({"type": "assets.delete", "id": id})));
+        assert!(!media.exists());
+        assert!(!thumbnail.exists());
+        assert!(app.store().assets(false).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn assets_import_and_delete_argument_validation() {
+        let root = temp_dir("assets-args");
+        let mut app = Application::open(&root).unwrap();
+        // 没有 paths（窗口层弹选择器；逻辑层明确拒绝）。
+        let reply = app.handle_json(&json!({"type": "assets.import"}));
+        assert_eq!(reply.code.as_deref(), Some(CODE_INVALID_REQUEST));
+        let reply = app.handle_json(&json!({"type": "assets.import", "paths": []}));
+        assert_eq!(reply.code.as_deref(), Some(CODE_INVALID_REQUEST));
+        // zod：最多 50 个、每个 3-1024 字符。
+        let too_many: Vec<String> = (0..51)
+            .map(|index| format!("C:/media/{index}.png"))
+            .collect();
+        let reply = app.handle_json(&json!({"type": "assets.import", "paths": too_many}));
+        assert_eq!(reply.code.as_deref(), Some(CODE_INVALID_REQUEST));
+        let reply = app.handle_json(&json!({"type": "assets.import", "paths": ["C:/a.png", "ab"]}));
+        assert_eq!(reply.code.as_deref(), Some(CODE_INVALID_REQUEST));
+        // 未知 purpose（zod enum）。
+        assert!(Command::from_json(&json!({
+            "type": "assets.import",
+            "purpose": "other",
+            "paths": ["C:/media/a.png"]
+        }))
+        .is_err());
+        // 全部失败 → import_failed（逐文件中文原因）。
+        let missing = root.join("missing.png");
+        let reply = app.handle_json(&json!({
+            "type": "assets.import",
+            "paths": [missing.to_string_lossy()]
+        }));
+        assert_eq!(reply.code.as_deref(), Some("import_failed"));
+        assert!(reply
+            .error
+            .as_deref()
+            .is_some_and(|text| text.contains("missing.png：找不到这个文件")));
+        // 删除 id 必须是 uuid（zod）。
+        let reply = app.handle_json(&json!({"type": "assets.delete", "id": "not-a-uuid"}));
+        assert_eq!(reply.code.as_deref(), Some(CODE_INVALID_REQUEST));
+        // 删除不存在的素材 → asset_missing。
+        let reply = app.handle_json(&json!({
+            "type": "assets.delete",
+            "id": "123e4567-e89b-42d3-a456-426614174000"
+        }));
+        assert_eq!(reply.code.as_deref(), Some("asset_missing"));
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -10,10 +10,16 @@
 //! `--screenshot` 模式：渲染指定屏幕到窗口（默认 1600×1000）后，用
 //! Windows API（PrintWindow/BitBlt）截取客户区 PNG 并退出；供逐像素对比
 //! （`pxdiff`）验收管线使用。
+//!
+//! 交互模式：`Esc` 关闭窗口，`F1` 打开/收起开发面板；屏幕本身用 `--screen` 的
+//! 初始值，点击已绘制侧栏项切屏、点击顶栏右上三键最小化/最大化(还原)/关闭
+//! （命中表见 `shell_nav`，不新增任何绘制）。截图模式不注册导航，`--screen`
+//! 仍然直接决定渲染目标。
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
 use too_desktop_egui::{capture, screens, theme};
 
 /// 品牌图标（窗口 / 任务栏），原版 PNG 直引仓库 resources/branding/。
@@ -47,7 +53,13 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --media-bench <文件>   纯解码基准：输出 probe/open/首帧/解码 fps/p50/p95 JSON
   --media-bench-frames <n> 基准最多解码 n 帧（缺省整段）
   --list-screens         列出全部屏幕 id
-  --help, -h             显示本帮助";
+  --help, -h             显示本帮助
+
+交互模式按键:
+  Esc                     关闭窗口
+  F1                      打开 / 收起开发面板（屏幕切换、截图）
+  侧栏项                  点击切屏（角色/AI 创作/演出工作室/聊天/设置）
+  顶栏右上三键            最小化 / 最大化(还原) / 关闭（原版 titleBarOverlay 区域）";
 
 #[derive(Debug, Default)]
 struct Cli {
@@ -193,7 +205,9 @@ const REF_SIZE_PX: (u32, u32) = (2000, 1250);
 /// egui 桌面壳。
 struct ShellApp {
     theme: theme::Theme,
-    current: &'static screens::ScreenDef,
+    /// 当前屏幕（导航状态）。启动值来自 `--screen`，缺省 `screens::default_screen()`
+    /// （= `chat`，见 README「交互模式默认缺省 chat」）；截图模式不响应导航。
+    current_screen: &'static screens::ScreenDef,
     screenshot: Option<PathBuf>,
     frame_count: u32,
     captured: bool,
@@ -204,6 +218,8 @@ struct ShellApp {
     ref_geometry_locked: bool,
     /// Windows：从 exe 内嵌 TooDesktop.ico 取系统尺寸 HICON，保持与 Electron 一致。
     exact_window_icon: Option<icon::ExactWindowIcon>,
+    /// 交互模式：浮动开发面板是否展开（F1 切换；默认收起，避免遮住侧栏/顶栏命中区）。
+    dev_panel_open: bool,
 }
 
 impl ShellApp {
@@ -249,7 +265,7 @@ impl ShellApp {
                     path.display(),
                     size.width,
                     size.height,
-                    self.current.id,
+                    self.current_screen.id,
                     self.skia.frames()
                 );
                 self.captured = true;
@@ -258,6 +274,119 @@ impl ShellApp {
             Err(e) => {
                 eprintln!("screenshot failed: {e}");
                 std::process::exit(3);
+            }
+        }
+    }
+
+    /// 应用一次外壳命中（侧栏切屏或窗口三键）。
+    fn apply_shell_hit(&mut self, ctx: &egui::Context, hit: ShellHit) {
+        match hit {
+            ShellHit::Sidebar(item) => self.navigate(ctx, item),
+            ShellHit::Window(WindowControl::Minimize) => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
+            // egui 0.37 没有 `ToggleMaximized`：读当前视口状态后发 `Maximized(!state)`，
+            // 等价于原版最大化/还原双向键。
+            ShellHit::Window(WindowControl::MaximizeRestore) => {
+                let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+            }
+            ShellHit::Window(WindowControl::Close) => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+
+    /// 侧栏切屏：命中表里的目标屏直接重绘目标屏；未迁移项只回执，不改当前屏。
+    fn navigate(&mut self, ctx: &egui::Context, item: NavItem) {
+        let Some(target) = item.screen_id() else {
+            self.status = format!(
+                "侧栏「{}」：{}",
+                item.label(),
+                item.unavailable_reason().unwrap_or("本轮没有对应屏幕")
+            );
+            ctx.request_repaint();
+            return;
+        };
+        let def = screens::find_screen(target).expect("命中表里的屏幕均已注册");
+        if def.id != self.current_screen.id {
+            self.current_screen = def;
+            self.status = format!("侧栏「{}」→ 屏幕 {}「{}」", item.label(), def.id, def.label);
+            ctx.request_repaint();
+        }
+    }
+
+    /// 浮动开发面板（F1）：屏幕切换、状态回执、窗口截图。只在交互模式显示。
+    fn show_dev_panel(&mut self, ctx: &egui::Context) {
+        if !self.dev_panel_open {
+            return;
+        }
+        let current_id = self.current_screen.id;
+        let status = self.status.clone();
+        let theme = &self.theme;
+        let mut open = true;
+        let mut next_screen: Option<&'static screens::ScreenDef> = None;
+        let mut capture_clicked = false;
+
+        egui::Window::new("开发面板")
+            .open(&mut open)
+            .default_pos([260.0, 64.0])
+            .default_width(320.0)
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new("屏幕切换 / 像素验收")
+                        .size(theme.typography.sizes.sm)
+                        .color(theme.colors.text_secondary.to_egui()),
+                );
+                ui.add_space(theme.spacing.sm);
+                for def in screens::SCREENS {
+                    let selected = def.id == current_id;
+                    if ui
+                        .selectable_label(selected, format!("{}  ({})", def.label, def.id))
+                        .on_hover_text(def.note)
+                        .clicked()
+                    {
+                        next_screen = Some(def);
+                    }
+                }
+                ui.add_space(theme.spacing.sm);
+                ui.separator();
+                ui.label(
+                    egui::RichText::new(status)
+                        .size(theme.typography.sizes.xs)
+                        .color(theme.colors.text_muted.to_egui()),
+                );
+                ui.add_space(theme.spacing.sm);
+                if ui.button("截取当前屏幕 PNG").clicked() {
+                    capture_clicked = true;
+                }
+                ui.label(
+                    egui::RichText::new("Esc 关闭窗口 · F1 收起本面板 · 侧栏与顶栏右上三键可点击")
+                        .size(theme.typography.sizes.xs)
+                        .color(theme.colors.text_muted.to_egui()),
+                );
+            });
+
+        // egui 窗口右上角的关闭按钮会把 `open` 置 false。
+        self.dev_panel_open = open;
+        if let Some(def) = next_screen {
+            if def.id != self.current_screen.id {
+                self.current_screen = def;
+                self.status = format!("开发面板 → 屏幕 {}「{}」", def.id, def.label);
+                ctx.request_repaint();
+            }
+        }
+        if capture_clicked {
+            let path = PathBuf::from(format!("out/capture-{}.png", self.current_screen.id));
+            match capture::capture_main_window_png(&path) {
+                Ok(size) => {
+                    self.status =
+                        format!("已截取 {} ({}x{})", path.display(), size.width, size.height);
+                }
+                Err(e) => {
+                    self.status = format!("截图失败: {e}");
+                }
             }
         }
     }
@@ -273,8 +402,6 @@ impl eframe::App for ShellApp {
         }
         let ctx = ui.ctx().clone();
         let screenshot_mode = self.screenshot.is_some();
-        let current = self.current;
-        let theme = &self.theme;
 
         // 截图模式：把 egui 的缩放钉到 125%，客户区钉到 2000×1250 设备像素，
         // 使 `--screenshot` 的产物与 `docs/pixel-ref/*.png` 同坐标系（与采集机显示缩放无关）。
@@ -284,78 +411,46 @@ impl eframe::App for ShellApp {
             self.ref_geometry_locked = true;
         }
 
+        // 键盘：Esc 关闭窗口；F1 打开/收起浮动开发面板。
+        // 截图模式不接键盘，避免干扰采集（采集期间也没有用户输入）。
         if !screenshot_mode {
-            egui::Panel::left("screen-switcher")
-                .resizable(true)
-                .default_size(220.0)
-                .show(ui, |ui| {
-                    ui.heading("屏幕切换（开发面板）");
-                    ui.add_space(theme.spacing.sm);
-                    ui.label(
-                        egui::RichText::new("像素级复刻验收：选择屏幕后可用 --screenshot 截图对比")
-                            .size(theme.typography.sizes.xs)
-                            .color(theme.colors.text_muted.to_egui()),
-                    );
-                    ui.add_space(theme.spacing.md);
-                    for def in screens::SCREENS {
-                        let selected = def.id == current.id;
-                        if ui
-                            .selectable_label(selected, format!("{}  ({})", def.label, def.id))
-                            .on_hover_text(def.note)
-                            .clicked()
-                        {
-                            self.current = def;
-                        }
-                    }
-                    ui.add_space(theme.spacing.lg);
-                    ui.separator();
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "命令行: too-desktop-egui --screenshot out.png --screen {}",
-                            self.current.id
-                        ))
-                        .monospace()
-                        .size(theme.typography.sizes.xs)
-                        .color(theme.colors.text_secondary.to_egui()),
-                    );
-                });
+            if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            if ctx.input(|input| input.key_pressed(egui::Key::F1)) {
+                self.dev_panel_open = !self.dev_panel_open;
+            }
+        }
 
-            egui::Panel::bottom("status-bar").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(&self.status)
-                            .size(theme.typography.sizes.xs)
-                            .color(theme.colors.text_muted.to_egui()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("截取当前屏幕 PNG").clicked() {
-                            let path =
-                                PathBuf::from(format!("out/capture-{}.png", self.current.id));
-                            match capture::capture_main_window_png(&path) {
-                                Ok(size) => {
-                                    self.status = format!(
-                                        "已截取 {} ({}x{})",
-                                        path.display(),
-                                        size.width,
-                                        size.height
-                                    );
-                                }
-                                Err(e) => {
-                                    self.status = format!("截图失败: {e}");
-                                }
-                            }
-                        }
-                    });
-                });
+        let current = self.current_screen;
+        let mut shell_hit = None;
+        {
+            let theme = &self.theme;
+            egui::CentralPanel::default().show(ui, |ui| {
+                if !screenshot_mode {
+                    // `CentralPanel` 默认有 8pt 内边距；顶栏 y=0..44 与关闭键 x 到 1600
+                    // 的命中区会被裁掉。这里只把**交互模式**的 egui 裁剪扩到整窗——
+                    // 不新增任何绘制，截图模式不受影响。
+                    ui.set_clip_rect(ctx.content_rect());
+                }
+                // 屏幕绘制与改动前完全一致：导航只在绘制之后注册不可见命中区。
+                screens::render_screen(ui, theme, current, &self.skia);
+                if !screenshot_mode {
+                    // 侧栏切屏 + 标题栏三键（命中表见 `shell_nav`）。
+                    shell_hit = shell_nav::interact(ui, current.id);
+                    // 「设置 → 模型」的三个真实按钮（打开模型文件夹 / 重新检测 / 开始下载）。
+                    // 只做不可见命中区，不参与绘制。
+                    too_desktop_egui::settings_models::interact(ui, current.id);
+                }
             });
         }
 
-        egui::CentralPanel::default().show(ui, |ui| {
-            screens::render_screen(ui, theme, current, &self.skia);
-            // 「设置 → 模型」的三个真实按钮（打开模型文件夹 / 重新检测 / 开始下载）。
-            // 只做不可见命中区，不参与绘制；截图模式没有点击事件，像素不受影响。
-            too_desktop_egui::settings_models::interact(ui, current.id);
-        });
+        if let Some(hit) = shell_hit {
+            self.apply_shell_hit(&ctx, hit);
+        }
+        if !screenshot_mode {
+            self.show_dev_panel(&ctx);
+        }
 
         if screenshot_mode {
             // 截图模式下持续请求重绘，直到采集完成。
@@ -562,7 +657,6 @@ fn main() -> eframe::Result<()> {
     };
 
     let screenshot = cli.screenshot.clone();
-    let screenshot_mode = screenshot.is_some();
     eframe::run_native(
         "TooDesktop",
         native_options,
@@ -571,28 +665,30 @@ fn main() -> eframe::Result<()> {
             for w in &apply_report.font_warnings {
                 eprintln!("[theme] {w}");
             }
-            let status = format!(
+            let mut status = format!(
                 "主题「{}」已应用；字体告警 {} 条",
                 apply_report.theme_name,
                 apply_report.font_warnings.len()
             );
+            if screenshot.is_none() {
+                status.push_str(" · F1 开发面板 · Esc 关闭窗口");
+                eprintln!("[shell] 交互模式：侧栏切屏已启用；Esc 关闭窗口，F1 打开/收起开发面板。");
+            }
             // 窗口/任务栏最终图标：Windows 从 exe 内嵌 TooDesktop.ico 按系统尺寸取帧，
             // 与 Electron 的 icon 加载路径一致；失败时保留 with_icon 的 PNG 图标。
             let exact_window_icon = icon::exact_window_icon_from(&cc);
             Ok(Box::new(ShellApp {
                 theme: theme_tokens,
-                current,
+                current_screen: current,
                 screenshot,
                 frame_count: 0,
                 captured: false,
                 status,
-                skia: if screenshot_mode {
-                    too_desktop_egui::skia_painter::live::SkiaHost::full_window()
-                } else {
-                    too_desktop_egui::skia_painter::live::SkiaHost::default()
-                },
+                // 交互/截图都覆盖整窗：屏幕绘制用绝对 CSS 坐标（0,0 在客户区左上角）。
+                skia: too_desktop_egui::skia_painter::live::SkiaHost::full_window(),
                 ref_geometry_locked: false,
                 exact_window_icon,
+                dev_panel_open: false,
             }))
         }),
     )

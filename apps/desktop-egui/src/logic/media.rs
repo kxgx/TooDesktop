@@ -35,7 +35,9 @@ mod thumbnail;
 pub use player::{bench_decode, BenchReport, PlayerOptions, PlayerStatus, VideoFrame, VideoPlayer};
 pub use probe::{probe, probe_with_tools, MediaProbe};
 pub use runtime::{locate_ffmpeg, FfmpegSource, FfmpegTools};
-pub use thumbnail::{thumbnail, thumbnail_with_options, RgbaFrame, ThumbnailOptions};
+pub use thumbnail::{
+    thumbnail, thumbnail_with_options, thumbnail_with_tools, RgbaFrame, ThumbnailOptions,
+};
 
 use std::fmt;
 use std::path::Path;
