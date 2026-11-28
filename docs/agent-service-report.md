@@ -200,7 +200,7 @@ cargo fmt --check                       → 0 diff
 cargo check --all-targets               → 0 warning / 0 error
 ```
 
-全仓 `cargo test` 结果（如实记录）：**628 passed / 2 failed / 10 ignored**（lib 640 项）。
+全仓 `cargo test` 结果（当时如实记录）：**628 passed / 2 failed / 10 ignored**（lib 640 项）。
 2 个失败均为**与本任务无关的既有托盘图标用例**
 （`tray::tests::extract_icon_ex_frames_are_32_and_16`、
 `tray::tests::ico_frames_match_brand_pngs_within_measured_baseline`）：`ExtractIconExW`
@@ -330,9 +330,12 @@ foreach ($s in 'chat','wardrobe','show-editor','creation-canvas','settings-model
    才能恢复聊天屏（本轮未做 `assistant.open` 等 history 恢复命令，属后续工作）。
 6. **动作/语音/扩展**：`play_action` 没有动作列表、`ask_user` 没有提问账本、扩展 UI 未适配，
    均按上游缺失端口文案拒绝；语音聊天不在本任务。
-7. **整进程全量测试的既有托盘 flake**：见 §8.1；与本任务改动无关，单独运行托盘模块 11/11
+7. **整进程全量测试的托盘用例失败（已定位并修复）**：根因不是环境 flake，而是 `capture::client_size` 调用 `SetProcessDpiAwarenessContext` 污染了进程级 DPI 状态，导致同进程 `ExtractIconExW` 返回空的 small 句柄；该调用已删除（`d55042d`），修复后托盘模块 11/11、lib 630 passed / 0 failed、全仓 657 passed / 0 failed / 27 ignored
    通过。若 CI 要求整进程全绿，需要在测试基础设施层隔离 GDI/图标句柄（不属于 P8 范围）。
 8. **`AgentRuntime` 启动时打开第二个 Store 连接**（WAL 允许）：用于桌面工具端口；
    ShellApp 自己的窗口状态 Store 仍在。构造不 spawn 侧车，但会创建 `characters/` 目录
    （`CharacterLibrary::new` 的既有行为）。如果要求“交互启动也零文件副作用”，可把
    `StoreDesktop`/`CharacterLibrary` 改成首次使用才打开。
+
+
+> **计数更新（复审修复后，`d55042d`）**：§8.1 的「628 passed / 2 failed」是修复前快照；根因已定位为 `capture` 测试污染进程 DPI 状态（`ExtractIconExW` small 句柄变 NULL）并已修复。最终实测：lib **630 passed / 10 ignored**、全仓 **657 passed / 0 failed / 27 ignored**；CI run 46180823284 全绿。

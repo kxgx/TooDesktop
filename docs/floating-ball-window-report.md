@@ -344,3 +344,4 @@ $env:TOO_DATA_DIR = (Resolve-Path 'target\fbw-smoke-data').Path
 ```
 
 证据目录：`apps/desktop-egui/out/floating-ball-window/`。
+> **时效说明**：本报告完成于 `deacdb1` 前后；其后 `d55042d` 修复了捕获模块的 DPI 状态污染与成果排序，最终实测 lib **630 passed**、全仓 **657 passed**（本报告 §5 的 589 为当时快照）。
