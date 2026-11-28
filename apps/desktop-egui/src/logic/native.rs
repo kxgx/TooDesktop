@@ -1324,14 +1324,17 @@ mod tests {
     #[test]
     #[ignore = "会启动真实 too-desktop-runtime.exe；手工验证记录见 docs/p4a-native-playback-report.md"]
     fn real_runtime_starts_probes_and_closes() {
-        let executable = runtime_path()
-            .or_else(|| {
-                let candidate = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-                    "../../native/desktop-runtime/target/x86_64-pc-windows-gnullvm/release/too-desktop-runtime.exe",
-                );
-                candidate.is_file().then_some(candidate)
-            })
-            .expect("找不到真实运行器；请先构建 native/desktop-runtime");
+        // CI/无运行器的机器上跳过而不是失败：该用例验证真实链路，需要先构建
+        // native/desktop-runtime 或显式设置 TOO_DESKTOP_RUNTIME。
+        let Some(executable) = runtime_path().or_else(|| {
+            let candidate = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../../native/desktop-runtime/target/x86_64-pc-windows-gnullvm/release/too-desktop-runtime.exe",
+            );
+            candidate.is_file().then_some(candidate)
+        }) else {
+            eprintln!("跳过：未找到真实运行器（请先构建 native/desktop-runtime）");
+            return;
+        };
         eprintln!("runtime = {}", executable.display());
         let client = NativeClient::open_exe(&executable).expect("启动原生运行器");
         eprintln!("events = {:?}", client.take_events());

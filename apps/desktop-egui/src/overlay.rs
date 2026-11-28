@@ -1961,6 +1961,11 @@ mod tests {
     #[test]
     #[ignore = "需要真实桌面：会打开透明覆盖窗口并截屏"]
     fn overlay_alpha_composites_on_desktop() {
+        // CI 等无交互式桌面的环境默认跳过（避免 “无法建窗口/截图失败” 式假失败）。
+        if std::env::var_os("TOO_OVERLAY_TEST").is_none() {
+            eprintln!("跳过：需要交互式桌面；设 TOO_OVERLAY_TEST=1 运行");
+            return;
+        }
         let fixture =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/alpha-vp9-720p.webm");
         assert!(fixture.is_file(), "缺少测试素材 {}", fixture.display());

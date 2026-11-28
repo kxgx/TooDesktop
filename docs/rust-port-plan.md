@@ -549,6 +549,36 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 | 测试点 | ZIP 路径穿越/限额（对齐 `archive.ts` 与 too-core 的 `unsafe_path`）；草稿/发布不可变性；Matter.js 场景黄金帧（同一输入逐帧对比）；H3 安装续传/许可门（`architecture.md:182`）；中断任务标记（`store.ts:446-450`） |
 | 退出条件 | 编辑器可完成“插入视频→加动作→保存→发布→演出”；AI 创作项目可保存/提交/取消；物理外观与参考一致（像素/位置阈值内） |
 
+> **状态（logic-p5a，2026-11-28）**：P5a（作品包 ZIP 导入/导出、时间线/动作编辑纯逻辑、
+> `event.package.*` 命令接线）✅。详见 `docs/p5a-archive-editing-report.md`。
+> P5 其余部分（`animation`/`rigid-scene` 物理、AI 创作）由 P5b/P5c 记录。
+
+| P5a 交付 | 状态 |
+|---|---|
+| `logic/archive.rs`：ZIP v1/v2 打包/解包、清单/版本、中央目录重复检测、路径安全、65 条目/16 MiB/8 GiB 限额、SHA-256、ZIP64、临时目录、ID 重建、原子事务、探测端口 | ✅（6 单测 + 8 集成用例） |
+| `logic/editing.rs` + 8 子模块：坐标/区域/鼠标/动作/轨道/窗口预览/视频片段/契约校验 + 编辑器纯事务（增删改、复制、新增、运动预设） | ✅（34 单测；与 TS 逐函数黄金 56 组 286 条） |
+| 双向互读：真实 TS `EventPackageService` 导出 v1/v2 fixture → Rust 导入；Rust 导出包 → Node 用 TS `EventPackageService` 导入校验 | ✅（TS 读 Rust：v1 12 项、v2 21 项断言全过） |
+| 命令：`event.package.export/import/cancel`（strict，不接受渲染进程路径）+ `PackagePort`（对话框/探测） | ✅（2 个命令接线用例） |
+| 测试/格式 | ✅ 默认测试不 spawn；P5a 新增 45 用例；`cargo fmt --check` 0 diff；全树 `cargo test` 全绿 |
+| 像素 | ✅ `--skia-card` 912；10 屏离屏与既有基线逐项相同（见报告 §7.3） |
+| 遗留 | ⬜ 内置包导入/升级（首启目录）、音频素材探测、进度/取消回传 UI、GUI 文件对话框、`actionCandidates`（依赖 P5b 物理） |
+
+> **状态（logic-p5b，2026-11-28）**：P5b（AI 创作逻辑层：工程模型 + 节点图编译 + 生成后端接口 +
+> Store 持久化 + 命令接线）✅（**P5b 范围** 73 个默认单测 + 3 个命令接线集成用例全绿；
+> 1 个真实 ComfyUI 环回用例按环境记录跳过；全树最终验证由 lead 在并发代理收口后统一执行）。
+> 详见 `docs/p5b-generation-report.md`。
+
+| P5b 交付 | 状态 |
+|---|---|
+| `logic/generation.rs` + 子模块：项目/节点/边/端口/参数（serde 内部 tag 对齐 contracts）、工程校验 | ✅（10 用例） |
+| 图算法：稳定拓扑/循环/上游收集/连接规划/能力切换/复制分支 + `GenerationPlan` 整图编译 | ✅（12 用例） |
+| 编排：队列/状态机/进度/注意事件/取消/关闭 + `ScheduledGenerationBackend` 推理资源租约 | ✅（15 用例） |
+| ComfyUI 后端：`std::net::TcpStream` 环回 HTTP（system_stats/prompt/history/queue/interrupt）、工作流编译、结果导入 | ✅（11 用例：10 默认 + 1 `#[ignore]` 真实环回） |
+| H3 运行时/权重仓库：内嵌 `config/h3-*.json`、真实回执/许可/状态检查、安装计划 + too-core CLI 桥 | ✅（10 用例） |
+| Store：`generation_projects` / `generation_jobs` 读写（schema 7 不变）+ 中断任务恢复 | ✅（4 用例） |
+| 命令：`generation.project.save/delete/list`、`generation.generate`（别名 `generation.start`）、`generation.cancel` | ✅（3 集成用例） |
+| 未做 | 真实 ComfyUI 进程启动/监督、H3 权重下载执行、视频合成、WebSocket 采样进度、`Snapshot` 扩展与画布 UI 接线 |
+
 ### P6 — 角色、记忆与聊天域（Pi 仍留 Node）
 
 | 项 | 内容 |

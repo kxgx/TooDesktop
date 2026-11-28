@@ -27,6 +27,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::assets::AssetService;
+use super::generation::{
+    DefaultOutputImport, GenerationEvent, GenerationJob, GenerationProject, GenerationRuntime,
+};
 use super::playback::{MediaRuntime, PlaceholderVideoSurface, PlaybackController, SystemClock};
 use super::store::contracts::CODE_INVALID_REQUEST;
 use super::store::contracts::{
@@ -1019,6 +1022,148 @@ pub struct EventPublishArgs {
     pub spec: Value,
 }
 
+/// `generation.project.save`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationProjectSaveArgs {
+    /// AI 创作工程（`generationProjectSchema`）。
+    pub project: GenerationProject,
+}
+
+/// `generation.project.delete`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationProjectDeleteArgs {
+    /// 工程 id（uuid）。
+    pub id: String,
+}
+
+/// `generation.generate`（TS 里叫 `generation.start`，P5b 两个名字都接受）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationStartArgs {
+    /// 工程。
+    pub project: GenerationProject,
+    /// 生成节点 id（uuid）。
+    pub node_id: String,
+}
+
+/// `generation.cancel`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationCancelArgs {
+    /// 任务 id（uuid）。
+    pub job_id: String,
+}
+
+/// `event.package.export`（P5a）：只允许来源 + 作品/版本 id，路径由主进程对话框决定。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EventPackageExportArgs {
+    /// 来源（`draft` / `published`）。
+    pub source: super::archive::PackageSource,
+    /// 作品 id 或发布版本 id。
+    pub id: String,
+}
+
+// ---------------------------------------------------------------------------
+// 作品包端口（P5a）
+// ---------------------------------------------------------------------------
+
+/// 作品包的文件选择与素材探测端口（Electron `EventPackagePort` 的等价物）。
+///
+/// 文件对话框属于窗口/主进程层；逻辑层只接受返回值。默认实现
+/// [`NoDialogPackagePort`] 不弹对话框（返回 `None` → 命令返回 `{cancelled:true}`），
+/// 但探测仍走真实 ffprobe/ffmpeg，供打包好的应用使用。
+pub trait PackagePort: Send + Sync {
+    /// 保存对话框：返回目标路径（`None` = 用户取消）。
+    fn save(&self, suggested_name: &str) -> Option<std::path::PathBuf>;
+    /// 打开对话框：返回包路径（`None` = 用户取消）。
+    fn open(&self) -> Option<std::path::PathBuf>;
+    /// 探测已落盘的素材（导入时生成尺寸/时长/缩略图）。
+    fn probe(
+        &self,
+        path: &Path,
+        kind: super::assets::AssetKind,
+    ) -> Result<super::assets::ProbeInfo, StoreError>;
+}
+
+/// 默认端口：没有窗口层对话框；探测用真实媒体组件。
+pub struct NoDialogPackagePort;
+
+impl PackagePort for NoDialogPackagePort {
+    fn save(&self, _suggested_name: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    fn open(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    fn probe(
+        &self,
+        path: &Path,
+        kind: super::assets::AssetKind,
+    ) -> Result<super::assets::ProbeInfo, StoreError> {
+        super::assets::probe(path, kind)
+    }
+}
+
+impl PackagePort for std::sync::Arc<dyn PackagePort> {
+    fn save(&self, suggested_name: &str) -> Option<std::path::PathBuf> {
+        (**self).save(suggested_name)
+    }
+
+    fn open(&self) -> Option<std::path::PathBuf> {
+        (**self).open()
+    }
+
+    fn probe(
+        &self,
+        path: &Path,
+        kind: super::assets::AssetKind,
+    ) -> Result<super::assets::ProbeInfo, StoreError> {
+        (**self).probe(path, kind)
+    }
+}
+
+/// 把 [`PackagePort`] 适配成 archive 的探测端口。
+struct PackagePortProbe<'a> {
+    port: &'a dyn PackagePort,
+}
+
+impl super::archive::PackageProbe for PackagePortProbe<'_> {
+    fn probe(
+        &self,
+        path: &Path,
+        kind: super::assets::AssetKind,
+    ) -> Result<super::assets::ProbeInfo, StoreError> {
+        self.port.probe(path, kind)
+    }
+}
+
+/// 作品包操作观察者：阶段透传 + 取消标志（`event.package.cancel`）。
+struct PackageCancelObserver {
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl super::archive::PackageObserver for PackageCancelObserver {
+    fn stage(&self, _stage: &str, _progress: f64) {}
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// 作品包操作的互斥守卫（Drop 时清空 busy 标志）。
+struct PackageBusyGuard(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for PackageBusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// P2 命令子集（字段与 `contracts/index.ts:230-301` 对应）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type")]
@@ -1086,6 +1231,30 @@ pub enum Command {
     /// 发布演出。
     #[serde(rename = "event.publish")]
     EventPublish(EventPublishArgs),
+    /// 导出作品包（P5a）。
+    #[serde(rename = "event.package.export")]
+    EventPackageExport(EventPackageExportArgs),
+    /// 导入作品包（P5a）。
+    #[serde(rename = "event.package.import")]
+    EventPackageImport,
+    /// 取消当前作品包操作（P5a）。
+    #[serde(rename = "event.package.cancel")]
+    EventPackageCancel,
+    /// 保存 AI 创作工程。
+    #[serde(rename = "generation.project.save")]
+    GenerationProjectSave(GenerationProjectSaveArgs),
+    /// 删除 AI 创作工程。
+    #[serde(rename = "generation.project.delete")]
+    GenerationProjectDelete(GenerationProjectDeleteArgs),
+    /// 列出 AI 创作工程。
+    #[serde(rename = "generation.project.list")]
+    GenerationProjectList,
+    /// 提交生成任务（TS 名为 `generation.start`）。
+    #[serde(rename = "generation.generate")]
+    GenerationGenerate(GenerationStartArgs),
+    /// 取消生成任务。
+    #[serde(rename = "generation.cancel")]
+    GenerationCancel(GenerationCancelArgs),
 }
 
 impl Command {
@@ -1149,6 +1318,31 @@ impl Command {
             "draft.save" => Ok(Command::DraftSave(args!(DraftSaveArgs))),
             "draft.delete" => Ok(Command::DraftDelete(args!(DraftDeleteArgs))),
             "event.publish" => Ok(Command::EventPublish(args!(EventPublishArgs))),
+            "event.package.export" => {
+                Ok(Command::EventPackageExport(args!(EventPackageExportArgs)))
+            }
+            "event.package.import" => {
+                require_no_extra(&map, "event.package.import")?;
+                Ok(Command::EventPackageImport)
+            }
+            "event.package.cancel" => {
+                require_no_extra(&map, "event.package.cancel")?;
+                Ok(Command::EventPackageCancel)
+            }
+            "generation.project.save" => Ok(Command::GenerationProjectSave(args!(
+                GenerationProjectSaveArgs
+            ))),
+            "generation.project.delete" => Ok(Command::GenerationProjectDelete(args!(
+                GenerationProjectDeleteArgs
+            ))),
+            "generation.project.list" => {
+                require_no_extra(&map, "generation.project.list")?;
+                Ok(Command::GenerationProjectList)
+            }
+            "generation.generate" | "generation.start" => {
+                Ok(Command::GenerationGenerate(args!(GenerationStartArgs)))
+            }
+            "generation.cancel" => Ok(Command::GenerationCancel(args!(GenerationCancelArgs))),
             other => Err(invalid_request(&format!("不支持的命令 {other}"))),
         }
     }
@@ -1212,6 +1406,14 @@ impl Reply {
 pub struct Application {
     store: Store,
     playback: PlaybackController,
+    /// AI 创作生成服务（P5b：队列/后端/运行时状态）。
+    generation: GenerationRuntime,
+    /// 作品包文件对话框/探测端口（P5a）。
+    package_port: std::sync::Arc<dyn PackagePort>,
+    /// 当前作品包操作的取消标志。
+    package_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// 同一时间只允许一个作品包操作。
+    package_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Application {
@@ -1223,9 +1425,14 @@ impl Application {
     /// 按显式选项打开（无媒体宿主）。
     pub fn open_with(root: impl AsRef<Path>, options: StoreOptions) -> Result<Self, StoreError> {
         let store = Store::open_with(root, options)?;
+        let generation = GenerationRuntime::for_data_dir(store.root());
         Ok(Self {
             store,
             playback: PlaybackController::state_only(),
+            generation,
+            package_port: std::sync::Arc::new(NoDialogPackagePort),
+            package_cancel: Default::default(),
+            package_busy: Default::default(),
         })
     }
 
@@ -1259,7 +1466,37 @@ impl Application {
 
     /// 用现成 Store + 播放命令层构造（测试注入假宿主）。
     pub fn with_playback(store: Store, playback: PlaybackController) -> Self {
-        Self { store, playback }
+        let generation = GenerationRuntime::for_data_dir(store.root());
+        Self {
+            store,
+            playback,
+            generation,
+            package_port: std::sync::Arc::new(NoDialogPackagePort),
+            package_cancel: Default::default(),
+            package_busy: Default::default(),
+        }
+    }
+
+    /// 注入生成服务（测试用假后端）。
+    pub fn with_generation(
+        store: Store,
+        playback: PlaybackController,
+        generation: GenerationRuntime,
+    ) -> Self {
+        let mut application = Self::with_playback(store, playback);
+        application.generation = generation;
+        application
+    }
+
+    /// 注入作品包端口（窗口层文件对话框 / 测试假端口）。
+    pub fn with_package_port(mut self, port: std::sync::Arc<dyn PackagePort>) -> Self {
+        self.package_port = port;
+        self
+    }
+
+    /// 替换作品包端口。
+    pub fn set_package_port(&mut self, port: std::sync::Arc<dyn PackagePort>) {
+        self.package_port = port;
     }
 
     /// Store（测试/诊断）。
@@ -1285,6 +1522,28 @@ impl Application {
     /// 播放命令层（可变）。
     pub fn controller_mut(&mut self) -> &mut PlaybackController {
         &mut self.playback
+    }
+
+    /// AI 创作生成服务（P5b）。
+    pub fn generation(&self) -> &GenerationRuntime {
+        &self.generation
+    }
+
+    /// AI 创作生成服务（可变）。
+    pub fn generation_mut(&mut self) -> &mut GenerationRuntime {
+        &mut self.generation
+    }
+
+    /// 同步执行下一条排队生成任务（P5b 不启动后台线程；UI 可在自己的节拍调用）。
+    pub fn generation_pump(
+        &mut self,
+        sink: &mut dyn FnMut(GenerationEvent),
+    ) -> Result<Option<GenerationJob>, super::generation::GenerationError> {
+        let Application {
+            store, generation, ..
+        } = self;
+        let importer = DefaultOutputImport { store };
+        generation.run_next(store, &importer, sink)
     }
 
     /// 当前阶段（首次命令前为 `None`）。
@@ -1456,7 +1715,94 @@ impl Application {
                 let published = self.store.publish(&args.spec)?;
                 Ok(serde_json::to_value(published).map_err(StoreError::invalid_data)?)
             }
+            Command::EventPackageExport(args) => self.package_export(args.source, &args.id),
+            Command::EventPackageImport => self.package_import(),
+            Command::EventPackageCancel => {
+                self.package_cancel
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(Value::Null)
+            }
+            Command::GenerationProjectSave(args) => {
+                let record = self.generation.save(&self.store, &args.project)?;
+                Ok(serde_json::to_value(record).map_err(StoreError::invalid_data)?)
+            }
+            Command::GenerationProjectDelete(args) => {
+                require_uuid(&args.id, "id")?;
+                self.generation.delete(&self.store, &args.id)?;
+                Ok(Value::Null)
+            }
+            Command::GenerationProjectList => {
+                Ok(serde_json::to_value(self.store.generation_projects()?)
+                    .map_err(StoreError::invalid_data)?)
+            }
+            Command::GenerationGenerate(args) => {
+                require_uuid(&args.node_id, "nodeId")?;
+                let job = self
+                    .generation
+                    .submit(&self.store, &args.project, &args.node_id)?;
+                Ok(serde_json::to_value(job).map_err(StoreError::invalid_data)?)
+            }
+            Command::GenerationCancel(args) => {
+                require_uuid(&args.job_id, "jobId")?;
+                let job = self.generation.cancel(&self.store, &args.job_id)?;
+                Ok(serde_json::to_value(job).map_err(StoreError::invalid_data)?)
+            }
         }
+    }
+
+    /// 占用作品包操作槽（同一时间只允许一个）。
+    fn begin_package_operation(&self) -> Result<PackageBusyGuard, StoreError> {
+        if self
+            .package_busy
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(StoreError::new(
+                CODE_BUSY,
+                "请等待当前作品包操作完成，或先取消",
+            ));
+        }
+        self.package_cancel
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        Ok(PackageBusyGuard(self.package_busy.clone()))
+    }
+
+    /// `event.package.export`：对话框 → 冻结版本 → 写包。
+    fn package_export(
+        &self,
+        source: super::archive::PackageSource,
+        id: &str,
+    ) -> Result<Value, StoreError> {
+        require_uuid(id, "id")?;
+        let _guard = self.begin_package_operation()?;
+        let suggested = super::archive::export_file_name(&self.store, source, id)
+            .map_err(|error| error.into_store())?;
+        let Some(destination) = self.package_port.save(&suggested) else {
+            return Ok(serde_json::json!({ "cancelled": true }));
+        };
+        let observer = PackageCancelObserver {
+            cancel: self.package_cancel.clone(),
+        };
+        let outcome =
+            super::archive::export_package(&self.store, source, id, &destination, &observer)
+                .map_err(|error| error.into_store())?;
+        Ok(outcome.to_json())
+    }
+
+    /// `event.package.import`：对话框 → 解包校验 → 事务导入。
+    fn package_import(&self) -> Result<Value, StoreError> {
+        let _guard = self.begin_package_operation()?;
+        let Some(path) = self.package_port.open() else {
+            return Ok(serde_json::json!({ "cancelled": true }));
+        };
+        let observer = PackageCancelObserver {
+            cancel: self.package_cancel.clone(),
+        };
+        let probe = PackagePortProbe {
+            port: self.package_port.as_ref(),
+        };
+        let outcome = super::archive::import_package(&self.store, &path, &probe, &observer)
+            .map_err(|error| error.into_store())?;
+        Ok(outcome.to_json())
     }
 }
 
@@ -2218,6 +2564,230 @@ mod tests {
         );
         assert!(calls.iter().any(|call| call == "stop"));
         drop(calls);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // ------------------------------------------------------------------
+    // P5a：作品包命令（虚拟文件对话框端口 + 假探测）
+    // ------------------------------------------------------------------
+
+    /// 测试用作品包端口：固定保存/打开路径 + 假媒体探测。
+    struct FakePackagePort {
+        save: PathBuf,
+        open: PathBuf,
+        probe: crate::logic::assets::ProbeInfo,
+    }
+
+    impl PackagePort for FakePackagePort {
+        fn save(&self, _suggested_name: &str) -> Option<PathBuf> {
+            Some(self.save.clone())
+        }
+
+        fn open(&self) -> Option<PathBuf> {
+            Some(self.open.clone())
+        }
+
+        fn probe(
+            &self,
+            _path: &Path,
+            _kind: crate::logic::assets::AssetKind,
+        ) -> Result<crate::logic::assets::ProbeInfo, StoreError> {
+            Ok(self.probe.clone())
+        }
+    }
+
+    /// 取消对话框的端口（`save`/`open` 返回 `None`）。
+    struct CancelledPackagePort;
+
+    impl PackagePort for CancelledPackagePort {
+        fn save(&self, _suggested_name: &str) -> Option<PathBuf> {
+            None
+        }
+
+        fn open(&self) -> Option<PathBuf> {
+            None
+        }
+
+        fn probe(
+            &self,
+            _path: &Path,
+            _kind: crate::logic::assets::AssetKind,
+        ) -> Result<crate::logic::assets::ProbeInfo, StoreError> {
+            unreachable!("取消对话框不会探测")
+        }
+    }
+
+    fn video_asset_row(store: &Store, id: &str, name: &str) {
+        let file = format!("{id}.mp4");
+        let path = store.root().join("assets").join(&file);
+        std::fs::create_dir_all(store.root().join("assets")).unwrap();
+        std::fs::write(&path, format!("P5A-{name}-{}", "y".repeat(512))).unwrap();
+        std::fs::write(
+            store.root().join("assets").join(format!("{id}.thumb.png")),
+            b"P5A-THUMB",
+        )
+        .unwrap();
+        store
+            .insert_asset(
+                id,
+                &file,
+                &json!({
+                    "id": id,
+                    "name": name,
+                    "kind": "video",
+                    "bytes": 512 + name.len() + 5,
+                    "width": 1280,
+                    "height": 720,
+                    "durationMs": 8000,
+                    "createdAt": crate::logic::store::contracts::now_iso(),
+                    "url": format!("too-asset://media/{id}"),
+                    "thumbnail": format!("too-asset://media/{id}/thumb"),
+                    "source": "import",
+                }),
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn event_package_commands_export_and_import_through_archive() {
+        let root = temp_dir("p5a-package");
+        let package = root.join("作品.toodesktop.zip");
+        let port = std::sync::Arc::new(FakePackagePort {
+            save: package.clone(),
+            open: package.clone(),
+            probe: crate::logic::assets::ProbeInfo {
+                width: 1280,
+                height: 720,
+                duration_ms: Some(8000),
+                thumbnail_png: b"P5A-IMPORTED-THUMB".to_vec(),
+            },
+        });
+        let source = Store::open_with(
+            root.join("source"),
+            StoreOptions {
+                refresh_copy: true,
+                ..StoreOptions::default()
+            },
+        )
+        .unwrap();
+        video_asset_row(&source, &image_id(), "P5a 命令素材.mp4");
+        let spec = json!({
+            "id": "cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa",
+            "name": "P5a 命令导出",
+            "assetId": image_id(),
+            "durationMs": 6000,
+            "fit": "contain",
+            "muted": true,
+            "actions": [
+                { "id": "dddddddd-dddd-4eee-8fff-aaaaaaaaaaaa", "kind": "show-desktop", "atMs": 0 }
+            ],
+        });
+        let published = source.publish(&spec).unwrap();
+        let mut exporting = Application::with_store(source).with_package_port(port.clone());
+        let reply = exporting.handle_json(&json!({
+            "type": "event.package.export",
+            "source": "published",
+            "id": published.revision_id,
+        }));
+        assert!(reply.ok, "{:?}", reply.error);
+        let data = reply.data.unwrap();
+        assert_eq!(data["cancelled"], json!(false));
+        assert_eq!(data["source"], json!("published"));
+        assert_eq!(data["name"], json!("P5a 命令导出"));
+        assert_eq!(
+            data["draftId"],
+            json!("cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa")
+        );
+        assert!(package.is_file());
+        drop(exporting);
+
+        // 导入到同一数据根下的新库。
+        let target = Store::open_with(
+            root.join("target"),
+            StoreOptions {
+                refresh_copy: true,
+                ..StoreOptions::default()
+            },
+        )
+        .unwrap();
+        let mut importing = Application::with_store(target).with_package_port(port);
+        let reply = importing.handle_json(&json!({ "type": "event.package.import" }));
+        assert!(reply.ok, "{:?}", reply.error);
+        let data = reply.data.unwrap();
+        assert_eq!(data["cancelled"], json!(false));
+        assert_eq!(data["source"], json!("published"));
+        assert!(is_uuid(data["draftId"].as_str().unwrap()));
+        assert!(is_uuid(data["revisionId"].as_str().unwrap()));
+        assert_ne!(
+            data["draftId"],
+            json!("cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa")
+        );
+        assert_eq!(importing.store().drafts(false).unwrap().len(), 1);
+        assert_eq!(importing.store().published(false).unwrap().len(), 1);
+        assert_eq!(importing.store().assets(false).unwrap().len(), 1);
+        // 命令结构严格：不接受渲染进程传路径。
+        let rejected = importing.handle_json(&json!({
+            "type": "event.package.export",
+            "source": "published",
+            "id": "cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa",
+            "path": "C:/private",
+        }));
+        assert!(!rejected.ok);
+        assert_eq!(rejected.code.as_deref(), Some("invalid_request"));
+        assert!(
+            importing
+                .handle_json(&json!({ "type": "event.package.cancel" }))
+                .ok
+        );
+        // 取消对话框 → `{cancelled:true}`，不是错误。
+        let cancel_store = Store::open_with(
+            root.join("cancel"),
+            StoreOptions {
+                refresh_copy: true,
+                ..StoreOptions::default()
+            },
+        )
+        .unwrap();
+        let mut cancelled = Application::with_store(cancel_store)
+            .with_package_port(std::sync::Arc::new(CancelledPackagePort));
+        let reply = cancelled.handle_json(&json!({ "type": "event.package.import" }));
+        assert!(reply.ok);
+        assert_eq!(reply.data.unwrap()["cancelled"], json!(true));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn event_package_busy_and_missing_event_errors() {
+        let root = temp_dir("p5a-package-busy");
+        let package = root.join("作品.toodesktop.zip");
+        let mut app = Application::open_with(
+            root.join("source"),
+            StoreOptions {
+                refresh_copy: true,
+                ..StoreOptions::default()
+            },
+        )
+        .unwrap();
+        app.set_package_port(std::sync::Arc::new(FakePackagePort {
+            save: package,
+            open: root.join("missing.toodesktop.zip"),
+            probe: crate::logic::assets::ProbeInfo {
+                width: 1,
+                height: 1,
+                duration_ms: Some(1),
+                thumbnail_png: Vec::new(),
+            },
+        }));
+        let reply = app.handle_json(&json!({
+            "type": "event.package.export",
+            "source": "draft",
+            "id": "cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa",
+        }));
+        assert!(!reply.ok);
+        assert_eq!(reply.code.as_deref(), Some("event_missing"));
+        let reply = app.handle_json(&json!({ "type": "event.package.import" }));
+        assert!(!reply.ok);
+        assert_eq!(reply.code.as_deref(), Some("invalid_event_package"));
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -14,6 +14,7 @@ pub mod floating_ball;
 mod galley_debug;
 pub mod logic;
 pub mod media_demo;
+pub mod mem_profile;
 pub mod music_mode;
 pub mod overlay;
 pub mod overlay_demo;

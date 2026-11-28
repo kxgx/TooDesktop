@@ -1,0 +1,360 @@
+{
+  "generator": "apps/desktop-egui/tools/p5a-event-package.mjs",
+  "appVersion": "0.1.2",
+  "media": {
+    "width": 1280,
+    "height": 720,
+    "durationMs": 8000,
+    "thumbnailBytes": 19
+  },
+  "draftV1": {
+    "file": "draft-v1.toodesktop.zip",
+    "bytes": 5533,
+    "sha256": "fbbaf4a86387ce9ea97b4504c9fafee98c8f8e77a2b37fa439d8cab61fed8012",
+    "manifest": {
+      "format": "toodesktop-event",
+      "version": 1,
+      "appVersion": "0.1.2",
+      "exportedAt": "2026-11-28T12:12:42.216Z",
+      "source": "draft",
+      "spec": {
+        "id": "d6cc307c-b908-47be-9f29-572bda4e44fa",
+        "name": "P5a 草稿 / 单素材",
+        "assetId": "bc7560ad-80ce-42fa-80fe-2010e2e78a78",
+        "durationMs": 6000,
+        "actions": [
+          {
+            "id": "cc500736-d8b5-439c-839e-ccf263f22106",
+            "atMs": 0,
+            "kind": "show-desktop"
+          },
+          {
+            "id": "12d767cc-2dd1-45a4-872a-919ca43f9f05",
+            "atMs": 500,
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 0.5,
+              "height": 1
+            },
+            "coordinateSpace": "primary",
+            "durationMs": 900,
+            "staggerMs": 70,
+            "order": "top-to-bottom",
+            "style": "gravity",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": false,
+            "motion": {
+              "preset": "drop",
+              "emitter": "directional",
+              "speed": 0.08,
+              "angleDeg": 90,
+              "spreadDeg": 8,
+              "gravity": 1.65,
+              "drag": 0.08,
+              "spin": 0.18,
+              "restitution": 0.18
+            }
+          },
+          {
+            "id": "2912802b-b8f0-4af2-8033-7299852c1be1",
+            "atMs": 3000,
+            "kind": "hide-icons"
+          },
+          {
+            "id": "574b3469-721a-4fb4-aa19-23fddd33e086",
+            "atMs": 5000,
+            "kind": "show-icons"
+          },
+          {
+            "id": "14c2dc68-6178-4671-9491-4bc3013defc8",
+            "atMs": 5500,
+            "kind": "restore-windows"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "a7b7057b-0c4d-4a14-a6f3-510499e61e1e",
+            "group": "windows",
+            "name": "桌面窗口 W1",
+            "locked": false
+          },
+          {
+            "id": "0490d55b-7afb-403d-a23f-4eff0068d80b",
+            "group": "animation",
+            "name": "图标动画 A1",
+            "locked": false
+          },
+          {
+            "id": "87052c57-d9ff-45cd-9e06-5c7f6aed5bbe",
+            "group": "icons",
+            "name": "图标显隐 I1",
+            "locked": true
+          }
+        ],
+        "fit": "contain",
+        "muted": false
+      },
+      "media": {
+        "id": "bc7560ad-80ce-42fa-80fe-2010e2e78a78",
+        "name": "a.mp4",
+        "file": "media.mp4",
+        "bytes": 4107,
+        "sha256": "9c41b64901e1aebccf366f825837f84c692b0cb7bd375b59cb844a8d2dff5ff6",
+        "previewBytes": 19,
+        "previewSha256": "f5b26d9f7c09c6662bcf95cfa30599b9cbe4014b9ce281b7caa873037598b9bf"
+      }
+    },
+    "zod": true,
+    "expectedEntries": [
+      "manifest.json",
+      "media.mp4",
+      "preview.png"
+    ]
+  },
+  "publishedV2": {
+    "file": "published-v2.toodesktop.zip",
+    "bytes": 8856,
+    "sha256": "566425f86f395130246c57066151d9b828a5b38d012e60af086f8242e3b7769d",
+    "manifest": {
+      "format": "toodesktop-event",
+      "version": 2,
+      "appVersion": "0.1.2",
+      "exportedAt": "2026-11-28T12:12:42.250Z",
+      "source": "published",
+      "spec": {
+        "id": "9944ba51-316e-4cff-b0a0-8a956518a20c",
+        "name": "P5a 已发布 v2",
+        "assetId": "bc7560ad-80ce-42fa-80fe-2010e2e78a78",
+        "videoClips": [
+          {
+            "id": "1f0e7d95-b501-459c-90ec-07f8f2be6501",
+            "assetId": "bc7560ad-80ce-42fa-80fe-2010e2e78a78",
+            "atMs": 0,
+            "inMs": 1000,
+            "durationMs": 2000
+          },
+          {
+            "id": "ce32dcef-fbe0-496d-9644-87c629ccbc9a",
+            "assetId": "be6a2fd3-cf19-49fa-b5ba-be771c2f9eaf",
+            "atMs": 2000,
+            "inMs": 500,
+            "durationMs": 2000
+          },
+          {
+            "id": "8fb2c07e-1867-4fd6-b131-000c85f1b2ea",
+            "assetId": "bc7560ad-80ce-42fa-80fe-2010e2e78a78",
+            "atMs": 4000,
+            "inMs": 2000,
+            "durationMs": 2000
+          }
+        ],
+        "videoEditing": {
+          "autoJoin": true,
+          "tailMs": 500,
+          "gapFill": "hold"
+        },
+        "actionLinks": [
+          {
+            "actionId": "8329a3b3-fb03-4ba3-b8a0-d02e62839bf6",
+            "clipId": "1f0e7d95-b501-459c-90ec-07f8f2be6501",
+            "sourceMs": 2500
+          }
+        ],
+        "durationMs": 8000,
+        "actions": [
+          {
+            "id": "5a4345a5-75f8-452c-a8eb-52e3da17ce86",
+            "atMs": 0,
+            "trackId": "bd0233ba-b2ac-48ad-8bd9-ffe338169cde",
+            "kind": "show-desktop"
+          },
+          {
+            "id": "8329a3b3-fb03-4ba3-b8a0-d02e62839bf6",
+            "atMs": 1500,
+            "trackId": "c9ce2b76-7fe1-47bd-969f-f46d4f30a64c",
+            "kind": "mouse-sequence",
+            "durationMs": 1000,
+            "points": [
+              {
+                "ms": 0,
+                "x": 0.4,
+                "y": 0.4,
+                "buttons": 0
+              },
+              {
+                "ms": 100,
+                "x": 0.4,
+                "y": 0.4,
+                "buttons": 1
+              },
+              {
+                "ms": 500,
+                "x": 0.6,
+                "y": 0.5,
+                "buttons": 3
+              },
+              {
+                "ms": 800,
+                "x": 0.6,
+                "y": 0.6,
+                "buttons": 0
+              },
+              {
+                "ms": 1000,
+                "x": 0.7,
+                "y": 0.6,
+                "buttons": 0
+              }
+            ]
+          },
+          {
+            "id": "473feb6b-6c58-4f26-95e4-7ec693e5d070",
+            "atMs": 3000,
+            "trackId": "c964bc43-2733-4db5-9ff2-c548a75318fb",
+            "kind": "hide-icons"
+          },
+          {
+            "id": "49721ea6-6845-4507-8476-ee44442f7479",
+            "atMs": 3200,
+            "trackId": "dbd144ab-10f0-4b82-8204-ae9789bd8cd6",
+            "kind": "icons-fall",
+            "region": {
+              "x": 0,
+              "y": 0,
+              "width": 1,
+              "height": 1
+            },
+            "durationMs": 900,
+            "staggerMs": 0,
+            "order": "center-out",
+            "style": "tumble",
+            "direction": "down",
+            "strength": 1,
+            "seed": 42,
+            "settleAtBottom": false,
+            "motion": {
+              "preset": "explode",
+              "emitter": "radial",
+              "speed": 0.65,
+              "angleDeg": 0,
+              "spreadDeg": 60,
+              "gravity": 1.35,
+              "drag": 0.16,
+              "spin": 1.4,
+              "restitution": 0.46
+            }
+          },
+          {
+            "id": "70b6259d-222d-4c93-8505-ed0c1e48cc88",
+            "atMs": 6000,
+            "trackId": "c964bc43-2733-4db5-9ff2-c548a75318fb",
+            "kind": "show-icons"
+          },
+          {
+            "id": "92573c31-6eee-484f-b46e-c5e0c19931b0",
+            "atMs": 7000,
+            "kind": "restore-windows"
+          },
+          {
+            "id": "0ebbc18d-182a-46a9-b96d-f3c4b92a6ddd",
+            "atMs": 500,
+            "trackId": "7fadb46a-ae80-45da-9b03-a6f96c4d3772",
+            "kind": "window-open",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.2,
+              "y": 0.15,
+              "width": 0.6,
+              "height": 0.65
+            },
+            "durationMs": 1000,
+            "easing": "smooth"
+          },
+          {
+            "id": "205f7fde-7caa-4cc9-b00d-d9ead4f49baf",
+            "atMs": 4000,
+            "trackId": "7fadb46a-ae80-45da-9b03-a6f96c4d3772",
+            "kind": "window-move",
+            "target": "this-pc",
+            "bounds": {
+              "x": 0.3,
+              "y": 0.2,
+              "width": 0.5,
+              "height": 0.5
+            },
+            "durationMs": 1000,
+            "easing": "linear"
+          }
+        ],
+        "tracks": [
+          {
+            "id": "bd0233ba-b2ac-48ad-8bd9-ffe338169cde",
+            "group": "windows",
+            "name": "桌面窗口 W1",
+            "locked": false
+          },
+          {
+            "id": "7fadb46a-ae80-45da-9b03-a6f96c4d3772",
+            "group": "this-pc",
+            "name": "此电脑 PC1",
+            "locked": false
+          },
+          {
+            "id": "c9ce2b76-7fe1-47bd-969f-f46d4f30a64c",
+            "group": "mouse",
+            "name": "鼠标操作 M1",
+            "locked": true
+          },
+          {
+            "id": "c964bc43-2733-4db5-9ff2-c548a75318fb",
+            "group": "icons",
+            "name": "图标显隐 I1",
+            "locked": false
+          },
+          {
+            "id": "dbd144ab-10f0-4b82-8204-ae9789bd8cd6",
+            "group": "animation",
+            "name": "图标动画 A1",
+            "locked": false
+          }
+        ],
+        "fit": "cover",
+        "muted": true
+      },
+      "media": [
+        {
+          "id": "bc7560ad-80ce-42fa-80fe-2010e2e78a78",
+          "name": "a.mp4",
+          "file": "media-bc7560ad-80ce-42fa-80fe-2010e2e78a78.mp4",
+          "preview": "preview-bc7560ad-80ce-42fa-80fe-2010e2e78a78.png",
+          "bytes": 4107,
+          "sha256": "9c41b64901e1aebccf366f825837f84c692b0cb7bd375b59cb844a8d2dff5ff6",
+          "previewBytes": 19,
+          "previewSha256": "f5b26d9f7c09c6662bcf95cfa30599b9cbe4014b9ce281b7caa873037598b9bf"
+        },
+        {
+          "id": "be6a2fd3-cf19-49fa-b5ba-be771c2f9eaf",
+          "name": "b.webm",
+          "file": "media-be6a2fd3-cf19-49fa-b5ba-be771c2f9eaf.webm",
+          "preview": "preview-be6a2fd3-cf19-49fa-b5ba-be771c2f9eaf.png",
+          "bytes": 2059,
+          "sha256": "7555d0846ee640c7aff95681627ddd9526ebed37c2a7d14bdb4ca22afb26557a",
+          "previewBytes": 19,
+          "previewSha256": "f5b26d9f7c09c6662bcf95cfa30599b9cbe4014b9ce281b7caa873037598b9bf"
+        }
+      ]
+    },
+    "zod": true,
+    "expectedEntries": [
+      "manifest.json",
+      "media-bc7560ad-80ce-42fa-80fe-2010e2e78a78.mp4",
+      "media-be6a2fd3-cf19-49fa-b5ba-be771c2f9eaf.webm",
+      "preview-bc7560ad-80ce-42fa-80fe-2010e2e78a78.png",
+      "preview-be6a2fd3-cf19-49fa-b5ba-be771c2f9eaf.png"
+    ]
+  }
+}

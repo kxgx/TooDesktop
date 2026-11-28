@@ -1,0 +1,94 @@
+[
+  {
+    "id": "5f33f4f0-3572-4613-bcc2-e1d0cbbc16a9",
+    "atMs": 4734,
+    "trackId": "794b23a7-d75c-4340-a0d4-2ecb0a427109",
+    "kind": "force-field",
+    "durationMs": 1000,
+    "region": {
+      "x": 0.5,
+      "y": 0,
+      "width": 0.5,
+      "height": 1
+    },
+    "shape": "rectangle",
+    "forceType": "repel",
+    "strength": 4,
+    "angleDeg": 0,
+    "center": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "feather": 0.2,
+    "damping": 4
+  },
+  {
+    "id": "46a0c650-bf27-46d3-b0a0-2e105d39137b",
+    "atMs": 6313,
+    "trackId": "697e49d2-652d-4cc0-b0f6-f6f0755aa2b4",
+    "kind": "force-field",
+    "durationMs": 649,
+    "region": {
+      "x": 0.5,
+      "y": 0,
+      "width": 0.5,
+      "height": 1
+    },
+    "shape": "rectangle",
+    "forceType": "directional",
+    "strength": 2,
+    "angleDeg": 180,
+    "center": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "feather": 0.2,
+    "damping": 4
+  },
+  {
+    "id": "466fac90-694d-4f8f-bf22-26300094f7cd",
+    "atMs": 6604,
+    "trackId": "2714edcc-c49f-48c0-bd4c-ffac1cd78d5f",
+    "kind": "force-field",
+    "durationMs": 663,
+    "region": {
+      "x": 0.5,
+      "y": 0,
+      "width": 0.5,
+      "height": 1
+    },
+    "shape": "rectangle",
+    "forceType": "directional",
+    "strength": 2,
+    "angleDeg": 0,
+    "center": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "feather": 0.2,
+    "damping": 4
+  },
+  {
+    "id": "65d23e87-9ce8-4ad0-bfba-143dfb86c27f",
+    "atMs": 6962,
+    "trackId": "3664ffd7-be09-435d-8fb6-29d30e076bf7",
+    "kind": "force-field",
+    "durationMs": 658,
+    "region": {
+      "x": 0.5,
+      "y": 0,
+      "width": 0.5,
+      "height": 1
+    },
+    "shape": "rectangle",
+    "forceType": "directional",
+    "strength": 2,
+    "angleDeg": 180,
+    "center": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "feather": 0.2,
+    "damping": 4
+  }
+]

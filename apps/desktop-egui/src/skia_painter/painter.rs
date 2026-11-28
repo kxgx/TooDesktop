@@ -126,6 +126,14 @@ fn icon_svg(name: &str) -> Option<&'static str> {
         }
         out
     });
+    if crate::mem_profile::enabled() {
+        let bytes: usize = map.iter().map(|(k, v)| k.len() + v.len()).sum();
+        eprintln!(
+            "[mem] icon svg table: {} icons, ~{:.2} MiB strings",
+            map.len(),
+            bytes as f64 / (1024.0 * 1024.0)
+        );
+    }
     map.get(name).map(|s| s.as_str())
 }
 

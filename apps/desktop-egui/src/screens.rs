@@ -126,6 +126,7 @@ pub fn default_screen() -> &'static ScreenDef {
 pub fn render_screen(ui: &mut egui::Ui, theme: &Theme, screen: &ScreenDef, skia: &SkiaHost) {
     // 已迁移到 Skia GPU 画笔的屏幕：egui 只挂 PaintCallback（布局/输入/命中仍在 egui）。
     if let Some(draw) = screen.skia {
+        crate::mem_profile::log(&format!("render_screen {}", screen.id));
         skia.paint(ui, draw);
         return;
     }

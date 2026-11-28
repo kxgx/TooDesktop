@@ -41,6 +41,7 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
 pub mod contracts;
+mod generation;
 
 use contracts::{
     asset_duration_ms, asset_id, asset_kind, now_iso, spec_id, spec_name, validate_draft_spec,

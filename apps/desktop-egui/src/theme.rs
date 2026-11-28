@@ -749,6 +749,22 @@ impl Theme {
     /// 注册字体（ttf/otf/woff2），并重建 sans/mono 字体族。
     pub fn apply_fonts(&self, ctx: &egui::Context, base_dir: Option<&Path>) -> Vec<String> {
         let report = self.load_fonts(base_dir);
+        if crate::mem_profile::enabled() {
+            let total: usize = report.fonts.iter().map(|f| f.bytes.len()).sum();
+            eprintln!(
+                "[mem] theme fonts loaded: {} file(s), {:.2} MiB decoded",
+                report.fonts.len(),
+                total as f64 / (1024.0 * 1024.0)
+            );
+            for f in &report.fonts {
+                eprintln!(
+                    "[mem]   theme font {:?} {:.2} MiB  {}",
+                    f.role,
+                    f.bytes.len() as f64 / (1024.0 * 1024.0),
+                    f.name
+                );
+            }
+        }
         let mut defs = egui::FontDefinitions::default();
 
         let mut sans: Vec<String> = Vec::new();
@@ -796,6 +812,7 @@ impl Theme {
         defs.families
             .insert(egui::FontFamily::Monospace, mono_chain);
         ctx.set_fonts(defs);
+        crate::mem_profile::log("theme ctx.set_fonts");
         report.warnings
     }
 

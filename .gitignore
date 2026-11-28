@@ -51,3 +51,6 @@ outputs/
 diff.png
 apps/desktop-egui/target-media/
 apps/desktop-egui/target-*/
+fontcache-v1/
+.fontcache-v1/
+apps/desktop-egui/.fontcache-v1/

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
-use too_desktop_egui::{capture, events_demo, overlay_demo, screens, theme};
+use too_desktop_egui::{capture, events_demo, mem_profile, overlay_demo, screens, theme};
 
 /// 品牌图标（窗口 / 任务栏），原版 PNG 直引仓库 resources/branding/。
 mod icon;
@@ -438,6 +438,10 @@ struct ShellApp {
     exact_window_icon: Option<icon::ExactWindowIcon>,
     /// 交互模式：浮动开发面板是否展开（F1 切换；默认收起，避免遮住侧栏/顶栏命中区）。
     dev_panel_open: bool,
+    /// 主题字体按需加载所需的主题目录（`docs/`）；打开开发面板时才会读取。
+    theme_base_dir: Option<PathBuf>,
+    /// 主题字体是否已加载（默认 false：开发面板打开前不加载 16.5 MiB 的全量 CJK 字体）。
+    theme_fonts_loaded: bool,
 }
 
 impl ShellApp {
@@ -534,11 +538,28 @@ impl ShellApp {
         }
     }
 
+    /// 打开开发面板时才加载主题字体（16.5 MiB 解码后的全量 CJK 字体）。
+    ///
+    /// 十个目标屏幕全部由 Skia 绘制，egui 侧只有开发面板需要中文文本；默认收起时
+    /// 不加载这份字体（`docs/memory-profile-report.md` 的「主题字体按需加载」项）。
+    fn ensure_theme_fonts(&mut self, ctx: &egui::Context) {
+        if self.theme_fonts_loaded {
+            return;
+        }
+        self.theme_fonts_loaded = true;
+        let warnings = self.theme.apply_fonts(ctx, self.theme_base_dir.as_deref());
+        if !warnings.is_empty() {
+            self.status = format!("字体告警 {} 条: {}", warnings.len(), warnings.join("；"));
+        }
+        ctx.request_repaint();
+    }
+
     /// 浮动开发面板（F1）：屏幕切换、状态回执、窗口截图。只在交互模式显示。
     fn show_dev_panel(&mut self, ctx: &egui::Context) {
         if !self.dev_panel_open {
             return;
         }
+        self.ensure_theme_fonts(ctx);
         let current_id = self.current_screen.id;
         let status = self.status.clone();
         let theme = &self.theme;
@@ -620,6 +641,7 @@ impl eframe::App for ShellApp {
         }
         let ctx = ui.ctx().clone();
         let screenshot_mode = self.screenshot.is_some();
+        mem_profile::tick("ui");
 
         // 截图模式：把 egui 的缩放钉到 125%，客户区钉到 2000×1250 设备像素，
         // 使 `--screenshot` 的产物与 `docs/pixel-ref/*.png` 同坐标系（与采集机显示缩放无关）。
@@ -687,6 +709,7 @@ impl eframe::App for ShellApp {
 }
 
 fn main() -> eframe::Result<()> {
+    mem_profile::log("main start");
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cli = match parse_cli(&args) {
         Ok(c) => c,
@@ -949,15 +972,13 @@ fn main() -> eframe::Result<()> {
         "TooDesktop",
         native_options,
         Box::new(move |cc| {
-            let apply_report = theme_tokens.apply(&cc.egui_ctx, base_dir.as_deref());
-            for w in &apply_report.font_warnings {
-                eprintln!("[theme] {w}");
-            }
-            let mut status = format!(
-                "主题「{}」已应用；字体告警 {} 条",
-                apply_report.theme_name,
-                apply_report.font_warnings.len()
-            );
+            mem_profile::log("eframe CreationContext");
+            // 只应用视觉令牌，不加载主题字体：十个目标屏幕都由 Skia 绘制，egui 侧
+            // 只有 F1 开发面板显示中文；字体在面板首次打开时再加载（`ensure_theme_fonts`）。
+            theme_tokens.apply_visuals(&cc.egui_ctx);
+            let theme_name = theme_tokens.name.clone();
+            mem_profile::log("theme applied (visuals only; fonts deferred)");
+            let mut status = format!("主题「{theme_name}」已应用；字体按需加载");
             if screenshot.is_none() {
                 status.push_str(" · F1 开发面板 · Esc 关闭窗口");
                 eprintln!("[shell] 交互模式：侧栏切屏已启用；Esc 关闭窗口，F1 打开/收起开发面板。");
@@ -965,6 +986,7 @@ fn main() -> eframe::Result<()> {
             // 窗口/任务栏最终图标：Windows 从 exe 内嵌 TooDesktop.ico 按系统尺寸取帧，
             // 与 Electron 的 icon 加载路径一致；失败时保留 with_icon 的 PNG 图标。
             let exact_window_icon = icon::exact_window_icon_from(&cc);
+            mem_profile::log("ShellApp constructed");
             Ok(Box::new(ShellApp {
                 theme: theme_tokens,
                 current_screen: current,
@@ -977,6 +999,8 @@ fn main() -> eframe::Result<()> {
                 ref_geometry_locked: false,
                 exact_window_icon,
                 dev_panel_open: false,
+                theme_base_dir: base_dir,
+                theme_fonts_loaded: false,
             }))
         }),
     )

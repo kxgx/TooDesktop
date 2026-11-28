@@ -9,6 +9,7 @@
 //! 相同的字形 ID 与前进量（含 GPOS kern），再交给 Skia 的 `draw_glyphs` 光栅化——
 //! 既保留 `SubpixelAntiAlias` 的 LCD 3×1 亚像素光栅，也修正了混排正文的相位。
 
+use std::path::Path;
 use std::sync::OnceLock;
 
 use rustybuzz::UnicodeBuffer;
@@ -79,56 +80,231 @@ impl Weight {
     }
 }
 
-const ALL_WEIGHTS: [Weight; 8] = [
-    Weight::Regular,
-    Weight::Medium,
-    Weight::SemiBold,
-    Weight::SemiBold550,
-    Weight::Check800,
-    Weight::Title,
-    Weight::Wordmark,
-    Weight::WordmarkBold,
-];
-
 /// woff2 解码后的 ttf 字节（进程内常驻，`rustybuzz::Face` 借用它）。
+///
+/// **按字重懒加载**：每个字重只在首次真正被绘制用到时才解压 woff2 + 建 `Typeface`
+/// （此前是全量 8 个字重一起解码，chat 屏只用 5 个，白发 3 个 ≈ 30 MiB + 30 MiB 副本）。
 fn ttf(weight: Weight) -> Option<&'static [u8]> {
-    static TTF: OnceLock<[Option<&'static [u8]>; 8]> = OnceLock::new();
-    TTF.get_or_init(|| {
-        ALL_WEIGHTS.map(|w| match crate::theme::decode_font_bytes(w.bytes()) {
-            Ok(bytes) => Some(&*Box::leak(bytes.into_boxed_slice())),
+    *slot(weight).ttf.get_or_init(|| {
+        // 默认走「解压后落盘 + 文件映射」；`TOO_FONT_MMAP_DISABLE=1` 退回堆常驻，便于对比。
+        if !crate::mem_profile::flag("TOO_FONT_MMAP_DISABLE") {
+            if let Some(bytes) = mmap_font(weight) {
+                crate::mem_profile::log(&format!("skia font {weight:?} mmap"));
+                return Some(bytes);
+            }
+        }
+        let size = weight.bytes().len();
+        match crate::theme::decode_font_bytes(weight.bytes()) {
+            Ok(bytes) => {
+                // 故意泄漏成 `'static`：`rustybuzz::Face` 与 Skia `Data`（`new_bytes`，
+                // 不复制）共用同一份 ttf 字节，进程生命周期内只保留一份。
+                let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+                if crate::mem_profile::enabled() {
+                    eprintln!(
+                        "[mem] skia font {:<12} woff2={:.2} MiB ttf={:.2} MiB (lazy)",
+                        format!("{weight:?}"),
+                        size as f64 / (1024.0 * 1024.0),
+                        bytes.len() as f64 / (1024.0 * 1024.0)
+                    );
+                }
+                crate::mem_profile::log(&format!("skia font {weight:?} decoded"));
+                Some(bytes)
+            }
             Err(e) => {
-                eprintln!("[skia] 字体 {w:?} 解码失败: {e}");
+                eprintln!("[skia] 字体 {weight:?} 解码失败: {e}");
                 None
             }
-        })
-    })[weight.index()]
-}
-
-fn cache() -> &'static [Option<Typeface>; 8] {
-    static CACHE: OnceLock<[Option<Typeface>; 8]> = OnceLock::new();
-    CACHE.get_or_init(|| {
-        let mgr = FontMgr::new();
-        ALL_WEIGHTS.map(|w| {
-            let bytes = ttf(w)?;
-            mgr.new_from_data(Data::new_copy(bytes), None)
-        })
+        }
     })
 }
 
+/// 进程内字体缓存目录：解压后的 ttf 落盘后按**文件映射**读取。
+///
+/// 这样 40 MiB 的 CJK ttf 不再常驻私有堆，而是按页从磁盘（系统文件缓存）读入，
+/// 只有实际用到的 cmap/GPOS/hmtx/glyf 页常驻。首次运行会解压并写缓存（≈40 MiB），
+/// 之后启动直接映射。
+fn font_cache_dir() -> std::path::PathBuf {
+    static DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        // 诊断/便携场景可显式指定缓存目录（沙箱内 TEMP 不可写时用）。
+        if let Ok(dir) = std::env::var("TOO_FONT_CACHE_DIR") {
+            return std::path::PathBuf::from(dir);
+        }
+        let mut candidates = Vec::new();
+        #[cfg(windows)]
+        if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+            candidates.push(
+                std::path::PathBuf::from(base)
+                    .join("TooDesktop")
+                    .join("fontcache-v1"),
+            );
+        }
+        candidates.push(std::env::temp_dir().join("too-desktop-egui-fontcache-v1"));
+        candidates.push(
+            std::env::current_dir()
+                .unwrap_or_default()
+                .join(".fontcache-v1"),
+        );
+        for dir in candidates {
+            if cache_dir_writable(&dir) {
+                return dir;
+            }
+        }
+        std::env::temp_dir().join("too-desktop-egui-fontcache-v1")
+    })
+    .clone()
+}
+
+/// 缓存目录是否可写（仅用于选目录；实际写入失败时回退堆常驻）。
+fn cache_dir_writable(dir: &Path) -> bool {
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(format!(".write-test-{}", std::process::id()));
+    let ok = std::fs::write(&probe, b"ok").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    ok
+}
+
+fn font_cache_path(weight: Weight) -> Option<std::path::PathBuf> {
+    // FNV-1a 指纹：内嵌 woff2 变化时自动换缓存文件。
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for &b in weight.bytes() {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let dir = font_cache_dir();
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join(format!("{weight:?}-{hash:016x}.ttf")))
+}
+
+fn mmap_font(weight: Weight) -> Option<&'static [u8]> {
+    let path = font_cache_path(weight)?;
+    if !path.is_file() {
+        let decoded = crate::theme::decode_font_bytes(weight.bytes()).ok()?;
+        let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+        if std::fs::write(&tmp, &decoded).is_ok() {
+            if std::fs::rename(&tmp, &path).is_err() {
+                let _ = std::fs::remove_file(&path);
+                let _ = std::fs::rename(&tmp, &path);
+            }
+            crate::mem_profile::log(&format!("skia font {weight:?} decoded to cache"));
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+            // 缓存目录不可写：退回堆常驻，行为与未启用映射一致。
+            return Some(Box::leak(decoded.into_boxed_slice()));
+        }
+    }
+    map_file(&path)
+}
+
+/// 把文件映射成进程生命周期内的只读字节（Windows：`CreateFileMapping` + `MapViewOfFile`）。
+#[cfg(windows)]
+fn map_file(path: &Path) -> Option<&'static [u8]> {
+    use std::os::windows::io::AsRawHandle;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateFileMappingW(
+            h_file: isize,
+            attributes: *const core::ffi::c_void,
+            protect: u32,
+            max_high: u32,
+            max_low: u32,
+            name: *const u16,
+        ) -> isize;
+        fn MapViewOfFile(
+            mapping: isize,
+            access: u32,
+            offset_high: u32,
+            offset_low: u32,
+            bytes: usize,
+        ) -> *mut core::ffi::c_void;
+    }
+    const PAGE_READONLY: u32 = 0x02;
+    const FILE_MAP_READ: u32 = 0x0004;
+
+    let file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len() as usize;
+    if len == 0 {
+        return None;
+    }
+    // SAFETY: 文件句柄有效；映射只读；映射对象与视图故意不关闭（进程生命周期内复用）。
+    let mapping = unsafe {
+        CreateFileMappingW(
+            file.as_raw_handle() as isize,
+            std::ptr::null(),
+            PAGE_READONLY,
+            0,
+            0,
+            std::ptr::null(),
+        )
+    };
+    if mapping == 0 {
+        return None;
+    }
+    let ptr = unsafe { MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0) };
+    if ptr.is_null() {
+        return None;
+    }
+    std::mem::forget(file);
+    // SAFETY: 视图长度 = 文件长度，映射常驻；只读切片不与 Rust 可变别名冲突。
+    Some(unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len) })
+}
+
+#[cfg(not(windows))]
+fn map_file(path: &Path) -> Option<&'static [u8]> {
+    let bytes = std::fs::read(path).ok()?;
+    Some(Box::leak(bytes.into_boxed_slice()))
+}
+
+/// 单个字重的懒加载槽：ttf 原始字节、Skia `Typeface`、rustybuzz 整形面。
+struct FontSlot {
+    ttf: OnceLock<Option<&'static [u8]>>,
+    typeface: OnceLock<Option<Typeface>>,
+    face: OnceLock<Option<rustybuzz::Face<'static>>>,
+}
+
+impl FontSlot {
+    const fn new() -> Self {
+        Self {
+            ttf: OnceLock::new(),
+            typeface: OnceLock::new(),
+            face: OnceLock::new(),
+        }
+    }
+}
+
+fn slot(weight: Weight) -> &'static FontSlot {
+    static SLOTS: OnceLock<[FontSlot; 8]> = OnceLock::new();
+    &SLOTS.get_or_init(|| std::array::from_fn(|_| FontSlot::new()))[weight.index()]
+}
+
 /// 取某字重的 Skia `Typeface`（进程内只解析一次）。
+///
+/// `Data::new_bytes` 复用上面的 `'static` ttf 字节，**不复制**（此前 `Data::new_copy`
+/// 让 8 个字重各多占一份 ≈ 50 MiB 常驻）。
 pub fn typeface(weight: Weight) -> Option<Typeface> {
-    cache()[weight.index()].clone()
+    slot(weight)
+        .typeface
+        .get_or_init(|| {
+            let bytes = ttf(weight)?;
+            // SAFETY: `bytes` 由 `ttf()` 泄漏成 `'static`，一定比 `Data`/`Typeface` 活得久。
+            let data = unsafe { Data::new_bytes(bytes) };
+            crate::mem_profile::log(&format!("skia typeface {weight:?} begin"));
+            // `FontMgr` 不是 Sync，不能放进 static；每个字重建一次（只在首次绘制该字重时）。
+            let tf = FontMgr::new().new_from_data(data, None);
+            crate::mem_profile::log(&format!("skia typeface {weight:?} done"));
+            tf
+        })
+        .clone()
 }
 
 /// rustybuzz 的整形面（与 Skia `Typeface` 共用同一份 ttf 字节）。
 fn face(weight: Weight) -> Option<&'static rustybuzz::Face<'static>> {
-    static FACES: OnceLock<[Option<rustybuzz::Face<'static>>; 8]> = OnceLock::new();
-    FACES
-        .get_or_init(|| {
-            ALL_WEIGHTS.map(|w| ttf(w).and_then(|bytes| rustybuzz::Face::from_slice(bytes, 0)))
-        })
-        .get(weight.index())
-        .and_then(|f| f.as_ref())
+    slot(weight)
+        .face
+        .get_or_init(|| ttf(weight).and_then(|bytes| rustybuzz::Face::from_slice(bytes, 0)))
+        .as_ref()
 }
 
 /// 整形后的单个字形：Skia 字形 ID + 相对行首的设备像素位置。

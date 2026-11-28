@@ -31,9 +31,10 @@ egui = "0.37"
 # （UpdateLayeredWindow，逐像素 alpha），winit 负责窗口创建/事件循环/显示器枚举。
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
-# 主题引擎解析
+# 主题引擎解析。`float_roundtrip` 让 JSON 浮点数解析到与 JS 完全相同的 f64
+# （TS 产物里的 0.3/0.1 等小数在编辑逻辑里要与 Rust 逐位一致；P5a 黄金测试）。
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 # 核心 Store（P2）：rusqlite `bundled` 静态链入 SQLite（无额外 DLL），
 # 文件格式与 Electron `node:sqlite` 完全一致（同一 too-desktop.sqlite）。
@@ -51,6 +52,13 @@ image = { version = "0.25", default-features = false, features = [
 
 # 字体校验（ttf/otf 能否被 egui/ab_glyph 解析）
 ab_glyph = "0.2"
+
+# 作品包 ZIP（P5a）：与 Electron 的 yazl/yauzl 互读。只启用 deflate（TS 的作品清单
+# 用 deflate 压缩、媒体/预览用 store 直存），不引入加密/bzip2/lzma/zstd 等未用算法。
+# `deflate-flate2` 用 flate2 的纯 Rust 后端（miniz_oxide），不依赖系统 zlib。
+zip = { version = "2.6", default-features = false, features = ["deflate-flate2", "flate2"] }
+# 作品包素材指纹（`archive.ts` 的流式 SHA-256，用于清单校验）。
+sha2 = "0.10"
 
 # 从 eframe CreationContext 取 Windows HWND（窗口/任务栏图标的精确安装）
 raw-window-handle = "0.6"

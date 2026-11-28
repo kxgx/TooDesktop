@@ -160,3 +160,24 @@ pub fn process_memory_mib() -> (f64, f64) {
         (0.0, 0.0)
     }
 }
+
+/// 进程私有提交字节（MiB，`PROCESS_MEMORY_COUNTERS::PagefileUsage`）。Windows 专用。
+pub fn process_private_mib() -> f64 {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        let mut pmc: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        pmc.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut pmc, pmc.cb) != 0 {
+            return pmc.PagefileUsage as f64 / (1024.0 * 1024.0);
+        }
+        0.0
+    }
+    #[cfg(not(windows))]
+    {
+        0.0
+    }
+}

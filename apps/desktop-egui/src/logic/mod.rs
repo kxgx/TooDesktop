@@ -10,10 +10,13 @@
 //! - 桌面播放/壁纸/原生运行器：`packages/core/desktop-playback.ts`、
 //!   `packages/integrations/{native,lively}.ts`（P4a：`native.rs`/`playback.rs`/`lively.rs`）
 
+pub mod archive;
 pub mod assets;
 pub mod core;
 pub mod desktop;
+pub mod editing;
 pub mod events;
+pub mod generation;
 pub mod lively;
 pub mod media;
 pub mod models;

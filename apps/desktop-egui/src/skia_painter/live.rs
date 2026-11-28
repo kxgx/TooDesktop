@@ -45,6 +45,7 @@ pub struct SkiaLive {
 impl SkiaLive {
     /// 用当前线程的 WGL 上下文建 `GrDirectContext`（必须在 GL 上下文 current 时调用）。
     pub fn new() -> Result<Self, String> {
+        crate::mem_profile::log("SkiaLive::new begin");
         let interface = gpu::interfaces::make_win()
             .or_else(gpu::gl::Interface::new_native)
             .ok_or_else(|| {
@@ -53,8 +54,10 @@ impl SkiaLive {
         if !interface.validate() {
             return Err("Skia GL 接口 validate() 失败（当前上下文缺少必需的 GL 入口）".into());
         }
-        let ctx = gpu::direct_contexts::make_gl(interface, None)
+        let options = gl_context_options();
+        let ctx = gpu::direct_contexts::make_gl(interface, options.as_ref())
             .ok_or_else(|| "GrDirectContext::MakeGL 失败（Skia 拒绝该 GL 上下文）".to_string())?;
+        crate::mem_profile::log("SkiaLive::new done (DirectContext)");
         Ok(Self {
             ctx,
             props: super::gpu::surface_props(),
@@ -80,6 +83,10 @@ impl SkiaLive {
     ) -> Result<(), String> {
         if width_px <= 0 || height_px <= 0 {
             return Err(format!("窗口设备像素尺寸非法: {width_px}x{height_px}"));
+        }
+        let first = self.frames == 0;
+        if first {
+            crate::mem_profile::log("draw_frame begin");
         }
         // egui_glow 改过 GL 状态：让 Ganesh 下一帧重新设置（viewport/scissor/blend/纹理）。
         self.ctx.reset(None);
@@ -108,8 +115,40 @@ impl SkiaLive {
         // 交还 GL 纹理绑定：下一段 egui 绘制会 bind 自己的纹理。
         self.ctx.reset_gl_texture_bindings();
         self.frames += 1;
+        if first {
+            let usage = self.ctx.resource_cache_usage();
+            crate::mem_profile::log(&format!(
+                "draw_frame done (resource cache {} res / {:.2} MiB, purgeable {:.2} MiB; font cache {:.2} MiB / {} glyphs)",
+                usage.resource_count,
+                usage.resource_bytes as f64 / (1024.0 * 1024.0),
+                self.ctx.resource_cache_purgeable_bytes() as f64 / (1024.0 * 1024.0),
+                skia_safe::graphics::font_cache_used() as f64 / (1024.0 * 1024.0),
+                skia_safe::graphics::font_cache_count_used()
+            ));
+        }
         Ok(())
     }
+}
+
+/// Ganesh GL 上下文选项：关闭 GPU 字形图集缓存。
+///
+/// 十个目标屏是**静态单帧**界面，一屏最多约 1000 个不同字形；Skia 默认会为
+/// LCD 文本分配 8 MiB（可多张）字形图集纹理，在 125% DPI 下常驻约 16 MiB。
+/// 把 `glyph_cache_texture_maximum_bytes` 设为 0 后 Skia 不再保留字形图集，
+/// 实测内存少 16 MiB，而十个屏幕的截图与 `--skia-card` 逐像素不变
+/// （见 `docs/memory-profile-report.md`）；代价是每次重绘重新光栅化字形。
+///
+/// `TOO_MEM_GLYPH_CACHE_MB=<n>` 可恢复图集上限（诊断/对比用）。
+fn gl_context_options() -> Option<gpu::ContextOptions> {
+    let glyph_mb = std::env::var("TOO_MEM_GLYPH_CACHE_MB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0);
+    let mut options = gpu::ContextOptions::default();
+    options.glyph_cache_texture_maximum_bytes = glyph_mb.saturating_mul(1024 * 1024);
+    options.allow_multiple_glyph_cache_textures =
+        skia_safe::gpu::ganesh::context_options::Enable::No;
+    Some(options)
 }
 
 #[derive(Default)]
