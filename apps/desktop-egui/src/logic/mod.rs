@@ -48,11 +48,59 @@ pub(crate) fn current_exe() -> PathBuf {
 ///
 /// 只有开发构建才把数据目录放到 `<repo>/.data/app`；复制到仓库内 `install/` 或安装目录的
 /// 发行版 exe 都按 `<exeDir>/data` 解析（与 Electron 打包态 `appDir/data` 一致）。
+///
+/// 比较用 [`normalize_path`]：`canonicalize` 在路径不存在时会退化为原样返回，Windows 上
+/// 还能带/不带 `\\?\` 前缀（CI 上测试用的 target 内路径不存在时就会）。直接比较 canonical
+/// 结果会因此产生假阴性，所以统一去前缀、换分隔符、转小写后再按组件比较。
 pub(crate) fn exe_in_repo(exe: &Path, root: Option<&Path>) -> bool {
     let Some(root) = root else {
         return false;
     };
-    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    let target = canonical(&root.join("apps").join("desktop-egui").join("target"));
-    canonical(exe).starts_with(target)
+    let target = normalize_path(&root.join("apps").join("desktop-egui").join("target"));
+    normalize_path(exe).starts_with(target)
+}
+
+/// 规范化路径用于「同一路径」比较：能 canonicalize 就 canonicalize，然后去掉 Windows
+/// `\\?\` 前缀、统一 `\` 分隔符并转小写（Windows 路径大小写不敏感）。
+pub(crate) fn normalize_path(path: &Path) -> PathBuf {
+    let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let text = resolved.to_string_lossy();
+    let stripped = text.strip_prefix("\\\\?\\").unwrap_or(&text);
+    PathBuf::from(stripped.replace('/', "\\").to_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dev_detection_does_not_require_the_exe_to_exist() {
+        // CI 上测试用的 target 内发布产物不一定存在；dev 判定不能依赖文件存在。
+        let root = Path::new(r"C:\repo");
+        assert!(exe_in_repo(
+            &root.join("apps/desktop-egui/target/release/too-desktop-egui.exe"),
+            Some(root)
+        ));
+        assert!(exe_in_repo(
+            &root.join("apps/desktop-egui/target/debug/deps/too_desktop_egui-abc.exe"),
+            Some(root)
+        ));
+        assert!(!exe_in_repo(
+            &root.join("install/TooDesktop.exe"),
+            Some(root)
+        ));
+        assert!(!exe_in_repo(
+            &root.join("apps/desktop-egui/target/release/x.exe"),
+            None
+        ));
+    }
+
+    #[test]
+    fn normalize_path_strips_windows_prefix_and_case() {
+        let normalized = normalize_path(Path::new(r"C:\Repo\Apps\Desktop-Egui\Target"));
+        assert_eq!(
+            normalized,
+            PathBuf::from(r"c:\repo\apps\desktop-egui\target")
+        );
+    }
 }
