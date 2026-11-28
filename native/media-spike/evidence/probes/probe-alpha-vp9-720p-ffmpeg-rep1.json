@@ -1,0 +1,19 @@
+{
+  "backend": "ffmpeg-cli+ffprobe",
+  "path": "fixtures/alpha-vp9-720p.webm",
+  "width": 1280,
+  "height": 720,
+  "duration_ms": 4000,
+  "fps": 30.0,
+  "codec": "vp9",
+  "pix_fmt": "yuv420p",
+  "has_alpha": true,
+  "open_ms": 86.995,
+  "first_frame_ms": 147.728,
+  "thumbnail_ms": 147.728,
+  "total_ms": 235.396,
+  "thumbnail_bytes": 111838,
+  "thumbnail_path": "evidence\\probes\\thumb-alpha-vp9-720p-ffmpeg.png",
+  "thumbnail_width": 640,
+  "thumbnail_height": 360
+}

@@ -1,0 +1,19 @@
+{
+  "backend": "ffmpeg-cli+ffprobe",
+  "path": "fixtures/clip-4k30.mp4",
+  "width": 3840,
+  "height": 2160,
+  "duration_ms": 6000,
+  "fps": 30.0,
+  "codec": "h264",
+  "pix_fmt": "yuv420p",
+  "has_alpha": false,
+  "open_ms": 99.273,
+  "first_frame_ms": 243.463,
+  "thumbnail_ms": 243.463,
+  "total_ms": 343.529,
+  "thumbnail_bytes": 48335,
+  "thumbnail_path": "evidence\\probes\\thumb-synthetic-4k-ffmpeg.png",
+  "thumbnail_width": 640,
+  "thumbnail_height": 360
+}

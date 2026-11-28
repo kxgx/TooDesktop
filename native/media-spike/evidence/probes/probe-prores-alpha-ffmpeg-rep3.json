@@ -1,0 +1,19 @@
+{
+  "backend": "ffmpeg-cli+ffprobe",
+  "path": "fixtures/alpha-prores4444-640x360.mov",
+  "width": 640,
+  "height": 360,
+  "duration_ms": 2000,
+  "fps": 30.0,
+  "codec": "prores",
+  "pix_fmt": "yuva444p12le",
+  "has_alpha": true,
+  "open_ms": 78.76,
+  "first_frame_ms": 112.648,
+  "thumbnail_ms": 112.648,
+  "total_ms": 192.09,
+  "thumbnail_bytes": 3793,
+  "thumbnail_path": "evidence\\probes\\thumb-prores-alpha-ffmpeg.png",
+  "thumbnail_width": 640,
+  "thumbnail_height": 360
+}

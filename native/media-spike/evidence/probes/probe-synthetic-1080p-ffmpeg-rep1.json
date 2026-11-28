@@ -1,0 +1,19 @@
+{
+  "backend": "ffmpeg-cli+ffprobe",
+  "path": "fixtures/clip-1080p30.mp4",
+  "width": 1920,
+  "height": 1080,
+  "duration_ms": 8000,
+  "fps": 30.0,
+  "codec": "h264",
+  "pix_fmt": "yuv420p",
+  "has_alpha": false,
+  "open_ms": 99.705,
+  "first_frame_ms": 158.55,
+  "thumbnail_ms": 158.55,
+  "total_ms": 258.987,
+  "thumbnail_bytes": 45968,
+  "thumbnail_path": "evidence\\probes\\thumb-synthetic-1080p-ffmpeg.png",
+  "thumbnail_width": 640,
+  "thumbnail_height": 360
+}

@@ -1,0 +1,33 @@
+{
+  "alpha": "auto",
+  "backend": "mf",
+  "cpu_percent_all_cores": 11.588,
+  "cpu_percent_one_core": 185.403,
+  "cpu_seconds": 6.125,
+  "decode_fps": 54.486,
+  "decode_ms": {
+    "count": 180,
+    "max_ms": 101.18,
+    "mean_ms": 17.434,
+    "p50_ms": 16.551,
+    "p95_ms": 21.081
+  },
+  "first_frame_ms": 101.901,
+  "frames": 180,
+  "info": {
+    "codec": "h264",
+    "decoder": "media-foundation/rgb32",
+    "duration_ms": 6000,
+    "fps": 60.0,
+    "has_alpha": false,
+    "height": 1080,
+    "width": 1920
+  },
+  "max_width": null,
+  "open_ms": 86.203,
+  "path": "fixtures/clip-1080p60.mp4",
+  "private_mb": 205.887,
+  "texture_bytes_per_frame": 8294400,
+  "wall_seconds": 3.304,
+  "working_set_mb": 214.102
+}

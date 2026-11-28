@@ -1,0 +1,19 @@
+{
+  "backend": "mf",
+  "path": "fixtures/real-1440p.mp4",
+  "width": 2560,
+  "height": 1440,
+  "duration_ms": 8767,
+  "fps": 27.290341947984608,
+  "codec": "h264",
+  "pix_fmt": "RGB32",
+  "has_alpha": false,
+  "open_ms": 107.303,
+  "first_frame_ms": 119.656,
+  "thumbnail_ms": 32.438,
+  "total_ms": 259.813,
+  "thumbnail_bytes": 225294,
+  "thumbnail_path": "evidence\\probes\\thumb-real-1440p-mf.png",
+  "thumbnail_width": 640,
+  "thumbnail_height": 360
+}

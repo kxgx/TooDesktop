@@ -1,0 +1,63 @@
+{
+  "source": "BtbN ffmpeg-master-latest-win64-gpl-shared",
+  "files": [
+    {
+      "name": "avcodec-63.dll",
+      "bytes": 122958336,
+      "mib": 117.26
+    },
+    {
+      "name": "avfilter-12.dll",
+      "bytes": 38181376,
+      "mib": 36.41
+    },
+    {
+      "name": "ffplay.exe",
+      "bytes": 24662528,
+      "mib": 23.52
+    },
+    {
+      "name": "avformat-63.dll",
+      "bytes": 23293952,
+      "mib": 22.21
+    },
+    {
+      "name": "avdevice-63.dll",
+      "bytes": 4950528,
+      "mib": 4.72
+    },
+    {
+      "name": "avutil-61.dll",
+      "bytes": 3061248,
+      "mib": 2.92
+    },
+    {
+      "name": "swscale-10.dll",
+      "bytes": 2528768,
+      "mib": 2.41
+    },
+    {
+      "name": "swresample-7.dll",
+      "bytes": 754688,
+      "mib": 0.72
+    },
+    {
+      "name": "ffmpeg.exe",
+      "bytes": 578048,
+      "mib": 0.55
+    },
+    {
+      "name": "ffprobe.exe",
+      "bytes": 279040,
+      "mib": 0.27
+    }
+  ],
+  "total_bytes": 221248512.0,
+  "total_mib": 211.0,
+  "decode_only_minus_ffplay_ffprobe_bytes": 196306944.0,
+  "decode_only_minus_ffplay_ffprobe_mib": 187.21,
+  "static_ffmpeg_bytes": 222248960,
+  "static_ffmpeg_mib": 211.95,
+  "static_ffprobe_bytes": 222044160,
+  "static_ffprobe_mib": 211.76
+}

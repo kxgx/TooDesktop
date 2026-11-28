@@ -1,0 +1,19 @@
+{
+  "backend": "mf",
+  "path": "fixtures/clip-4k30.mp4",
+  "width": 3840,
+  "height": 2160,
+  "duration_ms": 6000,
+  "fps": 30.0,
+  "codec": "h264",
+  "pix_fmt": "RGB32",
+  "has_alpha": false,
+  "open_ms": 93.257,
+  "first_frame_ms": 287.308,
+  "thumbnail_ms": 45.169,
+  "total_ms": 425.939,
+  "thumbnail_bytes": 56420,
+  "thumbnail_path": "evidence\\probes\\thumb-synthetic-4k-mf.png",
+  "thumbnail_width": 640,
+  "thumbnail_height": 360
+}

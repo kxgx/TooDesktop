@@ -1,0 +1,321 @@
+﻿{
+    "name":  "ffmpeg-shared-1080p",
+    "rep":  2,
+    "args":  "--backend ffmpeg --ffmpeg \"C:\\Users\\26959\\文档\\部署测试\\TooDesktop-Rust\\native\\media-spike\\.tools\\ffmpeg-shared\\ffmpeg-master-latest-win64-gpl-shared\\bin\\ffmpeg.exe\" --media fixtures/clip-1080p30.mp4 --loop --window 1280x720",
+    "exe_bytes":  5938688,
+    "cores":  16,
+    "wall_s":  5.65,
+    "sample_count":  20,
+    "app_ws_mb":  {
+                      "min":  134.1,
+                      "mean":  135,
+                      "p95":  135,
+                      "max":  141.2
+                  },
+    "total_ws_mb":  {
+                        "min":  259,
+                        "mean":  372.8,
+                        "p95":  378.9,
+                        "max":  385.1
+                    },
+    "app_cpu_pct_one_core":  37.62,
+    "total_cpu_pct_one_core":  75.8,
+    "app_cpu_pct_all_cores":  2.35,
+    "total_cpu_pct_all_cores":  4.74,
+    "child_processes_max":  1,
+    "process_elapsed_s":  8.69,
+    "app_stats":  {
+                      "schema":  1,
+                      "mode":  "play",
+                      "backend":  "ffmpeg",
+                      "media":  [
+                                    "fixtures/clip-1080p30.mp4"
+                                ],
+                      "alpha":  "auto",
+                      "window":  "1280x720",
+                      "pixels_per_point":  1.25,
+                      "startup_ms":  669.154,
+                      "first_frame_ms":  669.154,
+                      "play_seconds":  10.321,
+                      "decoded_frames":  306,
+                      "presented_frames":  305,
+                      "dropped_frames":  0,
+                      "decode_fps":  29.65,
+                      "present_fps":  29.456,
+                      "decode_ms":  {
+                                        "count":  306,
+                                        "mean_ms":  6.504,
+                                        "p50_ms":  5.709,
+                                        "p95_ms":  6.568,
+                                        "max_ms":  140.151
+                                    },
+                      "switch_gap_ms":  [
+                                            240.218
+                                        ],
+                      "info":  [
+                                   {
+                                       "codec":  "h264",
+                                       "decoder":  "ffmpeg-cli/rgba",
+                                       "duration_ms":  8000,
+                                       "fps":  30.0,
+                                       "has_alpha":  false,
+                                       "height":  1080,
+                                       "width":  1920
+                                   }
+                               ],
+                      "texture_bytes":  8294400,
+                      "working_set_mb":  136.23,
+                      "private_mb":  163.82,
+                      "cpu_seconds":  5.281,
+                      "notes":  [
+                                    "opened clip 0 with ffmpeg CLI",
+                                    "opened clip 0 with ffmpeg CLI"
+                                ],
+                      "extra":  {
+                                    "first_update_ms":  333.34,
+                                    "requests":  307
+                                }
+                  },
+    "samples":  [
+                    {
+                        "t_ms":  21.9,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  243.8,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.7,
+                        "app_private_mb":  162.6,
+                        "app_cpu_s":  1.984,
+                        "child_cpu_s":  1.531,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  301.7,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  243.8,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.7,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.094,
+                        "child_cpu_s":  1.625,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  582.3,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  243.8,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.7,
+                        "app_private_mb":  162.6,
+                        "app_cpu_s":  2.203,
+                        "child_cpu_s":  1.719,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  862.2,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  243.8,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.7,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.312,
+                        "child_cpu_s":  1.828,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  1169.9,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  243.8,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.8,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.391,
+                        "child_cpu_s":  2.031,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  1457.5,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  243.8,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.8,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.531,
+                        "child_cpu_s":  2.109,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  1743.4,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  240.6,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  375.5,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.656,
+                        "child_cpu_s":  2.203,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  2020.2,
+                        "app_ws_mb":  134.9,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.8,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.734,
+                        "child_cpu_s":  2.266,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  2294.4,
+                        "app_ws_mb":  135,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.8,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.828,
+                        "child_cpu_s":  2.328,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  2596.8,
+                        "app_ws_mb":  135,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.9,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  2.938,
+                        "child_cpu_s":  2.438,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  2867.2,
+                        "app_ws_mb":  135,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.9,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  3.062,
+                        "child_cpu_s":  2.469,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  3150.8,
+                        "app_ws_mb":  135,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.9,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  3.156,
+                        "child_cpu_s":  2.562,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  3425.3,
+                        "app_ws_mb":  135,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.9,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  3.281,
+                        "child_cpu_s":  2.641,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  3705.1,
+                        "app_ws_mb":  135,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378.9,
+                        "app_private_mb":  162.5,
+                        "app_cpu_s":  3.406,
+                        "child_cpu_s":  2.906,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  3988,
+                        "app_ws_mb":  141.2,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  385.1,
+                        "app_private_mb":  169.6,
+                        "app_cpu_s":  3.562,
+                        "child_cpu_s":  3.062,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  4261.6,
+                        "app_ws_mb":  134.1,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378,
+                        "app_private_mb":  161.6,
+                        "app_cpu_s":  3.688,
+                        "child_cpu_s":  3.344,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  4541.4,
+                        "app_ws_mb":  134.1,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  378,
+                        "app_private_mb":  161.6,
+                        "app_cpu_s":  3.797,
+                        "child_cpu_s":  3.422,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  4826.5,
+                        "app_ws_mb":  134.1,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  377.9,
+                        "app_private_mb":  161.6,
+                        "app_cpu_s":  3.875,
+                        "child_cpu_s":  3.453,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  5115.2,
+                        "app_ws_mb":  134.1,
+                        "child_ws_mb":  243.9,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  377.9,
+                        "app_private_mb":  161.6,
+                        "app_cpu_s":  3.969,
+                        "child_cpu_s":  3.516,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    },
+                    {
+                        "t_ms":  5394.4,
+                        "app_ws_mb":  134.1,
+                        "child_ws_mb":  125,
+                        "other_child_ws_mb":  0,
+                        "total_ws_mb":  259,
+                        "app_private_mb":  161.6,
+                        "app_cpu_s":  4.109,
+                        "child_cpu_s":  3.688,
+                        "children":  1,
+                        "child_names":  "ffmpeg"
+                    }
+                ]
+}

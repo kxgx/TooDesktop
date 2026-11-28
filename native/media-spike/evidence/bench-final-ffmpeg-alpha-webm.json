@@ -1,0 +1,33 @@
+{
+  "alpha": "auto",
+  "backend": "ffmpeg",
+  "cpu_percent_all_cores": 4.878,
+  "cpu_percent_one_core": 78.052,
+  "cpu_seconds": 0.219,
+  "decode_fps": 214.086,
+  "decode_ms": {
+    "count": 60,
+    "max_ms": 75.074,
+    "mean_ms": 4.493,
+    "p50_ms": 3.291,
+    "p95_ms": 3.822
+  },
+  "first_frame_ms": 75.076,
+  "frames": 60,
+  "info": {
+    "codec": "vp9",
+    "decoder": "ffmpeg-cli/rgba",
+    "duration_ms": 4000,
+    "fps": 30.0,
+    "has_alpha": true,
+    "height": 720,
+    "width": 1280
+  },
+  "max_width": null,
+  "open_ms": 111.353,
+  "path": "fixtures/alpha-vp9-720p.webm",
+  "private_mb": 6.465,
+  "texture_bytes_per_frame": 3686400,
+  "wall_seconds": 0.28,
+  "working_set_mb": 14.621
+}

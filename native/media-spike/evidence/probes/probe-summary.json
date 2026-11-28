@@ -1,0 +1,639 @@
+﻿[
+    {
+        "case":  "synthetic-1080p",
+        "path":  "fixtures/clip-1080p30.mp4",
+        "backend":  "mf",
+        "reps":  3,
+        "width":  1920,
+        "height":  1080,
+        "duration_ms":  8000,
+        "has_alpha":  false,
+        "open_ms":  [
+                        81.905,
+                        90.733,
+                        84.611
+                    ],
+        "first_frame_ms":  [
+                               128.451,
+                               85.352,
+                               371.201
+                           ],
+        "thumbnail_ms":  [
+                             27.769,
+                             31.508,
+                             31.193
+                         ],
+        "total_ms":  [
+                         238.395,
+                         207.824,
+                         487.232
+                     ],
+        "wall_ms":  [
+                        426.1,
+                        380.5,
+                        654.9
+                    ],
+        "thumbnail_bytes":  [
+                                48639,
+                                48639,
+                                48639
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "synthetic-1080p",
+        "path":  "fixtures/clip-1080p30.mp4",
+        "backend":  "ffprobe",
+        "reps":  3,
+        "width":  1920,
+        "height":  1080,
+        "duration_ms":  8000,
+        "has_alpha":  false,
+        "open_ms":  [
+                        156.495,
+                        151.03,
+                        167.398
+                    ],
+        "first_frame_ms":  [
+                               0.0,
+                               0.0,
+                               0.0
+                           ],
+        "thumbnail_ms":  [
+                             0.0,
+                             0.0,
+                             0.0
+                         ],
+        "total_ms":  [
+                         156.496,
+                         151.032,
+                         167.402
+                     ],
+        "wall_ms":  [
+                        274.3,
+                        276.4,
+                        272.3
+                    ],
+        "thumbnail_bytes":  [
+                                0,
+                                0,
+                                0
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "synthetic-1080p",
+        "path":  "fixtures/clip-1080p30.mp4",
+        "backend":  "ffmpeg",
+        "reps":  3,
+        "width":  1920,
+        "height":  1080,
+        "duration_ms":  8000,
+        "has_alpha":  false,
+        "open_ms":  [
+                        99.705,
+                        90.289,
+                        87.699
+                    ],
+        "first_frame_ms":  [
+                               158.55,
+                               158.22,
+                               151.803
+                           ],
+        "thumbnail_ms":  [
+                             158.55,
+                             158.22,
+                             151.803
+                         ],
+        "total_ms":  [
+                         258.987,
+                         249.053,
+                         240.129
+                     ],
+        "wall_ms":  [
+                        381.5,
+                        355.4,
+                        357.1
+                    ],
+        "thumbnail_bytes":  [
+                                45968,
+                                45968,
+                                45968
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "synthetic-4k",
+        "path":  "fixtures/clip-4k30.mp4",
+        "backend":  "mf",
+        "reps":  3,
+        "width":  3840,
+        "height":  2160,
+        "duration_ms":  6000,
+        "has_alpha":  false,
+        "open_ms":  [
+                        92.922,
+                        100.987,
+                        93.257
+                    ],
+        "first_frame_ms":  [
+                               287.473,
+                               272.305,
+                               287.308
+                           ],
+        "thumbnail_ms":  [
+                             54.774,
+                             50.958,
+                             45.169
+                         ],
+        "total_ms":  [
+                         435.456,
+                         424.543,
+                         425.939
+                     ],
+        "wall_ms":  [
+                        632.5,
+                        617.5,
+                        603.6
+                    ],
+        "thumbnail_bytes":  [
+                                56420,
+                                56420,
+                                56420
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "synthetic-4k",
+        "path":  "fixtures/clip-4k30.mp4",
+        "backend":  "ffprobe",
+        "reps":  3,
+        "width":  3840,
+        "height":  2160,
+        "duration_ms":  6000,
+        "has_alpha":  false,
+        "open_ms":  [
+                        154.342,
+                        154.118,
+                        156.662
+                    ],
+        "first_frame_ms":  [
+                               0.0,
+                               0.0,
+                               0.0
+                           ],
+        "thumbnail_ms":  [
+                             0.0,
+                             0.0,
+                             0.0
+                         ],
+        "total_ms":  [
+                         154.343,
+                         154.12,
+                         156.664
+                     ],
+        "wall_ms":  [
+                        273.5,
+                        262,
+                        277.2
+                    ],
+        "thumbnail_bytes":  [
+                                0,
+                                0,
+                                0
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "synthetic-4k",
+        "path":  "fixtures/clip-4k30.mp4",
+        "backend":  "ffmpeg",
+        "reps":  3,
+        "width":  3840,
+        "height":  2160,
+        "duration_ms":  6000,
+        "has_alpha":  false,
+        "open_ms":  [
+                        101.628,
+                        105.659,
+                        99.273
+                    ],
+        "first_frame_ms":  [
+                               256.755,
+                               247.358,
+                               243.463
+                           ],
+        "thumbnail_ms":  [
+                             256.755,
+                             247.358,
+                             243.463
+                         ],
+        "total_ms":  [
+                         358.876,
+                         353.469,
+                         343.529
+                     ],
+        "wall_ms":  [
+                        464,
+                        462.6,
+                        448.5
+                    ],
+        "thumbnail_bytes":  [
+                                48335,
+                                48335,
+                                48335
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "alpha-vp9-720p",
+        "path":  "fixtures/alpha-vp9-720p.webm",
+        "backend":  "mf",
+        "reps":  3,
+        "width":  1280,
+        "height":  720,
+        "duration_ms":  4000,
+        "has_alpha":  false,
+        "open_ms":  [
+                        74.633,
+                        69.398,
+                        68.318
+                    ],
+        "first_frame_ms":  [
+                               10.393,
+                               13.093,
+                               11.103
+                           ],
+        "thumbnail_ms":  [
+                             20.439,
+                             17.809,
+                             19.147
+                         ],
+        "total_ms":  [
+                         105.924,
+                         100.577,
+                         98.892
+                     ],
+        "wall_ms":  [
+                        215.8,
+                        215.6,
+                        215
+                    ],
+        "thumbnail_bytes":  [
+                                196373,
+                                196373,
+                                196373
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "alpha-vp9-720p",
+        "path":  "fixtures/alpha-vp9-720p.webm",
+        "backend":  "ffprobe",
+        "reps":  3,
+        "width":  1280,
+        "height":  720,
+        "duration_ms":  4000,
+        "has_alpha":  true,
+        "open_ms":  [
+                        134.332,
+                        136.08,
+                        132.77
+                    ],
+        "first_frame_ms":  [
+                               0.0,
+                               0.0,
+                               0.0
+                           ],
+        "thumbnail_ms":  [
+                             0.0,
+                             0.0,
+                             0.0
+                         ],
+        "total_ms":  [
+                         134.335,
+                         136.082,
+                         132.772
+                     ],
+        "wall_ms":  [
+                        243.2,
+                        248.5,
+                        246.7
+                    ],
+        "thumbnail_bytes":  [
+                                0,
+                                0,
+                                0
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "alpha-vp9-720p",
+        "path":  "fixtures/alpha-vp9-720p.webm",
+        "backend":  "ffmpeg",
+        "reps":  3,
+        "width":  1280,
+        "height":  720,
+        "duration_ms":  4000,
+        "has_alpha":  true,
+        "open_ms":  [
+                        86.995,
+                        87.336,
+                        91.682
+                    ],
+        "first_frame_ms":  [
+                               147.728,
+                               199.64,
+                               145.49
+                           ],
+        "thumbnail_ms":  [
+                             147.728,
+                             199.64,
+                             145.49
+                         ],
+        "total_ms":  [
+                         235.396,
+                         287.541,
+                         237.67
+                     ],
+        "wall_ms":  [
+                        342.8,
+                        402,
+                        351.4
+                    ],
+        "thumbnail_bytes":  [
+                                111838,
+                                111838,
+                                111838
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "prores-alpha",
+        "path":  "fixtures/alpha-prores4444-640x360.mov",
+        "backend":  "mf",
+        "reps":  3,
+        "width":  null,
+        "height":  null,
+        "duration_ms":  null,
+        "has_alpha":  null,
+        "open_ms":  [
+
+                    ],
+        "first_frame_ms":  [
+
+                           ],
+        "thumbnail_ms":  [
+
+                         ],
+        "total_ms":  [
+
+                     ],
+        "wall_ms":  [
+                        198.8,
+                        202.2,
+                        200.6
+                    ],
+        "thumbnail_bytes":  [
+
+                            ],
+        "errors":  [
+                       "no report",
+                       "no report",
+                       "no report"
+                   ]
+    },
+    {
+        "case":  "prores-alpha",
+        "path":  "fixtures/alpha-prores4444-640x360.mov",
+        "backend":  "ffprobe",
+        "reps":  3,
+        "width":  640,
+        "height":  360,
+        "duration_ms":  2000,
+        "has_alpha":  true,
+        "open_ms":  [
+                        138.3,
+                        128.902,
+                        126.295
+                    ],
+        "first_frame_ms":  [
+                               0.0,
+                               0.0,
+                               0.0
+                           ],
+        "thumbnail_ms":  [
+                             0.0,
+                             0.0,
+                             0.0
+                         ],
+        "total_ms":  [
+                         138.302,
+                         128.904,
+                         126.297
+                     ],
+        "wall_ms":  [
+                        253.7,
+                        245.5,
+                        230.7
+                    ],
+        "thumbnail_bytes":  [
+                                0,
+                                0,
+                                0
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "prores-alpha",
+        "path":  "fixtures/alpha-prores4444-640x360.mov",
+        "backend":  "ffmpeg",
+        "reps":  3,
+        "width":  640,
+        "height":  360,
+        "duration_ms":  2000,
+        "has_alpha":  true,
+        "open_ms":  [
+                        80.635,
+                        83.046,
+                        78.76
+                    ],
+        "first_frame_ms":  [
+                               116.512,
+                               115.756,
+                               112.648
+                           ],
+        "thumbnail_ms":  [
+                             116.512,
+                             115.756,
+                             112.648
+                         ],
+        "total_ms":  [
+                         197.643,
+                         199.36,
+                         192.09
+                     ],
+        "wall_ms":  [
+                        303.3,
+                        307.6,
+                        307.1
+                    ],
+        "thumbnail_bytes":  [
+                                3793,
+                                3793,
+                                3793
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "real-1440p",
+        "path":  "fixtures/real-1440p.mp4",
+        "backend":  "mf",
+        "reps":  3,
+        "width":  2560,
+        "height":  1440,
+        "duration_ms":  8767,
+        "has_alpha":  false,
+        "open_ms":  [
+                        107.303,
+                        101.197,
+                        94.556
+                    ],
+        "first_frame_ms":  [
+                               119.656,
+                               189.759,
+                               125.845
+                           ],
+        "thumbnail_ms":  [
+                             32.438,
+                             33.462,
+                             42.305
+                         ],
+        "total_ms":  [
+                         259.813,
+                         324.816,
+                         263.109
+                     ],
+        "wall_ms":  [
+                        555.3,
+                        618.6,
+                        540.9
+                    ],
+        "thumbnail_bytes":  [
+                                225294,
+                                225294,
+                                225294
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "real-1440p",
+        "path":  "fixtures/real-1440p.mp4",
+        "backend":  "ffprobe",
+        "reps":  3,
+        "width":  2560,
+        "height":  1440,
+        "duration_ms":  8758,
+        "has_alpha":  false,
+        "open_ms":  [
+                        234.199,
+                        223.414,
+                        234.247
+                    ],
+        "first_frame_ms":  [
+                               0.0,
+                               0.0,
+                               0.0
+                           ],
+        "thumbnail_ms":  [
+                             0.0,
+                             0.0,
+                             0.0
+                         ],
+        "total_ms":  [
+                         234.201,
+                         223.415,
+                         234.248
+                     ],
+        "wall_ms":  [
+                        338.7,
+                        339.3,
+                        338.4
+                    ],
+        "thumbnail_bytes":  [
+                                0,
+                                0,
+                                0
+                            ],
+        "errors":  [
+
+                   ]
+    },
+    {
+        "case":  "real-1440p",
+        "path":  "fixtures/real-1440p.mp4",
+        "backend":  "ffmpeg",
+        "reps":  3,
+        "width":  2560,
+        "height":  1440,
+        "duration_ms":  8758,
+        "has_alpha":  false,
+        "open_ms":  [
+                        173.807,
+                        172.638,
+                        179.093
+                    ],
+        "first_frame_ms":  [
+                               299.58,
+                               297.397,
+                               301.868
+                           ],
+        "thumbnail_ms":  [
+                             299.58,
+                             297.397,
+                             301.868
+                         ],
+        "total_ms":  [
+                         474.219,
+                         470.495,
+                         481.725
+                     ],
+        "wall_ms":  [
+                        585.4,
+                        586.7,
+                        590.1
+                    ],
+        "thumbnail_bytes":  [
+                                167005,
+                                167005,
+                                167005
+                            ],
+        "errors":  [
+
+                   ]
+    }
+]

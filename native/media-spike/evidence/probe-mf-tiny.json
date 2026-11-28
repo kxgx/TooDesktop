@@ -1,0 +1,19 @@
+{
+  "backend": "mf",
+  "path": "fixtures/tiny-320x180.mp4",
+  "width": 320,
+  "height": 180,
+  "duration_ms": 1000,
+  "fps": 10.0,
+  "codec": "h264",
+  "pix_fmt": "RGB32",
+  "has_alpha": false,
+  "open_ms": 88.761,
+  "first_frame_ms": 22.015,
+  "thumbnail_ms": 0.0,
+  "total_ms": 110.843,
+  "thumbnail_bytes": 0,
+  "thumbnail_path": null,
+  "thumbnail_width": 0,
+  "thumbnail_height": 0
+}

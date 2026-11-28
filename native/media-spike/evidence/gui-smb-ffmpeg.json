@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "mode": "play",
+  "backend": "ffmpeg",
+  "media": [
+    "X:\\media-spike-tmp\\smb-1080p30.mp4"
+  ],
+  "alpha": "auto",
+  "window": "1280x720",
+  "pixels_per_point": 1.25,
+  "startup_ms": 707.092,
+  "first_frame_ms": 707.092,
+  "play_seconds": 7.28,
+  "decoded_frames": 221,
+  "presented_frames": 220,
+  "dropped_frames": 0,
+  "decode_fps": 30.357,
+  "present_fps": 30.082,
+  "decode_ms": {
+    "count": 221,
+    "mean_ms": 6.488,
+    "p50_ms": 5.733,
+    "p95_ms": 7.138,
+    "max_ms": 143.613
+  },
+  "switch_gap_ms": [],
+  "info": [
+    {
+      "codec": "h264",
+      "decoder": "ffmpeg-cli/rgba",
+      "duration_ms": 8000,
+      "fps": 30.0,
+      "has_alpha": false,
+      "height": 1080,
+      "width": 1920
+    }
+  ],
+  "texture_bytes": 8294400,
+  "working_set_mb": 133.984,
+  "private_mb": 161.82,
+  "cpu_seconds": 4.063,
+  "notes": [
+    "opened clip 0 with ffmpeg CLI"
+  ],
+  "extra": {
+    "first_update_ms": 360.02,
+    "requests": 221
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "alpha": "auto",
+  "backend": "mf",
+  "cpu_percent_all_cores": 12.2,
+  "cpu_percent_one_core": 195.196,
+  "cpu_seconds": 7.547,
+  "decode_fps": 31.037,
+  "decode_ms": {
+    "count": 120,
+    "max_ms": 142.615,
+    "mean_ms": 30.58,
+    "p50_ms": 28.739,
+    "p95_ms": 35.318
+  },
+  "first_frame_ms": 145.805,
+  "frames": 120,
+  "info": {
+    "codec": "h264",
+    "decoder": "media-foundation/rgb32",
+    "duration_ms": 8000,
+    "fps": 30.0,
+    "has_alpha": false,
+    "height": 1440,
+    "width": 2560
+  },
+  "max_width": null,
+  "open_ms": 88.455,
+  "path": "fixtures/clip-1440p30.mp4",
+  "private_mb": 347.242,
+  "texture_bytes_per_frame": 14745600,
+  "wall_seconds": 3.866,
+  "working_set_mb": 350.844
+}

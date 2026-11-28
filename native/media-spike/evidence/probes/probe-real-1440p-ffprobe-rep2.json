@@ -1,0 +1,19 @@
+{
+  "backend": "ffprobe",
+  "path": "fixtures/real-1440p.mp4",
+  "width": 2560,
+  "height": 1440,
+  "duration_ms": 8758,
+  "fps": 27.290270276442445,
+  "codec": "h264",
+  "pix_fmt": "yuv420p",
+  "has_alpha": false,
+  "open_ms": 223.414,
+  "first_frame_ms": 0.0,
+  "thumbnail_ms": 0.0,
+  "total_ms": 223.415,
+  "thumbnail_bytes": 0,
+  "thumbnail_path": null,
+  "thumbnail_width": 0,
+  "thumbnail_height": 0
+}

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "mode": "play",
+  "backend": "ffmpeg",
+  "media": [
+    "fixtures/clip-1080p60.mp4"
+  ],
+  "alpha": "auto",
+  "window": "1280x720",
+  "pixels_per_point": 1.25,
+  "startup_ms": 745.264,
+  "first_frame_ms": 745.264,
+  "play_seconds": 8.254,
+  "decoded_frames": 484,
+  "presented_frames": 484,
+  "dropped_frames": 0,
+  "decode_fps": 58.637,
+  "present_fps": 58.515,
+  "decode_ms": {
+    "count": 484,
+    "mean_ms": 6.826,
+    "p50_ms": 6.179,
+    "p95_ms": 7.655,
+    "max_ms": 136.41
+  },
+  "switch_gap_ms": [
+    255.587
+  ],
+  "info": [
+    {
+      "codec": "h264",
+      "decoder": "ffmpeg-cli/rgba",
+      "duration_ms": 6000,
+      "fps": 60.0,
+      "has_alpha": false,
+      "height": 1080,
+      "width": 1920
+    }
+  ],
+  "texture_bytes": 8294400,
+  "working_set_mb": 128.352,
+  "private_mb": 156.094,
+  "cpu_seconds": 6.859,
+  "notes": [
+    "opened clip 0 with ffmpeg CLI",
+    "opened clip 0 with ffmpeg CLI"
+  ],
+  "extra": {
+    "first_update_ms": 358.58,
+    "requests": 486
+  }
+}

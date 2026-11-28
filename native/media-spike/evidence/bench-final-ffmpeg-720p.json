@@ -1,0 +1,33 @@
+{
+  "alpha": "auto",
+  "backend": "ffmpeg",
+  "cpu_percent_all_cores": 4.859,
+  "cpu_percent_one_core": 77.746,
+  "cpu_seconds": 0.5,
+  "decode_fps": 279.885,
+  "decode_ms": {
+    "count": 180,
+    "max_ms": 127.715,
+    "mean_ms": 3.346,
+    "p50_ms": 2.567,
+    "p95_ms": 3.297
+  },
+  "first_frame_ms": 127.717,
+  "frames": 180,
+  "info": {
+    "codec": "h264",
+    "decoder": "ffmpeg-cli/rgba",
+    "duration_ms": 6000,
+    "fps": 30.0,
+    "has_alpha": false,
+    "height": 720,
+    "width": 1280
+  },
+  "max_width": null,
+  "open_ms": 119.459,
+  "path": "fixtures/clip-720p30.mp4",
+  "private_mb": 9.961,
+  "texture_bytes_per_frame": 3686400,
+  "wall_seconds": 0.643,
+  "working_set_mb": 18.156
+}

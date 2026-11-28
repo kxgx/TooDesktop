@@ -1,0 +1,286 @@
+﻿{
+    "name":  "mf-1080p60",
+    "reps":  1,
+    "app_ws_min_mean_max":  321.2,
+    "total_ws_min_mean_max":  321.2,
+    "app_cpu_one_core":  170.16,
+    "total_cpu_one_core":  170.16,
+    "startup_ms":  706.402,
+    "present_fps":  9.066,
+    "decode_fps":  54.527,
+    "switch_gap_ms":  156.852,
+    "runs":  [
+                 {
+                     "name":  "mf-1080p60",
+                     "rep":  1,
+                     "args":  "--backend mf --media fixtures/clip-1080p60.mp4 --loop --window 1280x720",
+                     "exe_bytes":  5938688,
+                     "cores":  16,
+                     "wall_s":  4.59,
+                     "sample_count":  16,
+                     "app_ws_mb":  {
+                                       "min":  312.7,
+                                       "mean":  321.2,
+                                       "p95":  327.4,
+                                       "max":  327.4
+                                   },
+                     "total_ws_mb":  {
+                                         "min":  312.7,
+                                         "mean":  321.2,
+                                         "p95":  327.4,
+                                         "max":  327.4
+                                     },
+                     "app_cpu_pct_one_core":  170.16,
+                     "total_cpu_pct_one_core":  170.16,
+                     "app_cpu_pct_all_cores":  10.63,
+                     "total_cpu_pct_all_cores":  10.63,
+                     "child_processes_max":  0,
+                     "process_elapsed_s":  6.77,
+                     "app_stats":  {
+                                       "schema":  1,
+                                       "mode":  "play",
+                                       "backend":  "mf",
+                                       "media":  [
+                                                     "fixtures/clip-1080p60.mp4"
+                                                 ],
+                                       "alpha":  "auto",
+                                       "window":  "1280x720",
+                                       "pixels_per_point":  1.25,
+                                       "startup_ms":  706.402,
+                                       "first_frame_ms":  706.402,
+                                       "play_seconds":  7.721,
+                                       "decoded_frames":  421,
+                                       "presented_frames":  71,
+                                       "dropped_frames":  350,
+                                       "decode_fps":  54.527,
+                                       "present_fps":  9.066,
+                                       "decode_ms":  {
+                                                         "count":  421,
+                                                         "mean_ms":  16.041,
+                                                         "p50_ms":  15.557,
+                                                         "p95_ms":  18.048,
+                                                         "max_ms":  77.66
+                                                     },
+                                       "switch_gap_ms":  [
+                                                             156.852
+                                                         ],
+                                       "info":  [
+                                                    {
+                                                        "codec":  "h264",
+                                                        "decoder":  "media-foundation/rgb32",
+                                                        "duration_ms":  6000,
+                                                        "fps":  60.0,
+                                                        "has_alpha":  false,
+                                                        "height":  1080,
+                                                        "width":  1920
+                                                    }
+                                                ],
+                                       "texture_bytes":  8294400,
+                                       "working_set_mb":  316.535,
+                                       "private_mb":  359.184,
+                                       "cpu_seconds":  16.266,
+                                       "notes":  [
+                                                     "Media Foundation decodes to RGB32 and drops any source alpha channel"
+                                                 ],
+                                       "extra":  {
+                                                     "first_update_ms":  364.728,
+                                                     "requests":  423
+                                                 }
+                                   },
+                     "samples":  [
+                                     {
+                                         "t_ms":  40.1,
+                                         "app_ws_mb":  312.7,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  312.7,
+                                         "app_private_mb":  345.8,
+                                         "app_cpu_s":  3.578,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  355.9,
+                                         "app_ws_mb":  318.7,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  318.7,
+                                         "app_private_mb":  353.8,
+                                         "app_cpu_s":  4.172,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  646.1,
+                                         "app_ws_mb":  326.1,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  326.1,
+                                         "app_private_mb":  358.7,
+                                         "app_cpu_s":  4.484,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  925.5,
+                                         "app_ws_mb":  322.2,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  322.2,
+                                         "app_private_mb":  358.7,
+                                         "app_cpu_s":  5.016,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  1203.7,
+                                         "app_ws_mb":  316.9,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  316.9,
+                                         "app_private_mb":  353.8,
+                                         "app_cpu_s":  5.797,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  1493.9,
+                                         "app_ws_mb":  319.9,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  319.9,
+                                         "app_private_mb":  358.7,
+                                         "app_cpu_s":  6.188,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  1780.2,
+                                         "app_ws_mb":  319.7,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  319.7,
+                                         "app_private_mb":  353.8,
+                                         "app_cpu_s":  6.641,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  2058.9,
+                                         "app_ws_mb":  325.5,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  325.5,
+                                         "app_private_mb":  358.7,
+                                         "app_cpu_s":  7.125,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  2336.6,
+                                         "app_ws_mb":  318,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  318,
+                                         "app_private_mb":  353.8,
+                                         "app_cpu_s":  7.453,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  2638.6,
+                                         "app_ws_mb":  324.3,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  324.3,
+                                         "app_private_mb":  358.7,
+                                         "app_cpu_s":  8.016,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  2927,
+                                         "app_ws_mb":  320.2,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  320.2,
+                                         "app_private_mb":  350.7,
+                                         "app_cpu_s":  8.844,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  3205.5,
+                                         "app_ws_mb":  322.2,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  322.2,
+                                         "app_private_mb":  353.8,
+                                         "app_cpu_s":  9.328,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  3489.2,
+                                         "app_ws_mb":  326.1,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  326.1,
+                                         "app_private_mb":  358.7,
+                                         "app_cpu_s":  9.688,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  3776.4,
+                                         "app_ws_mb":  320.5,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  320.5,
+                                         "app_private_mb":  353.8,
+                                         "app_cpu_s":  10.078,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  4058.3,
+                                         "app_ws_mb":  319.4,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  319.4,
+                                         "app_private_mb":  354,
+                                         "app_cpu_s":  10.766,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     },
+                                     {
+                                         "t_ms":  4338.2,
+                                         "app_ws_mb":  327.4,
+                                         "child_ws_mb":  0,
+                                         "other_child_ws_mb":  0,
+                                         "total_ws_mb":  327.4,
+                                         "app_private_mb":  358.9,
+                                         "app_cpu_s":  11.391,
+                                         "child_cpu_s":  0,
+                                         "children":  0,
+                                         "child_names":  ""
+                                     }
+                                 ]
+                 }
+             ]
+}

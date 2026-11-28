@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "mode": "play",
+  "backend": "ffmpeg",
+  "media": [
+    "fixtures/alpha-vp9-720p.webm"
+  ],
+  "alpha": "auto",
+  "window": "1280x720",
+  "pixels_per_point": 1.25,
+  "startup_ms": 808.82,
+  "first_frame_ms": 808.82,
+  "play_seconds": 3.167,
+  "decoded_frames": 97,
+  "presented_frames": 96,
+  "dropped_frames": 0,
+  "decode_fps": 30.624,
+  "present_fps": 29.993,
+  "decode_ms": {
+    "count": 97,
+    "mean_ms": 5.147,
+    "p50_ms": 3.902,
+    "p95_ms": 4.846,
+    "max_ms": 115.202
+  },
+  "switch_gap_ms": [],
+  "info": [
+    {
+      "codec": "vp9",
+      "decoder": "ffmpeg-cli/rgba",
+      "duration_ms": 4000,
+      "fps": 30.0,
+      "has_alpha": true,
+      "height": 720,
+      "width": 1280
+    }
+  ],
+  "texture_bytes": 3686400,
+  "working_set_mb": 129.234,
+  "private_mb": 155.254,
+  "cpu_seconds": 3.547,
+  "notes": [
+    "opened clip 0 with ffmpeg CLI"
+  ],
+  "extra": {
+    "first_update_ms": 417.248,
+    "requests": 97
+  }
+}

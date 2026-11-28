@@ -1,0 +1,33 @@
+{
+  "alpha": "auto",
+  "backend": "mf",
+  "cpu_percent_all_cores": 7.671,
+  "cpu_percent_one_core": 122.737,
+  "cpu_seconds": 0.547,
+  "decode_fps": 134.66,
+  "decode_ms": {
+    "count": 60,
+    "max_ms": 10.611,
+    "mean_ms": 7.132,
+    "p50_ms": 6.86,
+    "p95_ms": 9.426
+  },
+  "first_frame_ms": 10.785,
+  "frames": 60,
+  "info": {
+    "codec": "vp9",
+    "decoder": "media-foundation/rgb32",
+    "duration_ms": 4000,
+    "fps": 15.000015,
+    "has_alpha": false,
+    "height": 720,
+    "width": 1280
+  },
+  "max_width": null,
+  "open_ms": 68.205,
+  "path": "fixtures/alpha-vp9-720p.webm",
+  "private_mb": 16.938,
+  "texture_bytes_per_frame": 3686400,
+  "wall_seconds": 0.446,
+  "working_set_mb": 32.02
+}

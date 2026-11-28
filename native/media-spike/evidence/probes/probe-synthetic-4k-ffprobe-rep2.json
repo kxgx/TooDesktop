@@ -1,0 +1,19 @@
+{
+  "backend": "ffprobe",
+  "path": "fixtures/clip-4k30.mp4",
+  "width": 3840,
+  "height": 2160,
+  "duration_ms": 6000,
+  "fps": 30.0,
+  "codec": "h264",
+  "pix_fmt": "yuv420p",
+  "has_alpha": false,
+  "open_ms": 154.118,
+  "first_frame_ms": 0.0,
+  "thumbnail_ms": 0.0,
+  "total_ms": 154.12,
+  "thumbnail_bytes": 0,
+  "thumbnail_path": null,
+  "thumbnail_width": 0,
+  "thumbnail_height": 0
+}

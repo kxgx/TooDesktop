@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "mode": "play",
+  "backend": "ffmpeg",
+  "media": [
+    "fixtures/real-1440p.mp4"
+  ],
+  "alpha": "auto",
+  "window": "1280x720",
+  "pixels_per_point": 1.25,
+  "startup_ms": 768.674,
+  "first_frame_ms": 768.674,
+  "play_seconds": 8.729,
+  "decoded_frames": 239,
+  "presented_frames": 239,
+  "dropped_frames": 0,
+  "decode_fps": 27.381,
+  "present_fps": 27.266,
+  "decode_ms": {
+    "count": 239,
+    "mean_ms": 13.421,
+    "p50_ms": 12.422,
+    "p95_ms": 13.664,
+    "max_ms": 235.377
+  },
+  "switch_gap_ms": [],
+  "info": [
+    {
+      "codec": "h264",
+      "decoder": "ffmpeg-cli/rgba",
+      "duration_ms": 8758,
+      "fps": 27.290270276442445,
+      "has_alpha": false,
+      "height": 1440,
+      "width": 2560
+    }
+  ],
+  "texture_bytes": 14745600,
+  "working_set_mb": 148.57,
+  "private_mb": 182.801,
+  "cpu_seconds": 6.344,
+  "notes": [
+    "opened clip 0 with ffmpeg CLI"
+  ],
+  "extra": {
+    "first_update_ms": 331.816,
+    "requests": 240
+  }
+}

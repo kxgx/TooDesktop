@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "mode": "play",
+  "backend": "mf",
+  "media": [
+    "fixtures/clip-1080p60.mp4"
+  ],
+  "alpha": "auto",
+  "window": "1280x720",
+  "pixels_per_point": 1.25,
+  "startup_ms": 706.402,
+  "first_frame_ms": 706.402,
+  "play_seconds": 7.721,
+  "decoded_frames": 421,
+  "presented_frames": 71,
+  "dropped_frames": 350,
+  "decode_fps": 54.527,
+  "present_fps": 9.066,
+  "decode_ms": {
+    "count": 421,
+    "mean_ms": 16.041,
+    "p50_ms": 15.557,
+    "p95_ms": 18.048,
+    "max_ms": 77.66
+  },
+  "switch_gap_ms": [
+    156.852
+  ],
+  "info": [
+    {
+      "codec": "h264",
+      "decoder": "media-foundation/rgb32",
+      "duration_ms": 6000,
+      "fps": 60.0,
+      "has_alpha": false,
+      "height": 1080,
+      "width": 1920
+    }
+  ],
+  "texture_bytes": 8294400,
+  "working_set_mb": 316.535,
+  "private_mb": 359.184,
+  "cpu_seconds": 16.266,
+  "notes": [
+    "Media Foundation decodes to RGB32 and drops any source alpha channel"
+  ],
+  "extra": {
+    "first_update_ms": 364.728,
+    "requests": 423
+  }
+}
