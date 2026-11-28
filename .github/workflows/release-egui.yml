@@ -126,7 +126,9 @@ jobs:
             - 纯原生引擎：可直接从网络共享盘运行，无需安装、无 Chromium 沙箱问题
             - 媒体：随包 ffmpeg（H.264/HEVC/VP9/VP8/ProRes 4444，含透明通道）
             - 图标与原版一致（exe/窗口/任务栏同源）
-            - 空闲内存约 120 MiB（Windows 11，1600×1000 窗口；首跑含字体缓存构建约 167 MiB）`n            - 完整版要求 Windows 11 字体（Segoe UI Variable）；Win10 22H2 字标回退开源字体，像素与基线有已知差异`n            - 包内含 LICENSE、THIRD_PARTY.md 与 licenses/ 全部许可文本（ffmpeg 为 GPL 构建）
+            - 空闲内存约 120 MiB（Windows 11，1600×1000 窗口；首跑含字体缓存构建约 167 MiB）
+            - 字标使用系统自带的 Segoe UI 字体（Windows 11 完整）；Win10 22H2 缺少该字体时回退开源字体，字标与基线有已知差异
+            - 包内含 LICENSE、THIRD_PARTY.md 与 licenses/ 全部许可文本（随包 ffmpeg 为 GPL 构建）
 
             解压后双击 `TooDesktop.exe` 即可。
           files: |

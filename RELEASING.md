@@ -21,19 +21,30 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 ## 发版流程
 
 1. 将待发布的改动合并到默认分支，确保 CI 通过。
-2. 手动同步 `package.json` 的 `version` 字段。
-3. 打标签并推送：
+2. 手动同步版本号（见下）。
+3. 打标签并推送。
 
-   ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
+**Rust 新栈**（主发布线）：
+
+```bash
+# 同步 package.json 与 apps/desktop-egui/Cargo.toml 的 version
+git tag next-v0.1.2
+git push origin next-v0.1.2
+```
+
+**Electron 旧栈**（对照/兼容）：
+
+```bash
+# 同步 package.json 的 version
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 4. GitHub Actions 自动完成：格式化检查 → 编译 → 打包 → 发布。
 
 ## 流水线说明
 
-推送标签后，Release 流水线按以下阶段依次执行：
+**Electron 线**推送标签后，`Release` 流水线按以下阶段依次执行（Rust 线见下一节「Rust 新栈发版」）：
 
 | 阶段 | 内容 |
 | --- | --- |

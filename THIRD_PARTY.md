@@ -100,7 +100,7 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 
 | 程序 | 版本/构建 | 许可 | 说明 |
 | --- | --- | --- | --- |
-| ffmpeg / ffprobe | 官方 Windows 静态构建（发布流程使用 gyan.dev 的 full build） | **GPL v3** | 作为独立可执行程序随包分发、通过子进程调用。GPL 要求分发者提供对应源码：本仓库在包内提供 GPLv3 全文（`licenses/ffmpeg-GPL-3.0.txt`），并可按 GPLv3 §6 的书面要约向维护者索取对应 ffmpeg 版本的源码归档；也可从 <https://www.gyan.dev/ffmpeg/builds/> 或 <https://ffmpeg.org/download.html> 获取上游源码。若不愿承担该义务，可在打包时用 `TOO_FFMPEG_DIR` 指向 LGPL 构建目录。 |
+| ffmpeg / ffprobe | 官方 Windows 静态构建（发布流程使用 gyan.dev 的 full build） | **GPL v3** | 作为独立可执行程序随包分发、通过子进程调用。GPL 要求分发者提供对应源码：本仓库在包内提供 GPLv3 全文（`licenses/ffmpeg-GPL-3.0.txt`），并可按 GPLv3 §6(b) 的书面要约索取对应 ffmpeg 版本的源码归档（要约有效期不少于三年，可通过仓库 Issue 或 Releases 页面联系维护者获取）；也可从 <https://www.gyan.dev/ffmpeg/builds/> 或 <https://ffmpeg.org/download.html> 获取上游源码。若不愿承担该义务，可在打包时用 `TOO_FFMPEG_DIR` 指向 LGPL 构建目录。 |
 
 ## 运行时读取、不再分发的系统字体
 
@@ -111,4 +111,5 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 逐像素验收使用的参考截图（上游 Windows 版渲染结果）属于开发期基线，已按「发布前移除测试用文件」的策略从仓库移除，不属于本软件或其分发物。
 
 > **关于 git 历史**：在提交 `2afc1d1` 之前的历史提交里仍包含上述微软字体文件的 blob（例如 `d698c98:apps/desktop-egui/assets/fonts/`）。当前分支 tip 与全部发行物均不含这些字体；若你需要严格合规的历史，请从 tip 导出新仓库（`git archive`）或使用 `git filter-repo` 重写历史后再公开。
+
 
