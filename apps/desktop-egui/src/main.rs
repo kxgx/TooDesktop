@@ -22,11 +22,17 @@ const USAGE: &str = "TooDesktop egui 桌面壳
 用法:
   too-desktop-egui [--screen <名称>] [--theme <path/to/theme.json>]
   too-desktop-egui --screenshot <out.png> [--screen <名称>] [--theme <theme.json>]
+  too-desktop-egui --skia-card <out.png>      Skia GPU 验证卡 + 逐像素验收（容差 0）
+  too-desktop-egui --skia-probe <out.png>     Skia GL/Ganesh 最小探针（Go/No-Go）
+  too-desktop-egui --skia-sweep <out.txt>     文字位置 1/4 像素标定扫描
   too-desktop-egui --list-screens
 
 选项:
   --screen <名称>        初始/截图目标屏幕（--list-screens 查看全部 id）
   --screenshot <out.png> 渲染后截取客户区 PNG 并退出（Windows PrintWindow/BitBlt）
+  --skia-card <out.png>  离屏渲染 2000×1250 验证卡，并与 docs/pixel-ref 对应区域逐像素对比
+  --skia-probe <out.png> 离屏渲染 Go/No-Go 探针（圆角矩形 + 真实文字）
+  --skia-sweep <out.txt> 离屏扫描 10 个文字样本的最佳亚像素位置（标定用）
   --theme <path>         指定主题 JSON（缺省查找 docs/theme.json，最终回退内置占位主题）
   --list-screens         列出全部屏幕 id
   --help, -h             显示本帮助";
@@ -38,6 +44,9 @@ struct Cli {
     theme: Option<PathBuf>,
     list_screens: bool,
     help: bool,
+    skia_card: Option<PathBuf>,
+    skia_probe: Option<PathBuf>,
+    skia_sweep: Option<PathBuf>,
 }
 
 fn parse_cli(args: &[String]) -> Result<Cli, String> {
@@ -58,6 +67,24 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
             "--theme" => {
                 i += 1;
                 cli.theme = Some(PathBuf::from(args.get(i).ok_or("--theme 需要 JSON 路径")?));
+            }
+            "--skia-card" => {
+                i += 1;
+                cli.skia_card = Some(PathBuf::from(
+                    args.get(i).ok_or("--skia-card 需要输出 PNG 路径")?,
+                ));
+            }
+            "--skia-probe" => {
+                i += 1;
+                cli.skia_probe = Some(PathBuf::from(
+                    args.get(i).ok_or("--skia-probe 需要输出 PNG 路径")?,
+                ));
+            }
+            "--skia-sweep" => {
+                i += 1;
+                cli.skia_sweep = Some(PathBuf::from(
+                    args.get(i).ok_or("--skia-sweep 需要输出 txt 路径")?,
+                ));
             }
             "--list-screens" => cli.list_screens = true,
             "--help" | "-h" => cli.help = true,
@@ -228,6 +255,47 @@ fn main() -> eframe::Result<()> {
             println!("{:<18} {}  — {}", def.id, def.label, def.note);
         }
         return Ok(());
+    }
+
+    // Skia GPU 无窗口模式（不创建 eframe 窗口）。
+    if let Some(out) = &cli.skia_probe {
+        if let Err(e) = too_desktop_egui::skia_painter::probe(out) {
+            eprintln!("skia-probe 失败: {e}");
+            std::process::exit(3);
+        }
+        return Ok(());
+    }
+    if let Some(out) = &cli.skia_sweep {
+        if let Err(e) = too_desktop_egui::skia_painter::sweep::sweep(out) {
+            eprintln!("skia-sweep 失败: {e}");
+            std::process::exit(3);
+        }
+        return Ok(());
+    }
+    if let Some(out) = &cli.skia_card {
+        match too_desktop_egui::skia_painter::card::run(out) {
+            Ok(report) => {
+                if report.all_identical() {
+                    println!(
+                        "skia-card OK: {} 个区域全部 0 差异（容差 0，验证 {} 像素）→ {}",
+                        report.tiles.len(),
+                        report.total_pixels,
+                        report.png.display()
+                    );
+                    return Ok(());
+                }
+                eprintln!(
+                    "skia-card FAIL: 差异 {} 像素（容差 0）→ 热力图 {}",
+                    report.total_diff,
+                    report.diff_png.display()
+                );
+                std::process::exit(1);
+            }
+            Err(e) => {
+                eprintln!("skia-card 失败: {e}");
+                std::process::exit(3);
+            }
+        }
     }
 
     // 屏幕解析

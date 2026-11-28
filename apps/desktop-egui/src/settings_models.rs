@@ -130,7 +130,7 @@ pub const T_MORE: &str = "更多：本地视频生成 · MiniMax H3";
 // ---------------------------------------------------------------------------
 
 /// CSS 值 → 吸附到物理像素网格后的 CSS 值（Chromium 绘制背景/边框时的像素吸附）。
-fn snap(v: f32) -> f32 {
+pub(crate) fn snap(v: f32) -> f32 {
     (v * PHYS).round() / PHYS
 }
 

@@ -42,6 +42,30 @@ raw-window-handle = "0.6"
 # woff2 -> ttf 解压（主题字体支持 woff2；woff2 0.3 与新版 bytes 不兼容，用修复分支）
 woff2-patched = "0.4"
 
+# Skia GPU（Ganesh/GL）全画布渲染基座，版本与 native/text-spike 一致（m153）。
+# 只启用 `gl`（Ganesh GL 后端）；不启用 textlayout（用不到 SkParagraph/SkShaper，
+# 且 SkShaper 整行 blob 的光栅与 Chromium 不一致——见 docs/skia-canvas-report.md）。
+# pdf/jpeg 保持与 skia-binaries 预编译包同名 feature key：
+# `skia-binaries-<hash>-x86_64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz`。
+skia-safe = { version = "=0.153.3", default-features = false, features = [
+    "binary-cache",
+    "jpeg",
+    "pdf",
+    "gl",
+] }
+
+[target.'cfg(windows)'.dependencies]
+# `--skia-card` 离屏模式自建隐藏窗口 + WGL 上下文（ASCII 少量 Win32 调用）。
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_OpenGL",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [build-dependencies]
 # 编译 icon.rc：把原版 TooDesktop.ico 嵌入 exe 的 Win32 资源（Windows SDK rc.exe）。
 embed-resource = "3"

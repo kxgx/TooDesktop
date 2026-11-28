@@ -11,4 +11,5 @@ mod galley_debug;
 pub mod pxdiff;
 pub mod screens;
 pub mod settings_models;
+pub mod skia_painter;
 pub mod theme;
