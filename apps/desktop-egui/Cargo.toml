@@ -30,6 +30,12 @@ egui = "0.37"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# 核心 Store（P2）：rusqlite `bundled` 静态链入 SQLite（无额外 DLL），
+# 文件格式与 Electron `node:sqlite` 完全一致（同一 too-desktop.sqlite）。
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+# 发布版本/播放列表/装扮的新 id（`crypto.randomUUID()` 等价）。
+uuid = { version = "1", features = ["v4"] }
+
 # PNG 读写（截图落盘 / pxdiff 热力图）
 image = { version = "0.25", default-features = false, features = ["png"] }
 

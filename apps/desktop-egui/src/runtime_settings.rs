@@ -22,6 +22,7 @@
 
 use egui::Color32;
 
+use crate::logic::runtime::{Permission, RuntimeScreenData, Way};
 use crate::pixels::{baseline, rect_px, snap, HAIR};
 use crate::skia_painter::fonts::Weight;
 use crate::skia_painter::painter::{Corners, Painter, RectF};
@@ -253,11 +254,44 @@ fn group_alpha(p: &mut Painter, r: RectF, opacity: f32, draw: impl FnOnce(&mut P
 // 屏幕绘制（Skia GPU；1600×1000 逻辑像素）
 // ---------------------------------------------------------------------------
 
+/// 本屏数据（首次绘制时读真实设置/模型目录，只读）。
+///
+/// 参考机（本机）真实数据 = 参考快照（`local` + `confirm` + 0/6），所以像素基线不变；
+/// 设置文件/模型目录变化时下一次启动生效（P2 只做只读接线，不提供本屏交互）。
+fn screen_data() -> &'static std::sync::Mutex<RuntimeScreenData> {
+    static DATA: std::sync::OnceLock<std::sync::Mutex<RuntimeScreenData>> =
+        std::sync::OnceLock::new();
+    DATA.get_or_init(|| std::sync::Mutex::new(RuntimeScreenData::load()))
+}
+
+fn lock_data() -> std::sync::MutexGuard<'static, RuntimeScreenData> {
+    screen_data()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// 当前真实数据快照（诊断/测试用）。
+pub fn current_data() -> RuntimeScreenData {
+    lock_data().clone()
+}
+
+/// 重新读取真实设置/模型目录（为 P2b 的交互预留；当前没有调用方）。
+pub fn refresh_data() {
+    *lock_data() = RuntimeScreenData::load();
+}
+
 /// 渲染「设置 → 运行方式」整屏（1600×1000 CSS 点 → 2000×1250 设备像素）。
 ///
+/// 数据来自真实设置（只读）；布局与像素和参考快照完全同一条绘制代码。
 /// 由 `skia_painter::live::SkiaHost` 在 eframe 的 `PaintCallback` 里调用；
 /// 离屏验收入口是 `too-desktop-egui --skia-screen <out.png> --screen settings-runtime`。
 pub fn draw(p: &mut Painter) {
+    let data = current_data();
+    draw_with(p, &data);
+}
+
+/// 用给定数据绘制整屏（真实数据与测试夹具共用，保证像素路径唯一）。
+pub fn draw_with(p: &mut Painter, data: &RuntimeScreenData) {
     // ---- 背景 ----
     p.fill_rect(rect(0.0, 0.0, 1600.0, 1000.0), c::CANVAS);
     p.fill_rect(rect(0.0, 0.0, 1600.0, 44.0), c::SHELL);
@@ -271,7 +305,7 @@ pub fn draw(p: &mut Painter) {
     draw_appbar(p);
     draw_sidebar(p);
     draw_settings_nav(p);
-    draw_content(p);
+    draw_content(p, data);
 }
 
 /// 顶栏：wordmark + 面包屑 + 右侧工具组（与「设置 → 模型」同壳）。
@@ -402,8 +436,53 @@ fn draw_settings_nav(p: &mut Painter) {
     }
 }
 
+/// 方式卡（选中 = `--accent-line` 边 + `--accent-wash` 底 + `--accent-text` 文）。
+///
+/// 几何取自参考图（两列各 351.2×118，左缘 `INNER_X` / 910.0）。
+fn draw_way_card(
+    p: &mut Painter,
+    x: f32,
+    icon_name: &str,
+    title: &str,
+    hint: &str,
+    selected: bool,
+) {
+    let card_rect = rect(x, 218.6, x + 351.2, 218.6 + 118.0);
+    if selected {
+        card(
+            p,
+            card_rect,
+            Corners::all(12.0),
+            HAIR,
+            c::ACCENT_LINE,
+            c::ACCENT_WASH,
+        );
+    } else {
+        p.stroke_rrect(card_rect, Corners::all(12.0), HAIR, c::LINE);
+    }
+    let strong = if selected { c::ACCENT_TEXT } else { c::TEXT };
+    let text_x = x + 0.8 + 10.0;
+    icon(p, icon_name, text_x, 235.75, 22.0, strong);
+    p.text(
+        text_x,
+        baseline(267.75, 22.5, 15.0),
+        title,
+        15.0,
+        Weight::Medium,
+        strong,
+    );
+    p.text(
+        text_x,
+        baseline(300.25, 19.2, 12.0),
+        hint,
+        12.0,
+        Weight::Regular,
+        c::TEXT_MUTED,
+    );
+}
+
 /// 右侧内容：页头 + 运行方式卡 + 权限区。
-fn draw_content(p: &mut Painter) {
+fn draw_content(p: &mut Painter, data: &RuntimeScreenData) {
     // ---- 页头 ----
     p.text(
         CONTENT_X,
@@ -446,55 +525,22 @@ fn draw_content(p: &mut Painter) {
     );
 
     // ---- 方式选择（两列 grid，gap 12）----
-    // 选中：本地（accent-line 边 + accent-wash 底 + accent-text 文）
-    let b0 = rect(INNER_X, 218.6, INNER_X + 351.2, 218.6 + 118.0);
-    card(
+    // 真实设置决定选中项；参考机（`local`）与参考图相同。
+    draw_way_card(
         p,
-        b0,
-        Corners::all(12.0),
-        HAIR,
-        c::ACCENT_LINE,
-        c::ACCENT_WASH,
-    );
-    let b0_text = INNER_X + 0.8 + 10.0; // 557.6
-    icon(p, "Cpu", b0_text, 235.75, 22.0, c::ACCENT_TEXT);
-    p.text(
-        b0_text,
-        baseline(267.75, 22.5, 15.0),
+        INNER_X,
+        "Cpu",
         T_LOCAL,
-        15.0,
-        Weight::Medium,
-        c::ACCENT_TEXT,
-    );
-    p.text(
-        b0_text,
-        baseline(300.25, 19.2, 12.0),
         T_LOCAL_HINT,
-        12.0,
-        Weight::Regular,
-        c::TEXT_MUTED,
+        data.way == Way::Local,
     );
-
-    // 未选中：自定义在线（--line 边、透明底）
-    let b1 = rect(910.0, 218.6, 910.0 + 351.2, 218.6 + 118.0);
-    p.stroke_rrect(b1, Corners::all(12.0), HAIR, c::LINE);
-    let b1_text = 910.0 + 0.8 + 10.0; // 920.8
-    icon(p, "Cloud", b1_text, 235.75, 22.0, c::TEXT);
-    p.text(
-        b1_text,
-        baseline(267.75, 22.5, 15.0),
+    draw_way_card(
+        p,
+        910.0,
+        "Cloud",
         T_ONLINE,
-        15.0,
-        Weight::Medium,
-        c::TEXT,
-    );
-    p.text(
-        b1_text,
-        baseline(300.25, 19.2, 12.0),
         T_ONLINE_HINT,
-        12.0,
-        Weight::Regular,
-        c::TEXT_MUTED,
+        data.way == Way::Online,
     );
 
     // ---- .model-summary（grid 20px 1fr auto / gap 12 / padding 14 16 / --field 底）----
@@ -504,7 +550,7 @@ fn draw_content(p: &mut Painter) {
     p.text(
         595.6,
         baseline(367.4, 21.0, 14.0),
-        T_READY,
+        &data.ready_line(),
         14.0,
         Weight::SemiBold,
         c::TEXT,
@@ -512,7 +558,7 @@ fn draw_content(p: &mut Painter) {
     p.text(
         595.6,
         baseline(391.4, 18.0, 12.0),
-        T_MISSING,
+        &data.summary_line(),
         12.0,
         Weight::Regular,
         c::TEXT_MUTED,
@@ -560,15 +606,22 @@ fn draw_content(p: &mut Painter) {
         c::TEXT_MUTED,
     );
 
-    // 三选按钮（2 列 gap 10 → 本屏 3 列）：第 2 项选中（每次先问我），本地模式下后两项 disabled。
+    // 三选按钮（2 列 gap 10 → 本屏 3 列）：真实 `permission` 决定选中项；
+    // 本地模式下「只聊天」以外的权限 disabled。参考机 `confirm` 与参考图相同。
     // 列宽 = (714.4 - 2*10) / 3 = 231.466…；这里用实测 CSS 坐标。
     let cols = [(INNER_X, 231.46), (788.26, 231.46), (1029.72, 231.48)];
+    let permissions = [
+        (Permission::Chat, T_PERM_CHAT, T_PERM_CHAT_HINT),
+        (Permission::Confirm, T_PERM_CONFIRM, T_PERM_CONFIRM_HINT),
+        (Permission::Full, T_PERM_FULL, T_PERM_FULL_HINT),
+    ];
     for (idx, (x, w)) in cols.iter().enumerate() {
         let r = rect(*x, 560.0, x + w, 632.0);
-        let selected = idx == 1;
-        let disabled = idx != 0; // 本地模式：只聊天以外的权限不可选
+        let (permission, title, hint) = permissions[idx];
+        let selected = data.permission == permission;
+        let disabled = data.way == Way::Local && permission != Permission::Chat;
         if selected {
-            // 选中态：accent-line 边 + accent-wash 底，整元素 opacity .38（disabled）。
+            // 选中态：accent-line 边 + accent-wash 底，整元素 opacity .38（本地 disabled）。
             group_alpha(p, r, 0.38, |p| {
                 card(
                     p,
@@ -581,7 +634,7 @@ fn draw_content(p: &mut Painter) {
                 p.text(
                     x + 0.8 + 14.0,
                     baseline(574.5, 21.0, 14.0),
-                    T_PERM_CONFIRM,
+                    title,
                     14.0,
                     Weight::Medium,
                     c::ACCENT_TEXT,
@@ -589,7 +642,7 @@ fn draw_content(p: &mut Painter) {
                 p.text(
                     x + 0.8 + 14.0,
                     baseline(599.5, 18.0, 12.0),
-                    T_PERM_CONFIRM_HINT,
+                    hint,
                     12.0,
                     Weight::Regular,
                     c::TEXT_MUTED,
@@ -602,7 +655,7 @@ fn draw_content(p: &mut Painter) {
                 p.text(
                     x + 0.8 + 14.0,
                     baseline(574.5, 21.0, 14.0),
-                    T_PERM_FULL,
+                    title,
                     14.0,
                     Weight::Medium,
                     c::TEXT,
@@ -610,7 +663,7 @@ fn draw_content(p: &mut Painter) {
                 p.text(
                     x + 0.8 + 14.0,
                     baseline(599.5, 18.0, 12.0),
-                    T_PERM_FULL_HINT,
+                    hint,
                     12.0,
                     Weight::Regular,
                     c::TEXT_MUTED,
@@ -621,7 +674,7 @@ fn draw_content(p: &mut Painter) {
             p.text(
                 x + 0.8 + 14.0,
                 baseline(574.5, 21.0, 14.0),
-                T_PERM_CHAT,
+                title,
                 14.0,
                 Weight::Medium,
                 c::TEXT,
@@ -629,7 +682,7 @@ fn draw_content(p: &mut Painter) {
             p.text(
                 x + 0.8 + 14.0,
                 baseline(599.5, 18.0, 12.0),
-                T_PERM_CHAT_HINT,
+                hint,
                 12.0,
                 Weight::Regular,
                 c::TEXT_MUTED,
@@ -761,6 +814,8 @@ mod tests {
 
     /// 无 GPU 的布局冒烟：CPU 光栅 1:1 跑完整屏，检查关键色块落点。
     ///
+    /// 用参考夹具（`local` + `confirm` + 0/6）而不是读真机，保证不同用户数据下断言稳定；
+    /// 真实数据 ↔ 参考夹具的等价性由 [`real_data_is_consistent_with_reference_conditions`] 覆盖。
     /// CPU/GPU 的圆弧/文字 AA 不同，但**实心色块**必须完全一致，所以只断言纯色区域。
     #[test]
     fn draw_smoke_on_raster_canvas() {
@@ -768,7 +823,7 @@ mod tests {
         {
             let canvas = surface.canvas();
             let mut p = Painter::new(canvas, 1.25);
-            draw(&mut p);
+            draw_with(&mut p, &RuntimeScreenData::reference());
         }
         let img = surface.image_snapshot();
         let (w, h) = (img.width(), img.height());
@@ -798,5 +853,84 @@ mod tests {
         assert_eq!(at(1500, 400), [0x24, 0x24, 0x27], "卡片 PANEL");
         assert_eq!(at(1000, 490), [0x29, 0x29, 0x2d], "model-summary FIELD");
         assert_eq!(at(700, 290), [0x35, 0x25, 0x2e], "选中方式卡 ACCENT_WASH");
+    }
+
+    /// CPU 光栅渲染一整屏并返回 RGBA 像素（测试夹具/真实数据共用）。
+    fn render_rgba(data: &RuntimeScreenData) -> Vec<u8> {
+        let mut surface = skia_safe::surfaces::raster_n32_premul((2000, 1250)).expect("CPU 画布");
+        {
+            let canvas = surface.canvas();
+            let mut p = Painter::new(canvas, 1.25);
+            draw_with(&mut p, data);
+        }
+        let img = surface.image_snapshot();
+        let (w, h) = (img.width(), img.height());
+        let mut pix = vec![0u8; (w * h * 4) as usize];
+        let info = skia_safe::ImageInfo::new(
+            (w, h),
+            skia_safe::ColorType::RGBA8888,
+            skia_safe::AlphaType::Premul,
+            None,
+        );
+        assert!(img.read_pixels(
+            &info,
+            &mut pix,
+            (w * 4) as usize,
+            (0, 0),
+            skia_safe::image::CachingHint::Allow,
+        ));
+        pix
+    }
+
+    /// 参考机条件下（本机）：真实数据应与参考夹具逐字相同 → 同一像素路径渲染相同。
+    ///
+    /// 不满足参考机条件（用户改成在线/装了模型）时只校验数据自洽，避免测试依赖本机数据。
+    #[test]
+    fn real_data_is_consistent_with_reference_conditions() {
+        let data = current_data();
+        assert_eq!(data.total, 6, "运行方式摘要固定 6 项（不含生图）");
+        assert_eq!(data.ready + data.missing.len(), data.total);
+        assert_eq!(
+            data.ready_line(),
+            format!("本地模型 {} / {} 已就绪", data.ready, data.total)
+        );
+        eprintln!(
+            "真实运行方式数据：{data:?}（{} / {}）",
+            data.ready_line(),
+            data.summary_line()
+        );
+        if data != RuntimeScreenData::reference() {
+            eprintln!("非参考机数据，跳过像素等价断言");
+            return;
+        }
+        assert_eq!(data.ready_line(), T_READY);
+        assert_eq!(data.summary_line(), T_MISSING);
+        assert_eq!(
+            render_rgba(&data),
+            render_rgba(&RuntimeScreenData::reference())
+        );
+    }
+
+    /// 数据接线生效：在线 + 放手做会改变选中卡/权限卡的绘制（像素差异 > 0）。
+    #[test]
+    fn online_and_full_permission_change_pixels() {
+        let reference = RuntimeScreenData::reference();
+        let changed = RuntimeScreenData {
+            way: Way::Online,
+            permission: Permission::Full,
+            ..reference.clone()
+        };
+        let base = render_rgba(&reference);
+        let other = render_rgba(&changed);
+        assert_eq!(base.len(), other.len());
+        let diff = base
+            .iter()
+            .zip(other.iter())
+            .filter(|(left, right)| left != right)
+            .count();
+        assert!(
+            diff > 10_000,
+            "切换方式/权限应造成明显像素变化，实际 {diff}"
+        );
     }
 }

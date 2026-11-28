@@ -9,7 +9,11 @@
 //! - 路径：`apps/desktop/main/index.ts`（开发态 `<repo>/.data/app`，打包态 `<exeDir>/data`）
 
 pub mod core;
+pub mod desktop;
+pub mod media;
 pub mod models;
+pub mod runtime;
+pub mod store;
 
 use std::path::{Path, PathBuf};
 

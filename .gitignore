@@ -49,3 +49,5 @@ outputs/
 *.tar
 *.tmp
 diff.png
+apps/desktop-egui/target-media/
+apps/desktop-egui/target-*/

@@ -1,0 +1,1867 @@
+//! 桌面播放状态机 + `Application` 命令子集（P2）。
+//!
+//! 规范来源：
+//! - `packages/core/desktop-playback.ts`：模式互斥、列表切换、设置轮播、装扮归属
+//!   （**P2 不含媒体播放**：不调用 Lively/EventCoordinator，`play` 只提交状态）。
+//! - `packages/core/application.ts:142-259`：命令分发与错误码/文案；
+//!   `packages/contracts/index.ts:230-301` 的命令字段。
+//!
+//! 状态机：`Idle → Preparing → Running → Restoring → Idle`，失败进 `Failed`。
+//! `desktop.play`/`desktop.stop`/`desktop.next`/`desktop.autoplay` 与装扮应用都会经过
+//! 同一组「先校验/归一化 → `BEGIN IMMEDIATE` 提交 → 成功后更新内存状态」边界。
+//!
+//! **与 TS 的差异（P2 边界，全部在 `docs/p2-store-report.md` 记录）**：
+//! - 没有显示器服务：`wallpaperDisplayId`/布局只保存渲染进程给出的值，不校验屏幕是否存在；
+//! - 没有角色目录：装扮 id 只做长度/格式校验，未知 id 不按 `outfit_missing` 拒绝；
+//! - 没有媒体宿主：`play` 不建立真实桌面，仅持久化 `activeMode`/`current`/`autoPlay`；
+//! - 启动恢复沿用 TS 的「不恢复自动播放/不重放互动演出」规则（`desktop-playback.ts:28-40`）。
+
+use std::path::Path;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::store::contracts::CODE_INVALID_REQUEST;
+use super::store::contracts::{
+    is_custom_outfit_id, is_uuid, spec_id, trim, CustomOutfit, DesktopItem, DesktopMode,
+    DesktopPlaylist, DesktopState, ItemKind, OutfitAssignment, PlaylistOrder, PlaylistTiming,
+    SettingsPatch, WallpaperAssignment, WallpaperLayout,
+};
+use super::store::{
+    Store, StoreError, StoreOptions, CODE_BUSY, CODE_EMPTY_OUTFIT, CODE_EMPTY_PLAYLIST,
+    CODE_EVENT_MISSING, CODE_INVALID_MEDIA, CODE_INVALID_PLAYLIST, CODE_LIMIT, CODE_OUTFIT_MISSING,
+    CODE_PLAYLIST_MISSING, CODE_PLAYLIST_REQUIRED, MSG_EMPTY_OUTFIT, MSG_EMPTY_PLAYLIST,
+    MSG_EVENT_MISSING, MSG_EVENT_TULING_ONLY, MSG_OUTFIT_DELETED, MSG_OUTFIT_IMAGE,
+    MSG_OUTFIT_LIMIT, MSG_OUTFIT_PLAYING, MSG_PLAYLIST_MISSING, MSG_PLAYLIST_REQUIRED,
+    MSG_WALLPAPER_NEEDS_MEDIA,
+};
+
+/// 默认装扮 id（删除自定义装扮后回到它，`desktop-playback.ts:251`）。
+const DEFAULT_OUTFIT: &str = "shirt-v1";
+/// 图零零列表的固定名（`desktop-playback.ts` 的「· 日常」命名）。
+const DAILY_SUFFIX: &str = " · 日常";
+
+/// 播放状态机的阶段。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    /// 没有启用任何桌面。
+    Idle,
+    /// 正在准备切换（校验/写入前）。
+    Preparing,
+    /// 已启用一套桌面（P2 只持久化状态）。
+    Running,
+    /// 正在恢复系统桌面。
+    Restoring,
+    /// 上次切换失败（状态保持切换前）。
+    Failed,
+}
+
+/// 桌面播放状态机（无媒体）。
+#[derive(Debug, Default)]
+pub struct DesktopPlayback {
+    phase: Option<Phase>,
+    state: Option<DesktopState>,
+}
+
+impl DesktopPlayback {
+    /// 新建（首次命令时从库里加载并清洗）。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 当前阶段（未初始化时 `None`）。
+    pub fn phase(&self) -> Option<Phase> {
+        self.phase
+    }
+
+    /// 当前活动模式。
+    pub fn active_mode(&self) -> Option<DesktopMode> {
+        self.state.as_ref().and_then(|state| state.active_mode)
+    }
+
+    /// 当前内容（活动模式的那一套）。
+    pub fn current(&self) -> Option<&DesktopItem> {
+        let state = self.state.as_ref()?;
+        state
+            .active_mode
+            .and_then(|mode| state.profiles.get(mode).current.as_ref())
+    }
+
+    /// 首次使用时加载并清洗状态（`desktop-playback.ts:28-40`）：
+    /// 重启后不恢复自动播放、不重放互动演出；已保存的日常壁纸仍恢复。
+    pub fn init(&mut self, store: &Store) -> Result<(), StoreError> {
+        if self.state.is_some() {
+            return Ok(());
+        }
+        let mut state = store.desktop_state()?;
+        for profile in [&mut state.profiles.wallpaper, &mut state.profiles.tuling] {
+            profile.auto_play = false;
+            if profile
+                .current
+                .as_ref()
+                .is_some_and(|item| item.kind == ItemKind::Event)
+            {
+                profile.current = profile
+                    .settings
+                    .wallpaper_id
+                    .as_ref()
+                    .map(|id| DesktopItem::asset(id.clone()));
+            }
+        }
+        let saved = store.save_desktop_state(&state)?;
+        self.phase = Some(if saved.active_mode.is_some() {
+            Phase::Running
+        } else {
+            Phase::Idle
+        });
+        self.state = Some(saved);
+        Ok(())
+    }
+
+    /// 初始化后的内存状态（测试/诊断用）。
+    pub fn state(&self) -> Option<&DesktopState> {
+        self.state.as_ref()
+    }
+
+    fn require_state(&self) -> Result<DesktopState, StoreError> {
+        self.state
+            .clone()
+            .ok_or_else(|| StoreError::new(CODE_INVALID_REQUEST, "桌面状态尚未初始化"))
+    }
+
+    fn commit(&mut self, store: &Store, state: DesktopState) -> Result<DesktopState, StoreError> {
+        let saved = store.save_desktop_state(&state)?;
+        self.state = Some(saved.clone());
+        Ok(saved)
+    }
+
+    /// `desktop.play`（`desktop-playback.ts:107-154`；不含媒体）：
+    /// 校验内容 → 切换活动模式 → 设当前项/壁纸字段/自动播放 → 事务提交。
+    pub fn play(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        item: Option<DesktopItem>,
+        auto_play: Option<bool>,
+    ) -> Result<(), StoreError> {
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        let before_mode = state.active_mode;
+        let chosen = match item {
+            Some(item) => Some(item),
+            None => {
+                let profile = state.profiles.get(mode);
+                let list = profile.playlist(&profile.selected_playlist_id);
+                list.and_then(|playlist| playlist.items.first().cloned())
+                    .or_else(|| profile.current.clone())
+            }
+        };
+        let Some(chosen) = chosen else {
+            return Err(StoreError::new(CODE_EMPTY_PLAYLIST, MSG_EMPTY_PLAYLIST));
+        };
+        validate_item(store, mode, &chosen)?;
+        state.active_mode = Some(mode);
+        if let Some(previous) = before_mode.filter(|previous| *previous != mode) {
+            state.profiles.get_mut(previous).auto_play = false;
+        }
+        let is_asset = chosen.kind == ItemKind::Asset;
+        {
+            let profile = state.profiles.get_mut(mode);
+            profile.auto_play = auto_play.unwrap_or(profile.auto_play);
+            profile.current = Some(chosen.clone());
+            if is_asset {
+                // `desktop-playback.ts:142`：壁纸项会同步旧 settings 字段。
+                profile.settings.paused = false;
+                profile.settings.wallpaper_id = Some(chosen.id.clone());
+            }
+        }
+        if mode == DesktopMode::Tuling
+            && is_asset
+            && !state.character_asset_ids.iter().any(|id| id == &chosen.id)
+        {
+            state.character_asset_ids.push(chosen.id.clone());
+        }
+        self.phase = Some(Phase::Preparing);
+        match self.commit(store, state) {
+            Ok(_) => {
+                self.phase = Some(Phase::Running);
+                Ok(())
+            }
+            Err(error) => {
+                self.phase = Some(Phase::Failed);
+                Err(error)
+            }
+        }
+    }
+
+    /// `desktop.stop`（`desktop-playback.ts:158`）：清活动模式与两套自动播放。
+    pub fn stop(&mut self, store: &Store) -> Result<(), StoreError> {
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        self.phase = Some(Phase::Restoring);
+        state.active_mode = None;
+        for profile in [&mut state.profiles.wallpaper, &mut state.profiles.tuling] {
+            profile.auto_play = false;
+        }
+        match self.commit(store, state) {
+            Ok(_) => {
+                self.phase = Some(Phase::Idle);
+                Ok(())
+            }
+            Err(error) => {
+                self.phase = Some(Phase::Failed);
+                Err(error)
+            }
+        }
+    }
+
+    /// `desktop.next`（`desktop-playback.ts:210-216`）。
+    pub fn next(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        direction: NextDirection,
+    ) -> Result<(), StoreError> {
+        self.init(store)?;
+        let state = self.require_state()?;
+        let profile = state.profiles.get(mode);
+        let list = profile
+            .playlist(&profile.selected_playlist_id)
+            .ok_or_else(|| StoreError::new(CODE_PLAYLIST_MISSING, MSG_PLAYLIST_MISSING))?;
+        let len = list.items.len() as i64;
+        if len == 0 {
+            return Err(StoreError::new(CODE_EMPTY_PLAYLIST, MSG_EMPTY_PLAYLIST));
+        }
+        let index = profile
+            .current
+            .as_ref()
+            .and_then(|current| list.items.iter().position(|item| item.same(current)))
+            .map(|index| index as i64)
+            .unwrap_or(-1);
+        let target = match direction {
+            NextDirection::Previous => {
+                if index < 0 {
+                    len - 1
+                } else {
+                    (index - 1 + len) % len
+                }
+            }
+            NextDirection::Next => {
+                if index < 0 {
+                    0
+                } else if list.order == PlaylistOrder::Shuffle && len > 1 {
+                    // TS 用 Math.random()；这里用 v4 UUID 的低位作为随机源。
+                    let random = uuid::Uuid::new_v4().as_u128() as i64;
+                    (index + 1 + random.rem_euclid(len - 1)) % len
+                } else {
+                    (index + 1) % len
+                }
+            }
+        };
+        let item = list.items[target as usize].clone();
+        let auto_play = profile.auto_play;
+        self.play(store, mode, Some(item), Some(auto_play))
+    }
+
+    /// `desktop.settings`（`desktop-playback.ts:192-209`）。
+    pub fn settings(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        patch: &SettingsPatch,
+    ) -> Result<(), StoreError> {
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        {
+            let profile = state.profiles.get_mut(mode);
+            let mut settings = profile.settings.clone();
+            settings.apply_patch(patch);
+            settings.validate()?;
+            // TS 在这里调用 `validate(mode,{kind:'asset',id})`：素材必须存在且不是音频。
+            for id in settings.rotation_ids.iter().chain(
+                settings
+                    .wallpaper_assignments
+                    .iter()
+                    .map(|item| &item.asset_id),
+            ) {
+                validate_item(store, mode, &DesktopItem::asset(id.clone()))?;
+            }
+            if settings.wallpaper_layout == WallpaperLayout::PerDisplay
+                && settings.wallpaper_id.is_some()
+                && settings.wallpaper_assignments.is_empty()
+            {
+                // `desktop-playback.ts:197`：分屏且未指定时用目标屏（或主屏）补一条。
+                // P2 没有显示器服务：只有显式 wallpaperDisplayId 时才能补齐（P4 接入主屏）。
+                if let Some(display) = &settings.wallpaper_display_id {
+                    settings.wallpaper_assignments = vec![WallpaperAssignment {
+                        display_id: display.clone(),
+                        asset_id: settings.wallpaper_id.clone().unwrap_or_default(),
+                    }];
+                }
+            }
+            profile.settings = settings;
+            if patch.rotation_ids.is_some() || patch.rotation_minutes.is_some() {
+                let selected = profile.selected_playlist_id.clone();
+                let settings = profile.settings.clone();
+                let items = settings
+                    .rotation_ids
+                    .iter()
+                    .map(|id| DesktopItem::asset(id.clone()))
+                    .collect::<Vec<_>>();
+                let interval = if settings.rotation_minutes > 0.0 {
+                    ((settings.rotation_minutes * 60.0).round() as i64).max(5)
+                } else {
+                    300
+                };
+                if let Some(list) = profile.playlist_mut(&selected) {
+                    list.items = items;
+                    list.interval_seconds = interval;
+                    list.timing = PlaylistTiming::Interval;
+                }
+                profile.auto_play = settings.rotation_minutes > 0.0;
+            }
+            if profile.settings.paused {
+                profile.auto_play = false;
+            }
+        }
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.playlist.save`（`desktop-playback.ts:258-261`）。
+    pub fn playlist_save(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        playlist: &DesktopPlaylist,
+    ) -> Result<(), StoreError> {
+        self.init(store)?;
+        let mut playlist = playlist.clone();
+        playlist.name = trim(&playlist.name).to_string();
+        playlist.validate()?;
+        for item in &playlist.items {
+            validate_item(store, mode, item)?;
+        }
+        let mut state = self.require_state()?;
+        let profile = state.profiles.get_mut(mode);
+        match profile
+            .playlists
+            .iter()
+            .position(|existing| existing.id == playlist.id)
+        {
+            Some(index) => profile.playlists[index] = playlist.clone(),
+            None => {
+                if profile.playlists.len() >= super::store::contracts::MAX_PLAYLISTS {
+                    return Err(StoreError::new(
+                        CODE_INVALID_REQUEST,
+                        "播放列表数量需在 1–30 之间",
+                    ));
+                }
+                profile.playlists.push(playlist.clone());
+                profile.selected_playlist_id = playlist.id.clone();
+                profile.auto_play = false;
+            }
+        }
+        if playlist.items.is_empty() && profile.selected_playlist_id == playlist.id {
+            profile.auto_play = false;
+        }
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.playlist.select`。
+    pub fn playlist_select(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        id: &str,
+    ) -> Result<(), StoreError> {
+        require_uuid(id, "id")?;
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        let profile = state.profiles.get_mut(mode);
+        if !profile.playlists.iter().any(|list| list.id == id) {
+            return Err(StoreError::new(CODE_PLAYLIST_MISSING, MSG_PLAYLIST_MISSING));
+        }
+        profile.selected_playlist_id = id.to_string();
+        profile.auto_play = false;
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.playlist.delete`。
+    pub fn playlist_delete(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        id: &str,
+    ) -> Result<(), StoreError> {
+        require_uuid(id, "id")?;
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        let profile = state.profiles.get_mut(mode);
+        if profile.playlists.len() == 1 {
+            return Err(StoreError::new(
+                CODE_PLAYLIST_REQUIRED,
+                MSG_PLAYLIST_REQUIRED,
+            ));
+        }
+        profile.playlists.retain(|list| list.id != id);
+        if profile.selected_playlist_id == id {
+            profile.selected_playlist_id = profile.playlists[0].id.clone();
+            profile.auto_play = false;
+        }
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.autoplay`（`desktop-playback.ts:264`）。
+    pub fn autoplay(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        self.init(store)?;
+        if enabled {
+            let state = self.require_state()?;
+            let profile = state.profiles.get(mode);
+            let in_list = profile.current.as_ref().is_some_and(|current| {
+                profile
+                    .playlist(&profile.selected_playlist_id)
+                    .is_some_and(|list| list.items.iter().any(|item| item.same(current)))
+            });
+            let item = if in_list {
+                profile.current.clone()
+            } else {
+                None
+            };
+            return self.play(store, mode, item, Some(true));
+        }
+        let mut state = self.require_state()?;
+        state.profiles.get_mut(mode).auto_play = false;
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.outfit.favorite`（`desktop-playback.ts:234`）。
+    pub fn outfit_favorite(
+        &mut self,
+        store: &Store,
+        outfit_id: &str,
+        favorite: bool,
+    ) -> Result<(), StoreError> {
+        require_outfit_id(outfit_id)?;
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        state
+            .favorite_outfit_ids
+            .retain(|id| id.as_str() != outfit_id);
+        if favorite {
+            state.favorite_outfit_ids.push(outfit_id.to_string());
+        }
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.outfit.custom.save`（`desktop-playback.ts:235-242`）。
+    pub fn outfit_custom_save(
+        &mut self,
+        store: &Store,
+        outfit_id: Option<&str>,
+        name: &str,
+        asset_id: &str,
+        character_id: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let name = trim(name).to_string();
+        if name.is_empty() || name.chars().count() > 30 {
+            return Err(StoreError::new(
+                CODE_INVALID_REQUEST,
+                "装扮名需要 1–30 个字符",
+            ));
+        }
+        if let Some(id) = outfit_id {
+            if !is_custom_outfit_id(id) {
+                return Err(StoreError::new(
+                    CODE_INVALID_REQUEST,
+                    "outfitId 需为 custom-<uuid>",
+                ));
+            }
+        }
+        require_uuid(asset_id, "assetId")?;
+        let asset = store.asset(asset_id)?;
+        if super::store::contracts::asset_kind(&asset) != Some("image") {
+            return Err(StoreError::new(CODE_INVALID_MEDIA, MSG_OUTFIT_IMAGE));
+        }
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        if let Some(id) = outfit_id {
+            if !state.custom_outfits.iter().any(|outfit| outfit.id == id) {
+                return Err(StoreError::new(CODE_OUTFIT_MISSING, MSG_OUTFIT_DELETED));
+            }
+            for outfit in &mut state.custom_outfits {
+                if outfit.id == id {
+                    outfit.name = name.clone();
+                    outfit.asset_id = asset_id.to_string();
+                }
+            }
+        } else {
+            if state.custom_outfits.len() >= super::store::contracts::MAX_CUSTOM_OUTFITS {
+                return Err(StoreError::new(CODE_LIMIT, MSG_OUTFIT_LIMIT));
+            }
+            let id = format!("custom-{}", super::store::contracts::new_uuid());
+            state.custom_outfits.push(CustomOutfit {
+                id: id.clone(),
+                name,
+                asset_id: asset_id.to_string(),
+                character_id: character_id
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(super::store::contracts::DEFAULT_CHARACTER_ID)
+                    .to_string(),
+            });
+            state.selected_outfit_id = id;
+        }
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.outfit.custom.remove`（`desktop-playback.ts:244-252`）。
+    pub fn outfit_custom_remove(
+        &mut self,
+        store: &Store,
+        outfit_id: &str,
+    ) -> Result<(), StoreError> {
+        if !is_custom_outfit_id(outfit_id) {
+            return Err(StoreError::new(
+                CODE_INVALID_REQUEST,
+                "outfitId 需为 custom-<uuid>",
+            ));
+        }
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        if !state
+            .custom_outfits
+            .iter()
+            .any(|outfit| outfit.id == outfit_id)
+        {
+            return Ok(());
+        }
+        if state.active_mode == Some(DesktopMode::Tuling) && active_outfit_id(&state) == outfit_id {
+            return Err(StoreError::new(CODE_BUSY, MSG_OUTFIT_PLAYING));
+        }
+        state.custom_outfits.retain(|outfit| outfit.id != outfit_id);
+        // 内容留在素材库，只是不再归属这套装扮。
+        for assignment in &mut state.outfit_assignments {
+            if assignment.outfit_id.as_deref() == Some(outfit_id) {
+                assignment.outfit_id = None;
+            }
+        }
+        state
+            .favorite_outfit_ids
+            .retain(|id| id.as_str() != outfit_id);
+        if state.selected_outfit_id == outfit_id {
+            state.selected_outfit_id = DEFAULT_OUTFIT.to_string();
+        }
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.outfit.select`。
+    pub fn outfit_select(&mut self, store: &Store, outfit_id: &str) -> Result<(), StoreError> {
+        require_outfit_id(outfit_id)?;
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        state.selected_outfit_id = outfit_id.to_string();
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.outfit.assign`（`desktop-playback.ts:255`）。
+    pub fn outfit_assign(
+        &mut self,
+        store: &Store,
+        item: &DesktopItem,
+        outfit_id: Option<&str>,
+    ) -> Result<(), StoreError> {
+        validate_item(store, DesktopMode::Tuling, item)?;
+        if let Some(outfit) = outfit_id {
+            require_outfit_id(outfit)?;
+        }
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        state
+            .outfit_assignments
+            .retain(|assignment| !assignment.item.same(item));
+        state.outfit_assignments.push(OutfitAssignment {
+            item: item.clone(),
+            outfit_id: outfit_id.map(str::to_string),
+        });
+        if item.kind == ItemKind::Asset
+            && !state.character_asset_ids.iter().any(|id| id == &item.id)
+        {
+            state.character_asset_ids.push(item.id.clone());
+        }
+        self.commit(store, state)?;
+        Ok(())
+    }
+
+    /// `desktop.outfit.apply`（`desktop-playback.ts:112-124,155-157`；P2 只提交状态）。
+    ///
+    /// 日常素材按显式归属解析（`outfitAssignments`）。内置装扮的默认归属需要角色目录，
+    /// 属 P4/P6；P2 对没有显式归属的装扮返回 `empty_outfit`（不破坏当前列表）。
+    pub fn outfit_apply(
+        &mut self,
+        store: &Store,
+        outfit_id: &str,
+        target: &ApplyTarget,
+    ) -> Result<(), StoreError> {
+        require_outfit_id(outfit_id)?;
+        if let ApplyTarget::Single { display_id } = target {
+            require_text(display_id, 1, 100, "displayId")?;
+        }
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        // 解析本套装扮的日常：显式归属 + 非音频素材（`desktop-playback.ts:115`）。
+        let mut daily = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for asset in store.assets(false)? {
+            let Some(id) = super::store::contracts::asset_id(&asset) else {
+                continue;
+            };
+            if !seen.insert(id.to_string()) {
+                continue;
+            }
+            if super::store::contracts::asset_kind(&asset) == Some("audio") {
+                continue;
+            }
+            let owned = state.outfit_assignments.iter().any(|assignment| {
+                assignment.item.kind == ItemKind::Asset
+                    && assignment.item.id == id
+                    && assignment.outfit_id.as_deref() == Some(outfit_id)
+            });
+            if !owned {
+                continue;
+            }
+            validate_item(store, DesktopMode::Tuling, &DesktopItem::asset(id))?;
+            daily.push(DesktopItem::asset(id));
+        }
+        if daily.is_empty() {
+            return Err(StoreError::new(CODE_EMPTY_OUTFIT, MSG_EMPTY_OUTFIT));
+        }
+        let outfit_name = state
+            .custom_outfits
+            .iter()
+            .find(|outfit| outfit.id == outfit_id)
+            .map(|outfit| outfit.name.clone());
+        let profile = state.profiles.get_mut(DesktopMode::Tuling);
+        let selected = profile.selected_playlist_id.clone();
+        if let Some(list) = profile.playlist_mut(&selected) {
+            if let Some(name) = outfit_name {
+                list.name = format!("{name}{DAILY_SUFFIX}");
+            }
+            list.items = daily.clone();
+            list.order = PlaylistOrder::Sequence;
+            list.timing = PlaylistTiming::Duration;
+        }
+        profile.settings.wallpaper_layout = match target {
+            ApplyTarget::Single { .. } => WallpaperLayout::Single,
+            ApplyTarget::Duplicate => WallpaperLayout::Duplicate,
+        };
+        if let ApplyTarget::Single { display_id } = target {
+            profile.settings.wallpaper_display_id = Some(display_id.clone());
+        }
+        profile.settings.wallpaper_assignments = Vec::new();
+        profile.settings.rotation_ids = Vec::new();
+        profile.settings.rotation_minutes = 0.0;
+        profile.auto_play = true;
+        profile.current = daily.first().cloned();
+        state.active_mode = Some(DesktopMode::Tuling);
+        state.profiles.get_mut(DesktopMode::Wallpaper).auto_play = false;
+        if let Some(first) = daily.first() {
+            if !state.character_asset_ids.iter().any(|id| id == &first.id) {
+                state.character_asset_ids.push(first.id.clone());
+            }
+        }
+        self.phase = Some(Phase::Preparing);
+        match self.commit(store, state) {
+            Ok(_) => {
+                self.phase = Some(Phase::Running);
+                Ok(())
+            }
+            Err(error) => {
+                self.phase = Some(Phase::Failed);
+                Err(error)
+            }
+        }
+    }
+}
+
+/// `desktop.next` 的方向。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NextDirection {
+    /// 下一项。
+    Next,
+    /// 上一项。
+    Previous,
+}
+
+/// `desktop.outfit.apply` 的目标（`contracts/index.ts:268-271`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "scope", rename_all = "lowercase")]
+pub enum ApplyTarget {
+    /// 指定一块屏幕。
+    Single {
+        /// 显示器 id。
+        #[serde(rename = "displayId")]
+        display_id: String,
+    },
+    /// 复制到全部屏幕。
+    Duplicate,
+}
+
+fn require_uuid(value: &str, field: &str) -> Result<(), StoreError> {
+    if is_uuid(value) {
+        Ok(())
+    } else {
+        Err(StoreError::new(
+            CODE_INVALID_REQUEST,
+            format!("请求参数不正确：{field} 不是有效的 UUID"),
+        ))
+    }
+}
+
+fn require_text(value: &str, min: usize, max: usize, field: &str) -> Result<(), StoreError> {
+    let length = value.chars().count();
+    if length < min || length > max {
+        Err(StoreError::new(
+            CODE_INVALID_REQUEST,
+            format!("请求参数不正确：{field} 长度需在 {min}–{max} 之间"),
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn require_outfit_id(value: &str) -> Result<(), StoreError> {
+    require_text(value, 1, 80, "outfitId")
+}
+
+/// 校验列表/当前内容（`desktop-playback.ts:92-95`）：素材存在且非音频；演出已发布且只在图零零。
+fn validate_item(store: &Store, mode: DesktopMode, item: &DesktopItem) -> Result<(), StoreError> {
+    match item.kind {
+        ItemKind::Asset => {
+            let asset = store.asset(&item.id)?;
+            if super::store::contracts::asset_kind(&asset) == Some("audio") {
+                return Err(StoreError::new(
+                    CODE_INVALID_MEDIA,
+                    MSG_WALLPAPER_NEEDS_MEDIA,
+                ));
+            }
+            Ok(())
+        }
+        ItemKind::Event => {
+            if mode != DesktopMode::Tuling {
+                return Err(StoreError::new(
+                    CODE_INVALID_PLAYLIST,
+                    MSG_EVENT_TULING_ONLY,
+                ));
+            }
+            let published = store.published(false)?;
+            if !published
+                .iter()
+                .any(|revision| spec_id(&revision.spec) == Some(item.id.as_str()))
+            {
+                return Err(StoreError::new(CODE_EVENT_MISSING, MSG_EVENT_MISSING));
+            }
+            Ok(())
+        }
+    }
+}
+
+/// 当前活动模式下内容的显式装扮归属（`outfitForItem` 的显式子集）。
+fn active_outfit_id(state: &DesktopState) -> &str {
+    let Some(mode) = state.active_mode else {
+        return "";
+    };
+    let Some(current) = &state.profiles.get(mode).current else {
+        return "";
+    };
+    state
+        .outfit_assignments
+        .iter()
+        .find(|assignment| assignment.item.same(current))
+        .and_then(|assignment| assignment.outfit_id.as_deref())
+        .unwrap_or("")
+}
+
+// ---------------------------------------------------------------------------
+// 命令子集（`contracts/index.ts:230-301`；serde `tag="type"` 与之一一对应）
+// ---------------------------------------------------------------------------
+
+/// `desktop.play`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopPlayArgs {
+    /// 模式。
+    pub mode: DesktopMode,
+    /// 内容（缺省 = 当前列表第一项/当前项）。
+    #[serde(default)]
+    pub item: Option<DesktopItem>,
+    /// 自动播放（缺省 = 保持）。
+    #[serde(default)]
+    pub auto_play: Option<bool>,
+}
+
+/// `desktop.next`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopNextArgs {
+    /// 模式。
+    pub mode: DesktopMode,
+    /// 方向。
+    pub direction: NextDirection,
+}
+
+/// `desktop.settings`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopSettingsArgs {
+    /// 模式。
+    pub mode: DesktopMode,
+    /// 设置 patch。
+    pub patch: SettingsPatch,
+}
+
+/// `desktop.playlist.save`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopPlaylistSaveArgs {
+    /// 模式。
+    pub mode: DesktopMode,
+    /// 完整列表。
+    pub playlist: DesktopPlaylist,
+}
+
+/// `desktop.playlist.select` / `desktop.playlist.delete`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopPlaylistIdArgs {
+    /// 模式。
+    pub mode: DesktopMode,
+    /// 列表 id。
+    pub id: String,
+}
+
+/// `desktop.autoplay`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopAutoplayArgs {
+    /// 模式。
+    pub mode: DesktopMode,
+    /// 开关。
+    pub enabled: bool,
+}
+
+/// `desktop.outfit.favorite`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopOutfitFavoriteArgs {
+    /// 装扮 id。
+    pub outfit_id: String,
+    /// 是否收藏。
+    pub favorite: bool,
+}
+
+/// `desktop.outfit.custom.save`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopOutfitCustomSaveArgs {
+    /// 编辑已有自定义装扮时传入。
+    #[serde(default)]
+    pub outfit_id: Option<String>,
+    /// 名称（trim 后 1-30）。
+    pub name: String,
+    /// 展示图素材。
+    pub asset_id: String,
+    /// 属于哪个角色（缺省图零零）。
+    #[serde(default)]
+    pub character_id: Option<String>,
+}
+
+/// `desktop.outfit.custom.remove`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopOutfitCustomRemoveArgs {
+    /// `custom-<uuid>`。
+    pub outfit_id: String,
+}
+
+/// `desktop.outfit.select`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopOutfitSelectArgs {
+    /// 装扮 id。
+    pub outfit_id: String,
+}
+
+/// `desktop.outfit.apply`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopOutfitApplyArgs {
+    /// 装扮 id。
+    pub outfit_id: String,
+    /// 目标屏幕。
+    pub target: ApplyTarget,
+}
+
+/// `desktop.outfit.assign`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopOutfitAssignArgs {
+    /// 内容。
+    pub item: DesktopItem,
+    /// 装扮 id（null = 取消归属）。
+    pub outfit_id: Option<String>,
+}
+
+/// `assets.usage`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssetsUsageArgs {
+    /// 素材 id。
+    pub id: String,
+}
+
+/// `draft.save`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DraftSaveArgs {
+    /// 草稿（EventDraft）。
+    pub spec: Value,
+}
+
+/// `draft.delete`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DraftDeleteArgs {
+    /// 草稿 id。
+    pub id: String,
+}
+
+/// `event.publish`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EventPublishArgs {
+    /// 演出（EventDraft）。
+    pub spec: Value,
+}
+
+/// P2 命令子集（字段与 `contracts/index.ts:230-301` 对应）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type")]
+pub enum Command {
+    /// 全量快照。
+    #[serde(rename = "snapshot")]
+    Snapshot,
+    /// 播放一项。
+    #[serde(rename = "desktop.play")]
+    DesktopPlay(DesktopPlayArgs),
+    /// 恢复系统桌面。
+    #[serde(rename = "desktop.stop")]
+    DesktopStop,
+    /// 上一项/下一项。
+    #[serde(rename = "desktop.next")]
+    DesktopNext(DesktopNextArgs),
+    /// 修改一套桌面的设置。
+    #[serde(rename = "desktop.settings")]
+    DesktopSettings(DesktopSettingsArgs),
+    /// 保存列表。
+    #[serde(rename = "desktop.playlist.save")]
+    DesktopPlaylistSave(DesktopPlaylistSaveArgs),
+    /// 选中列表。
+    #[serde(rename = "desktop.playlist.select")]
+    DesktopPlaylistSelect(DesktopPlaylistIdArgs),
+    /// 删除列表。
+    #[serde(rename = "desktop.playlist.delete")]
+    DesktopPlaylistDelete(DesktopPlaylistIdArgs),
+    /// 自动播放开关。
+    #[serde(rename = "desktop.autoplay")]
+    DesktopAutoplay(DesktopAutoplayArgs),
+    /// 收藏装扮。
+    #[serde(rename = "desktop.outfit.favorite")]
+    DesktopOutfitFavorite(DesktopOutfitFavoriteArgs),
+    /// 新增/修改自定义装扮。
+    #[serde(rename = "desktop.outfit.custom.save")]
+    DesktopOutfitCustomSave(DesktopOutfitCustomSaveArgs),
+    /// 删除自定义装扮。
+    #[serde(rename = "desktop.outfit.custom.remove")]
+    DesktopOutfitCustomRemove(DesktopOutfitCustomRemoveArgs),
+    /// 浏览选中装扮。
+    #[serde(rename = "desktop.outfit.select")]
+    DesktopOutfitSelect(DesktopOutfitSelectArgs),
+    /// 应用整套日常（P2 只提交状态）。
+    #[serde(rename = "desktop.outfit.apply")]
+    DesktopOutfitApply(DesktopOutfitApplyArgs),
+    /// 内容归属装扮。
+    #[serde(rename = "desktop.outfit.assign")]
+    DesktopOutfitAssign(DesktopOutfitAssignArgs),
+    /// 素材使用面。
+    #[serde(rename = "assets.usage")]
+    AssetsUsage(AssetsUsageArgs),
+    /// 保存草稿。
+    #[serde(rename = "draft.save")]
+    DraftSave(DraftSaveArgs),
+    /// 删除草稿。
+    #[serde(rename = "draft.delete")]
+    DraftDelete(DraftDeleteArgs),
+    /// 发布演出。
+    #[serde(rename = "event.publish")]
+    EventPublish(EventPublishArgs),
+}
+
+impl Command {
+    /// 从契约 JSON 解析（`zod` 的 strict 语义：未知命令/未知字段/缺字段都按
+    /// `invalid_request` 处理）。
+    pub fn from_json(value: &Value) -> Result<Self, StoreError> {
+        let Value::Object(mut map) = value.clone() else {
+            return Err(invalid_request("命令必须是 JSON 对象"));
+        };
+        let Some(Value::String(kind)) = map.remove("type") else {
+            return Err(invalid_request("命令缺少 type"));
+        };
+        macro_rules! args {
+            ($ty:ty) => {
+                parse_args::<$ty>(map)?
+            };
+        }
+        match kind.as_str() {
+            "snapshot" => {
+                require_no_extra(&map, "snapshot")?;
+                Ok(Command::Snapshot)
+            }
+            "desktop.play" => Ok(Command::DesktopPlay(args!(DesktopPlayArgs))),
+            "desktop.stop" => {
+                require_no_extra(&map, "desktop.stop")?;
+                Ok(Command::DesktopStop)
+            }
+            "desktop.next" => Ok(Command::DesktopNext(args!(DesktopNextArgs))),
+            "desktop.settings" => Ok(Command::DesktopSettings(args!(DesktopSettingsArgs))),
+            "desktop.playlist.save" => {
+                Ok(Command::DesktopPlaylistSave(args!(DesktopPlaylistSaveArgs)))
+            }
+            "desktop.playlist.select" => {
+                Ok(Command::DesktopPlaylistSelect(args!(DesktopPlaylistIdArgs)))
+            }
+            "desktop.playlist.delete" => {
+                Ok(Command::DesktopPlaylistDelete(args!(DesktopPlaylistIdArgs)))
+            }
+            "desktop.autoplay" => Ok(Command::DesktopAutoplay(args!(DesktopAutoplayArgs))),
+            "desktop.outfit.favorite" => Ok(Command::DesktopOutfitFavorite(args!(
+                DesktopOutfitFavoriteArgs
+            ))),
+            "desktop.outfit.custom.save" => Ok(Command::DesktopOutfitCustomSave(args!(
+                DesktopOutfitCustomSaveArgs
+            ))),
+            "desktop.outfit.custom.remove" => Ok(Command::DesktopOutfitCustomRemove(args!(
+                DesktopOutfitCustomRemoveArgs
+            ))),
+            "desktop.outfit.select" => {
+                Ok(Command::DesktopOutfitSelect(args!(DesktopOutfitSelectArgs)))
+            }
+            "desktop.outfit.apply" => {
+                Ok(Command::DesktopOutfitApply(args!(DesktopOutfitApplyArgs)))
+            }
+            "desktop.outfit.assign" => {
+                Ok(Command::DesktopOutfitAssign(args!(DesktopOutfitAssignArgs)))
+            }
+            "assets.usage" => Ok(Command::AssetsUsage(args!(AssetsUsageArgs))),
+            "draft.save" => Ok(Command::DraftSave(args!(DraftSaveArgs))),
+            "draft.delete" => Ok(Command::DraftDelete(args!(DraftDeleteArgs))),
+            "event.publish" => Ok(Command::EventPublish(args!(EventPublishArgs))),
+            other => Err(invalid_request(&format!("不支持的命令 {other}"))),
+        }
+    }
+}
+
+fn invalid_request(message: &str) -> StoreError {
+    StoreError::new(CODE_INVALID_REQUEST, format!("请求参数不正确：{message}"))
+}
+
+fn require_no_extra(map: &Map<String, Value>, kind: &str) -> Result<(), StoreError> {
+    match map.keys().next() {
+        Some(key) => Err(invalid_request(&format!("{kind} 不接受字段 {key}"))),
+        None => Ok(()),
+    }
+}
+
+fn parse_args<T: DeserializeOwned>(map: Map<String, Value>) -> Result<T, StoreError> {
+    serde_json::from_value(Value::Object(map)).map_err(|error| invalid_request(&error.to_string()))
+}
+
+/// `Reply = {ok:true,data?} | {ok:false,error,code}`（`contracts/index.ts:303`）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply {
+    /// 是否成功。
+    pub ok: bool,
+    /// 成功数据。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+    /// 失败文案。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// 失败码。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+impl Reply {
+    /// 成功。
+    pub fn ok(data: Value) -> Self {
+        Self {
+            ok: true,
+            data: Some(data),
+            error: None,
+            code: None,
+        }
+    }
+
+    /// 失败（保留 `StoreError` 的 code/message）。
+    pub fn error(error: &StoreError) -> Self {
+        Self {
+            ok: false,
+            data: None,
+            error: Some(error.message.clone()),
+            code: Some(error.code.clone()),
+        }
+    }
+}
+
+/// P2 应用服务：Store + 桌面播放状态机 + 命令子集。
+pub struct Application {
+    store: Store,
+    playback: DesktopPlayback,
+}
+
+impl Application {
+    /// 打开数据根（写目标由 `TOO_STORE_WRITE` 决定）。
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, StoreError> {
+        Self::open_with(root, StoreOptions::default())
+    }
+
+    /// 按显式选项打开。
+    pub fn open_with(root: impl AsRef<Path>, options: StoreOptions) -> Result<Self, StoreError> {
+        let store = Store::open_with(root, options)?;
+        Ok(Self {
+            store,
+            playback: DesktopPlayback::new(),
+        })
+    }
+
+    /// 用现成 Store 构造。
+    pub fn with_store(store: Store) -> Self {
+        Self {
+            store,
+            playback: DesktopPlayback::new(),
+        }
+    }
+
+    /// Store（测试/诊断）。
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+
+    /// 状态机（阶段/当前项）。
+    pub fn playback(&self) -> &DesktopPlayback {
+        &self.playback
+    }
+
+    /// 当前阶段（首次命令前为 `None`）。
+    pub fn phase(&self) -> Option<Phase> {
+        self.playback.phase()
+    }
+
+    /// 执行一条命令（失败返回契约 `Reply`，不 panic）。
+    pub fn handle(&mut self, command: &Command) -> Reply {
+        match self.execute(command) {
+            Ok(data) => Reply::ok(data),
+            Err(error) => Reply::error(&error),
+        }
+    }
+
+    /// 从契约 JSON 执行（结构错误也是 `Reply`）。
+    pub fn handle_json(&mut self, value: &Value) -> Reply {
+        match Command::from_json(value) {
+            Ok(command) => self.handle(&command),
+            Err(error) => Reply::error(&error),
+        }
+    }
+
+    /// 快照（先按状态机规则清洗桌面状态）。
+    pub fn snapshot(&mut self) -> Result<super::store::contracts::Snapshot, StoreError> {
+        self.playback.init(&self.store)?;
+        self.store.snapshot()
+    }
+
+    fn execute(&mut self, command: &Command) -> Result<Value, StoreError> {
+        match command {
+            Command::Snapshot => {
+                Ok(serde_json::to_value(self.snapshot()?).map_err(StoreError::invalid_data)?)
+            }
+            Command::DesktopPlay(args) => {
+                self.playback
+                    .play(&self.store, args.mode, args.item.clone(), args.auto_play)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopStop => {
+                self.playback.stop(&self.store)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopNext(args) => {
+                self.playback.next(&self.store, args.mode, args.direction)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopSettings(args) => {
+                self.playback
+                    .settings(&self.store, args.mode, &args.patch)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopPlaylistSave(args) => {
+                self.playback
+                    .playlist_save(&self.store, args.mode, &args.playlist)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopPlaylistSelect(args) => {
+                self.playback
+                    .playlist_select(&self.store, args.mode, &args.id)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopPlaylistDelete(args) => {
+                self.playback
+                    .playlist_delete(&self.store, args.mode, &args.id)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopAutoplay(args) => {
+                self.playback
+                    .autoplay(&self.store, args.mode, args.enabled)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopOutfitFavorite(args) => {
+                self.playback
+                    .outfit_favorite(&self.store, &args.outfit_id, args.favorite)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopOutfitCustomSave(args) => {
+                self.playback.outfit_custom_save(
+                    &self.store,
+                    args.outfit_id.as_deref(),
+                    &args.name,
+                    &args.asset_id,
+                    args.character_id.as_deref(),
+                )?;
+                Ok(Value::Null)
+            }
+            Command::DesktopOutfitCustomRemove(args) => {
+                self.playback
+                    .outfit_custom_remove(&self.store, &args.outfit_id)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopOutfitSelect(args) => {
+                self.playback.outfit_select(&self.store, &args.outfit_id)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopOutfitApply(args) => {
+                self.playback
+                    .outfit_apply(&self.store, &args.outfit_id, &args.target)?;
+                Ok(Value::Null)
+            }
+            Command::DesktopOutfitAssign(args) => {
+                self.playback
+                    .outfit_assign(&self.store, &args.item, args.outfit_id.as_deref())?;
+                Ok(Value::Null)
+            }
+            Command::AssetsUsage(args) => {
+                require_uuid(&args.id, "id")?;
+                Ok(serde_json::to_value(self.store.asset_usage(&args.id)?)
+                    .map_err(StoreError::invalid_data)?)
+            }
+            Command::DraftSave(args) => {
+                self.store.save_draft(&args.spec)?;
+                Ok(args.spec.clone())
+            }
+            Command::DraftDelete(args) => {
+                require_uuid(&args.id, "id")?;
+                self.store.delete_draft(&args.id)?;
+                Ok(Value::Null)
+            }
+            Command::EventPublish(args) => {
+                let published = self.store.publish(&args.spec)?;
+                Ok(serde_json::to_value(published).map_err(StoreError::invalid_data)?)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 测试
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::logic::store::contracts::{is_uuid, DesktopItem, PlaylistTiming};
+    use crate::logic::store::{Store, StoreOptions, DESKTOP_STATE_KEY, SETTINGS_KEY};
+    use rusqlite::{params, Connection};
+    use serde_json::json;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target/test-tmp")
+            .join(format!(
+                "desktop-{tag}-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn image_id() -> String {
+        "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee".to_string()
+    }
+
+    fn second_image_id() -> String {
+        "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff".to_string()
+    }
+
+    fn video_id() -> String {
+        "123e4567-e89b-12d3-a456-426614174000".to_string()
+    }
+
+    fn seed_asset(store: &Store, id: &str, file: &str, kind: &str, duration_ms: Option<i64>) {
+        std::fs::write(store.root().join("assets").join(file), b"fake").unwrap();
+        let asset = json!({
+            "id": id,
+            "name": file,
+            "kind": kind,
+            "createdAt": "2026-11-28T10:00:00.000Z",
+            "bytes": 4,
+            "width": if kind == "audio" { 0 } else { 640 },
+            "height": if kind == "audio" { 0 } else { 480 },
+            "durationMs": duration_ms,
+            "url": format!("too-asset://media/{id}"),
+            "thumbnail": format!("too-asset://media/{id}/thumb"),
+            "source": "import"
+        });
+        let connection = Connection::open(store.path()).unwrap();
+        connection
+            .execute(
+                "INSERT OR REPLACE INTO assets VALUES (?1, ?2, ?3)",
+                params![id, file, serde_json::to_string(&asset).unwrap()],
+            )
+            .unwrap();
+    }
+
+    fn event_spec(video: &str) -> Value {
+        json!({
+            "id": "cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa",
+            "name": "测试演出",
+            "assetId": video,
+            "durationMs": 3000,
+            "actions": [],
+            "fit": "cover",
+            "muted": true
+        })
+    }
+
+    fn ok(reply: Reply) -> Value {
+        assert!(reply.ok, "命令失败：{:?}", reply);
+        reply.data.unwrap_or(Value::Null)
+    }
+
+    #[test]
+    fn open_clears_autoplay_and_interactive_current() {
+        let root = temp_dir("init");
+        {
+            let store = Store::open_with(&root, StoreOptions::primary()).unwrap();
+            seed_asset(&store, &image_id(), "image.png", "image", None);
+            let mut state = store.desktop_state().unwrap();
+            state.profiles.wallpaper.settings.wallpaper_id = Some(image_id());
+            state.profiles.wallpaper.current = Some(DesktopItem::asset(image_id()));
+            state.profiles.wallpaper.auto_play = true;
+            state.profiles.tuling.current = Some(DesktopItem {
+                kind: ItemKind::Event,
+                id: video_id(),
+            });
+            state.profiles.tuling.auto_play = true;
+            store.save_desktop_state(&state).unwrap();
+        }
+        let mut app = Application::open(&root).unwrap();
+        ok(app.handle_json(&json!({"type":"snapshot"})));
+        let state = app.playback().state().unwrap();
+        assert!(!state.profiles.wallpaper.auto_play);
+        assert!(!state.profiles.tuling.auto_play);
+        assert_eq!(
+            state.profiles.wallpaper.current,
+            Some(DesktopItem::asset(image_id()))
+        );
+        assert!(state.profiles.tuling.current.is_none(), "互动演出不恢复");
+        // 清洗结果已落盘。
+        let persisted = app.store().desktop_state().unwrap();
+        assert!(!persisted.profiles.wallpaper.auto_play);
+        assert!(persisted.profiles.tuling.current.is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn play_stop_phase_machine_and_persistence() {
+        let root = temp_dir("play-stop");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "image.png", "image", None);
+        ok(app.handle_json(&json!({
+            "type": "desktop.play",
+            "mode": "wallpaper",
+            "item": {"kind": "asset", "id": image_id()},
+            "autoPlay": true
+        })));
+        assert_eq!(app.phase(), Some(Phase::Running));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(state.active_mode, Some(DesktopMode::Wallpaper));
+        assert_eq!(
+            state.profiles.wallpaper.current,
+            Some(DesktopItem::asset(image_id()))
+        );
+        assert_eq!(
+            state.profiles.wallpaper.settings.wallpaper_id,
+            Some(image_id())
+        );
+        assert!(state.profiles.wallpaper.auto_play);
+
+        ok(app.handle_json(&json!({"type": "desktop.stop"})));
+        assert_eq!(app.phase(), Some(Phase::Idle));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(state.active_mode, None);
+        assert!(!state.profiles.wallpaper.auto_play);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn settings_patch_updates_rotation_playlist_and_autoplay() {
+        let root = temp_dir("settings");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "a.png", "image", None);
+        seed_asset(app.store(), &second_image_id(), "b.png", "image", None);
+        ok(app.handle_json(&json!({
+            "type": "desktop.settings",
+            "mode": "wallpaper",
+            "patch": {"rotationIds": [image_id(), second_image_id()], "rotationMinutes": 5, "volume": 30}
+        })));
+        let state = app.store().desktop_state().unwrap();
+        let list = &state.profiles.wallpaper.playlists[0];
+        assert_eq!(list.items.len(), 2);
+        assert_eq!(list.interval_seconds, 300);
+        assert_eq!(list.timing, PlaylistTiming::Interval);
+        assert!(state.profiles.wallpaper.auto_play);
+        assert_eq!(state.profiles.wallpaper.settings.volume, 30);
+        assert_eq!(app.store().settings().unwrap().volume, 30);
+
+        ok(app.handle_json(
+            &json!({"type":"desktop.settings","mode":"wallpaper","patch":{"paused":true}}),
+        ));
+        let state = app.store().desktop_state().unwrap();
+        assert!(!state.profiles.wallpaper.auto_play);
+        assert!(state.profiles.wallpaper.settings.paused);
+
+        // 不存在的素材被拒绝，且不改动设置。
+        let reply = app.handle_json(&json!({
+            "type": "desktop.settings",
+            "mode": "wallpaper",
+            "patch": {"rotationIds": [video_id()]}
+        }));
+        assert!(!reply.ok);
+        assert_eq!(
+            reply.code.as_deref(),
+            Some(crate::logic::store::CODE_ASSET_MISSING)
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn playlist_save_select_delete_and_constraints() {
+        let root = temp_dir("playlists");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "a.png", "image", None);
+        let new_list = json!({
+            "id": "dddddddd-eeee-4fff-8aaa-bbbbbbbbbbbb",
+            "name": "  周末壁纸  ",
+            "items": [{"kind": "asset", "id": image_id()}],
+            "order": "sequence",
+            "intervalSeconds": 600,
+            "timing": "interval"
+        });
+        ok(app.handle_json(&json!({
+            "type": "desktop.playlist.save",
+            "mode": "wallpaper",
+            "playlist": new_list.clone()
+        })));
+        let state = app.store().desktop_state().unwrap();
+        let saved = state
+            .profiles
+            .wallpaper
+            .playlist("dddddddd-eeee-4fff-8aaa-bbbbbbbbbbbb")
+            .unwrap();
+        assert_eq!(saved.name, "周末壁纸");
+        assert_eq!(state.profiles.wallpaper.selected_playlist_id, saved.id);
+        assert!(!state.profiles.wallpaper.auto_play);
+
+        let event_list = json!({
+            "id": "eeeeeeee-ffff-4aaa-8bbb-cccccccccccc",
+            "name": "演出",
+            "items": [{"kind": "event", "id": video_id()}],
+            "order": "sequence",
+            "intervalSeconds": 600,
+            "timing": "duration"
+        });
+        let reply = app.handle_json(&json!({
+            "type": "desktop.playlist.save",
+            "mode": "wallpaper",
+            "playlist": event_list
+        }));
+        assert_eq!(reply.code.as_deref(), Some(CODE_INVALID_PLAYLIST));
+        assert_eq!(reply.error.as_deref(), Some(MSG_EVENT_TULING_ONLY));
+
+        ok(app.handle_json(&json!({
+            "type": "desktop.playlist.select",
+            "mode": "wallpaper",
+            "id": "dddddddd-eeee-4fff-8aaa-bbbbbbbbbbbb"
+        })));
+        ok(app.handle_json(&json!({
+            "type": "desktop.playlist.delete",
+            "mode": "wallpaper",
+            "id": "dddddddd-eeee-4fff-8aaa-bbbbbbbbbbbb"
+        })));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(state.profiles.wallpaper.playlists.len(), 1);
+        let last = state.profiles.wallpaper.playlists[0].id.clone();
+        let reply = app.handle_json(&json!({
+            "type": "desktop.playlist.delete",
+            "mode": "wallpaper",
+            "id": last
+        }));
+        assert_eq!(reply.code.as_deref(), Some(CODE_PLAYLIST_REQUIRED));
+        assert_eq!(reply.error.as_deref(), Some(MSG_PLAYLIST_REQUIRED));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn outfit_ownership_round_trip() {
+        let root = temp_dir("outfit-ownership");
+        let custom_id = {
+            let mut app = Application::open(&root).unwrap();
+            seed_asset(app.store(), &image_id(), "outfit.png", "image", None);
+            ok(app.handle_json(&json!({
+                "type": "desktop.outfit.custom.save",
+                "name": " 我的装扮 ",
+                "assetId": image_id()
+            })));
+            let state = app.store().desktop_state().unwrap();
+            assert_eq!(state.custom_outfits.len(), 1);
+            let outfit = &state.custom_outfits[0];
+            assert!(is_custom_outfit_id(&outfit.id));
+            assert_eq!(outfit.name, "我的装扮");
+            assert_eq!(state.selected_outfit_id, outfit.id);
+            let id = outfit.id.clone();
+            ok(app.handle_json(&json!({
+                "type": "desktop.outfit.assign",
+                "item": {"kind": "asset", "id": image_id()},
+                "outfitId": id
+            })));
+            ok(app.handle_json(&json!({
+                "type": "desktop.outfit.favorite",
+                "outfitId": id,
+                "favorite": true
+            })));
+            let state = app.store().desktop_state().unwrap();
+            assert_eq!(state.outfit_assignments.len(), 1);
+            assert!(state.character_asset_ids.contains(&image_id()));
+            assert_eq!(state.favorite_outfit_ids, vec![id.clone()]);
+            id
+        };
+        // 重开：归属/收藏/自定义装扮都还在。
+        let mut app = Application::open(&root).unwrap();
+        ok(app.handle_json(&json!({"type":"snapshot"})));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(state.custom_outfits.len(), 1);
+        assert_eq!(
+            state.outfit_assignments[0].outfit_id.as_deref(),
+            Some(custom_id.as_str())
+        );
+        assert_eq!(state.favorite_outfit_ids, vec![custom_id.clone()]);
+
+        // 删除：归属变 null、收藏移除、选中回衬衣，素材记录保留。
+        ok(app.handle_json(&json!({
+            "type": "desktop.outfit.custom.remove",
+            "outfitId": custom_id
+        })));
+        let state = app.store().desktop_state().unwrap();
+        assert!(state.custom_outfits.is_empty());
+        assert!(state.outfit_assignments[0].outfit_id.is_none());
+        assert!(state.favorite_outfit_ids.is_empty());
+        assert_eq!(state.selected_outfit_id, "shirt-v1");
+        assert_eq!(app.store().assets(false).unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn outfit_apply_replaces_playlist_with_explicit_dailies() {
+        let root = temp_dir("outfit-apply");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "daily.png", "image", None);
+        ok(app.handle_json(&json!({
+            "type": "desktop.outfit.custom.save",
+            "name": "日常套装",
+            "assetId": image_id()
+        })));
+        let id = app.store().desktop_state().unwrap().custom_outfits[0]
+            .id
+            .clone();
+        ok(app.handle_json(&json!({
+            "type": "desktop.outfit.assign",
+            "item": {"kind": "asset", "id": image_id()},
+            "outfitId": id
+        })));
+        ok(app.handle_json(&json!({
+            "type": "desktop.outfit.apply",
+            "outfitId": id,
+            "target": {"scope": "duplicate"}
+        })));
+        assert_eq!(app.phase(), Some(Phase::Running));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(state.active_mode, Some(DesktopMode::Tuling));
+        let profile = &state.profiles.tuling;
+        assert!(profile.auto_play);
+        assert_eq!(profile.current, Some(DesktopItem::asset(image_id())));
+        assert_eq!(profile.playlists[0].name, "日常套装 · 日常");
+        assert_eq!(profile.playlists[0].timing, PlaylistTiming::Duration);
+        assert_eq!(
+            profile.settings.wallpaper_layout,
+            WallpaperLayout::Duplicate
+        );
+
+        // 没有显式日常的装扮：拒绝且保留当前列表。
+        let before = app.store().desktop_state().unwrap();
+        let reply = app.handle_json(&json!({
+            "type": "desktop.outfit.apply",
+            "outfitId": "shirt-v1",
+            "target": {"scope": "duplicate"}
+        }));
+        assert_eq!(reply.code.as_deref(), Some(CODE_EMPTY_OUTFIT));
+        assert_eq!(reply.error.as_deref(), Some(MSG_EMPTY_OUTFIT));
+        assert_eq!(app.store().desktop_state().unwrap(), before);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn autoplay_starts_first_item_and_disable_persists() {
+        let root = temp_dir("autoplay");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "a.png", "image", None);
+        let list_id = app
+            .store()
+            .desktop_state()
+            .unwrap()
+            .profiles
+            .wallpaper
+            .playlists[0]
+            .id
+            .clone();
+        ok(app.handle_json(&json!({
+            "type": "desktop.playlist.save",
+            "mode": "wallpaper",
+            "playlist": {
+                "id": list_id,
+                "name": "我的壁纸",
+                "items": [{"kind":"asset","id": image_id()}],
+                "order": "sequence",
+                "intervalSeconds": 300,
+                "timing": "interval"
+            }
+        })));
+        ok(app.handle_json(&json!({"type":"desktop.autoplay","mode":"wallpaper","enabled":true})));
+        assert_eq!(app.phase(), Some(Phase::Running));
+        let state = app.store().desktop_state().unwrap();
+        assert!(state.profiles.wallpaper.auto_play);
+        assert_eq!(
+            state.profiles.wallpaper.current,
+            Some(DesktopItem::asset(image_id()))
+        );
+
+        ok(app.handle_json(&json!({"type":"desktop.autoplay","mode":"wallpaper","enabled":false})));
+        assert!(
+            !app.store()
+                .desktop_state()
+                .unwrap()
+                .profiles
+                .wallpaper
+                .auto_play
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn next_and_previous_cycle_through_playlist() {
+        let root = temp_dir("next");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "a.png", "image", None);
+        seed_asset(app.store(), &second_image_id(), "b.png", "image", None);
+        let list_id = app
+            .store()
+            .desktop_state()
+            .unwrap()
+            .profiles
+            .wallpaper
+            .playlists[0]
+            .id
+            .clone();
+        ok(app.handle_json(&json!({
+            "type": "desktop.playlist.save",
+            "mode": "wallpaper",
+            "playlist": {
+                "id": list_id,
+                "name": "我的壁纸",
+                "items": [{"kind":"asset","id": image_id()}, {"kind":"asset","id": second_image_id()}],
+                "order": "sequence",
+                "intervalSeconds": 300,
+                "timing": "duration"
+            }
+        })));
+        ok(app.handle_json(&json!({"type":"desktop.play","mode":"wallpaper"})));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(
+            state.profiles.wallpaper.current,
+            Some(DesktopItem::asset(image_id()))
+        );
+        ok(app.handle_json(&json!({"type":"desktop.next","mode":"wallpaper","direction":"next"})));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(
+            state.profiles.wallpaper.current,
+            Some(DesktopItem::asset(second_image_id()))
+        );
+        ok(app.handle_json(
+            &json!({"type":"desktop.next","mode":"wallpaper","direction":"previous"}),
+        ));
+        let state = app.store().desktop_state().unwrap();
+        assert_eq!(
+            state.profiles.wallpaper.current,
+            Some(DesktopItem::asset(image_id()))
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn draft_and_publish_commands_round_trip() {
+        let root = temp_dir("drafts");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &video_id(), "video.mp4", "video", Some(5000));
+        let spec = event_spec(&video_id());
+        let reply = app.handle_json(&json!({"type":"draft.save","spec": spec}));
+        assert_eq!(ok(reply), spec);
+        let reply = app.handle_json(&json!({"type":"event.publish","spec": spec}));
+        let published = ok(reply);
+        assert_eq!(published["revision"], 1);
+        assert!(published["revisionId"].as_str().is_some_and(is_uuid));
+        let snapshot = app.snapshot().unwrap();
+        assert_eq!(snapshot.drafts.len(), 1);
+        assert_eq!(snapshot.published.len(), 1);
+        ok(app.handle_json(&json!({"type":"draft.delete","id": spec["id"]})));
+        assert!(app.store().drafts(false).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn assets_usage_command_returns_contract_fields() {
+        let root = temp_dir("usage");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "a.png", "image", None);
+        seed_asset(app.store(), &video_id(), "video.mp4", "video", Some(5000));
+        let spec = event_spec(&video_id());
+        ok(app.handle_json(&json!({"type":"draft.save","spec": spec})));
+        ok(app.handle_json(&json!({"type":"event.publish","spec": spec})));
+        let usage = ok(app.handle_json(&json!({"type":"assets.usage","id": video_id()})));
+        assert_eq!(usage["events"], json!(["测试演出"]));
+        assert_eq!(usage["drafts"], json!(["测试演出"]));
+        assert_eq!(usage["wallpaper"], false);
+        assert_eq!(usage["tuling"], false);
+        assert_eq!(usage["playing"], false);
+        let reply = app.handle_json(&json!({"type":"assets.usage","id":"not-a-uuid"}));
+        assert_eq!(reply.code.as_deref(), Some(CODE_INVALID_REQUEST));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn command_json_is_strict_like_zod() {
+        assert!(Command::from_json(&json!({"type":"snapshot"})).is_ok());
+        assert!(Command::from_json(&json!({
+            "type": "desktop.settings",
+            "mode": "wallpaper",
+            "patch": {"volume": 10}
+        }))
+        .is_ok());
+        // 未知字段（zod `.strict()`）。
+        assert!(Command::from_json(&json!({"type":"snapshot","extra":true})).is_err());
+        assert!(Command::from_json(&json!({
+            "type": "desktop.settings",
+            "mode": "wallpaper",
+            "patch": {"unknown": true}
+        }))
+        .is_err());
+        // 未知命令 / 缺字段。
+        assert!(Command::from_json(&json!({"type":"desktop.wat"})).is_err());
+        assert!(Command::from_json(&json!({"type":"desktop.settings"})).is_err());
+        // patch 的显式 null 与缺省要能区分。
+        let command = Command::from_json(&json!({
+            "type": "desktop.settings",
+            "mode": "wallpaper",
+            "patch": {"wallpaperDisplayId": null}
+        }))
+        .unwrap();
+        match command {
+            Command::DesktopSettings(args) => {
+                assert_eq!(args.patch.wallpaper_display_id, Some(None));
+            }
+            other => panic!("应解析为 desktop.settings：{other:?}"),
+        }
+        let command = Command::from_json(&json!({
+            "type": "desktop.settings",
+            "mode": "wallpaper",
+            "patch": {}
+        }))
+        .unwrap();
+        match command {
+            Command::DesktopSettings(args) => assert_eq!(args.patch.wallpaper_display_id, None),
+            other => panic!("应解析为 desktop.settings：{other:?}"),
+        }
+    }
+
+    #[test]
+    fn snapshot_has_p2_subset_and_persists_state_key() {
+        let root = temp_dir("snapshot");
+        let mut app = Application::open(&root).unwrap();
+        seed_asset(app.store(), &image_id(), "a.png", "image", None);
+        let snapshot = ok(app.handle_json(&json!({"type":"snapshot"})));
+        for key in ["desktop", "assets", "drafts", "published", "settings"] {
+            assert!(snapshot.get(key).is_some(), "快照缺少 {key}");
+        }
+        assert_eq!(snapshot["desktop"]["version"], 1);
+        assert!(app.store().meta_get(DESKTOP_STATE_KEY).unwrap().is_some());
+        assert!(app.store().meta_get(SETTINGS_KEY).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

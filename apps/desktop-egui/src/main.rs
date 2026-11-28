@@ -12,6 +12,7 @@
 //! （`pxdiff`）验收管线使用。
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use too_desktop_egui::{capture, screens, theme};
 
@@ -27,6 +28,8 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   too-desktop-egui --skia-probe <out.png>     Skia GL/Ganesh 最小探针（Go/No-Go）
   too-desktop-egui --skia-sweep <out.txt>     文字位置 1/4 像素标定扫描
   too-desktop-egui --skia-icon-sweep <out.txt> 图标描边宽度/亚像素原点标定扫描
+  too-desktop-egui --media-demo <文件>        播放视频（egui 窗口 + fps/分辨率/alpha 状态行）
+  too-desktop-egui --media-bench <文件>       无窗口解码基准（JSON 输出）
   too-desktop-egui --list-screens
 
 选项:
@@ -38,6 +41,11 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --skia-sweep <out.txt> 离屏扫描 10 个文字样本的最佳亚像素位置（标定用）
   --skia-icon-sweep <out.txt> 离屏扫描 6 个图标的描边宽度/亚像素原点（标定用）
   --theme <path>         指定主题 JSON（缺省查找 docs/theme.json，最终回退内置占位主题）
+  --media-demo <文件>    媒体演示：播放/暂停/seek/循环，状态行显示 fps/分辨率/alpha/掉帧
+  --media-exit-secs <秒> 演示首帧后自动打印统计 JSON 并退出（截图证据用）
+  --media-shot <png>     演示自动退出前截整窗 PNG；未指定 exit-secs 时默认 3 秒
+  --media-bench <文件>   纯解码基准：输出 probe/open/首帧/解码 fps/p50/p95 JSON
+  --media-bench-frames <n> 基准最多解码 n 帧（缺省整段）
   --list-screens         列出全部屏幕 id
   --help, -h             显示本帮助";
 
@@ -53,6 +61,11 @@ struct Cli {
     skia_probe: Option<PathBuf>,
     skia_sweep: Option<PathBuf>,
     skia_icon_sweep: Option<PathBuf>,
+    media_demo: Option<PathBuf>,
+    media_exit_secs: Option<f64>,
+    media_shot: Option<PathBuf>,
+    media_bench: Option<PathBuf>,
+    media_bench_frames: Option<u64>,
 }
 
 fn parse_cli(args: &[String]) -> Result<Cli, String> {
@@ -104,11 +117,65 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                     args.get(i).ok_or("--skia-icon-sweep 需要输出 txt 路径")?,
                 ));
             }
+            "--media-demo" => {
+                i += 1;
+                cli.media_demo = Some(PathBuf::from(
+                    args.get(i).ok_or("--media-demo 需要视频文件路径")?,
+                ));
+            }
+            "--media-exit-secs" => {
+                i += 1;
+                let text = args.get(i).ok_or("--media-exit-secs 需要秒数")?;
+                let seconds: f64 = text
+                    .parse()
+                    .map_err(|_| format!("--media-exit-secs 需要非负数字: {text}"))?;
+                if !seconds.is_finite() || seconds < 0.0 {
+                    return Err(format!("--media-exit-secs 需要非负数字: {text}"));
+                }
+                cli.media_exit_secs = Some(seconds);
+            }
+            "--media-shot" => {
+                i += 1;
+                cli.media_shot = Some(PathBuf::from(
+                    args.get(i).ok_or("--media-shot 需要输出 PNG 路径")?,
+                ));
+            }
+            "--media-bench" => {
+                i += 1;
+                cli.media_bench = Some(PathBuf::from(
+                    args.get(i).ok_or("--media-bench 需要视频文件路径")?,
+                ));
+            }
+            "--media-bench-frames" => {
+                i += 1;
+                let text = args.get(i).ok_or("--media-bench-frames 需要帧数")?;
+                let frames: u64 = text
+                    .parse()
+                    .map_err(|_| format!("--media-bench-frames 需要正整数: {text}"))?;
+                if frames == 0 {
+                    return Err(format!("--media-bench-frames 需要正整数: {text}"));
+                }
+                cli.media_bench_frames = Some(frames);
+            }
             "--list-screens" => cli.list_screens = true,
             "--help" | "-h" => cli.help = true,
             other => return Err(format!("未知参数: {other}\n{USAGE}")),
         }
         i += 1;
+    }
+    if cli.media_demo.is_some() && cli.media_bench.is_some() {
+        return Err("--media-demo 与 --media-bench 不能同时使用".into());
+    }
+    if cli.media_demo.is_none() {
+        if cli.media_exit_secs.is_some() {
+            return Err("--media-exit-secs 只能与 --media-demo 一起使用".into());
+        }
+        if cli.media_shot.is_some() {
+            return Err("--media-shot 只能与 --media-demo 一起使用".into());
+        }
+    }
+    if cli.media_bench.is_none() && cli.media_bench_frames.is_some() {
+        return Err("--media-bench-frames 只能与 --media-bench 一起使用".into());
     }
     Ok(cli)
 }
@@ -326,6 +393,56 @@ fn main() -> eframe::Result<()> {
             println!("{:<18} {}  — {}", def.id, def.label, def.note);
         }
         return Ok(());
+    }
+
+    // 媒体层入口（不创建 Skia 屏幕），先于 skia-* 模式处理。
+    if let Some(path) = &cli.media_bench {
+        if !path.is_file() {
+            eprintln!("媒体文件不存在: {}", path.display());
+            std::process::exit(2);
+        }
+        match too_desktop_egui::logic::media::bench_decode(path, cli.media_bench_frames) {
+            Ok(report) => {
+                let (working_set, peak) = too_desktop_egui::skia_painter::gpu::process_memory_mib();
+                match serde_json::to_string(&report) {
+                    Ok(json) => println!("media-bench: {json}"),
+                    Err(error) => {
+                        eprintln!("media-bench JSON 序列化失败: {error}");
+                        std::process::exit(3);
+                    }
+                }
+                println!(
+                    "media-bench-memory: {}",
+                    serde_json::json!({
+                        "working_set_mib": (working_set * 1000.0).round() / 1000.0,
+                        "peak_working_set_mib": (peak * 1000.0).round() / 1000.0,
+                    })
+                );
+                return Ok(());
+            }
+            Err(error) => {
+                eprintln!("media-bench 失败: {error}");
+                std::process::exit(3);
+            }
+        }
+    }
+    if let Some(path) = &cli.media_demo {
+        if !path.is_file() {
+            eprintln!("媒体文件不存在: {}", path.display());
+            std::process::exit(2);
+        }
+        let exit_after = match (cli.media_exit_secs, cli.media_shot.is_some()) {
+            (Some(seconds), _) => Some(Duration::from_secs_f64(seconds)),
+            (None, true) => Some(Duration::from_secs(3)),
+            (None, false) => None,
+        };
+        return too_desktop_egui::media_demo::run(
+            path.clone(),
+            too_desktop_egui::media_demo::DemoOptions {
+                exit_after,
+                screenshot: cli.media_shot.clone(),
+            },
+        );
     }
 
     // Skia GPU 无窗口模式（不创建 eframe 窗口）。

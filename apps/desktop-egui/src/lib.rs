@@ -12,6 +12,7 @@ pub mod floating_ball;
 #[cfg(test)]
 mod galley_debug;
 pub mod logic;
+pub mod media_demo;
 pub mod music_mode;
 pub mod pixels;
 pub mod pxdiff;

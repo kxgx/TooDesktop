@@ -445,6 +445,26 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 | 测试点 | 真实库副本 round-trip；事务回滚；`schema` 门（拒绝 <1 或 >7）；meta 键全保留；发布版本号；`saveDesktopState` 的 playlist 约束（`store.ts:67`）；旧版可读 Rust 写出的库 |
 | 退出条件 | 设置/播放列表/装扮归属可持久化；旧 Electron 版能打开且看到同样数据；无 schema 变更 |
 
+**P2 完成状态**（2026-11-28，logic-p2；证据与命令见 `docs/p2-store-report.md`）
+
+| 项 | 状态 |
+|---|---|
+| `logic/store.rs` + `logic/store/contracts.rs` | ✅ rusqlite `bundled`；6 表同 DDL；`schema` 门 1–7（`database_version` 文案逐字）；`VACUUM INTO` 备份；meta 键全保留；settings / `desktop-playback:v1` 受控写；素材文件预检；`assets.usage`；草稿/发布（`MAX(revision)+1`、不可变、`BEGIN IMMEDIATE`） |
+| `logic/desktop.rs` | ✅ `DesktopPlayback` 状态机 `Idle→Preparing→Running→Restoring`（失败 `Failed`，无媒体）；`snapshot` / `desktop.play|stop|next|settings|playlist.*|autoplay|outfit.*` / `assets.usage` / `draft.save|delete` / `event.publish` 命令子集；启动不恢复自动播放/互动演出 |
+| 数据开关 | ✅ `StoreOptions{Primary,Copy}` + `TOO_STORE_WRITE=copy` 写 `too-desktop.p2-copy.sqlite`（首次从主库快照）；默认 `primary`；真实用户库在测试中只读复制，未修改 |
+| 测试点 | ✅ 真实库副本 round-trip（全表读 → 写 → 重读）；✅ 事务回滚（注入故障）；✅ schema 门 0/8/垃圾值；✅ meta 键全保留；✅ 发布版本号；✅ playlist 约束（两种 TS 文案）；✅ 旧 TS 契约（zod）+ `node:sqlite` 读取 Rust 写出的库 |
+| 像素 | ✅ 「设置 → 运行方式」接真实设置（`local`+`confirm`+0/6 = 参考机）后与改动前离屏基线逐像素 0；`--skia-card` 912 不退化 |
+| 退出条件 | ✅ 设置/播放列表/装扮归属可持久化；✅ 旧 Electron 侧 schema/zod/关键表键一致；✅ `meta.schema` 保持 7，无 DDL 变更 |
+
+**P2 遗留项（按优先级）**
+
+1. **完整 zod 校验**：`draftSchema` / `eventSpecSchema` 的动作几何（fall/force-field/window/mouse）、`windowTimelineIssues`、`mouseSequenceIssues` 属 P5；P2 只做顶层字段白名单、时间线、动作/片段 ID 与素材引用校验，`event.publish` 不接受缺字段/未知顶层字段，但不会校验动作子结构。
+2. **角色目录**：`desktopState` 默认状态里的内置演出素材、`outfitForItem` 的默认归属、装扮 id 存在性校验都需要 `character-catalog`（P4/P6）。P2 的 `outfit.apply` 只解析显式 `outfitAssignments`；内置装扮无显式归属时按 `empty_outfit` 拒绝（不破坏当前列表）。
+3. **显示器服务**：`desktop.play`/`desktop.settings` 的 `wallpaperDisplayId`、分屏补全与断开校验依赖真实显示器枚举（P4）；P2 只保存渲染进程给出的值。
+4. **媒体宿主**：`desktop.play/stop` 只提交状态，不调用 Lively/EventCoordinator；真实桌面切换与 34 s 恢复守护在 P4。
+5. **写主库切换**：默认已写主库；迁移期验证用 `TOO_STORE_WRITE=copy`。P4 接入桌面播放后需补「独占锁 + 迁移标记」避免 TS/Rust 双写（计划 §3.6 第 4 条）。
+6. **DSH/AV 环境**：本机测试进程不能写 `%TEMP%`，`cargo test` 前需把 `TMP`/`TEMP` 指到工作区（bundled SQLite 的 `cl.exe` 否则报 D8050）；`core.rs` 的原临时目录用例已改为纯路径检查（不再建目录）。
+
 ### P3 — 素材层与媒体面决策
 
 | 项 | 内容 |
