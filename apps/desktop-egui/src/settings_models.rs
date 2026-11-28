@@ -20,10 +20,11 @@
 //! 图标为 lucide（`tools/extract-icons.mjs` 抽出的 SVG 路径，stroke-width 1.65，圆头圆角）；
 //! Skia 侧用 `Path::from_svg` 原样解析（与 Chromium 的 SVG 渲染同语义）。
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use egui::Color32;
 
+use crate::logic::{core, models};
 use crate::pixels::{baseline, rect_px, snap, HAIR};
 use crate::skia_painter::fonts::Weight;
 use crate::skia_painter::painter::{Corners, Painter, RectF};
@@ -102,9 +103,15 @@ pub const HEADER_P: &[&str] = &[
     "地视频生成 H3、全部模型；后两者仅适用于 x64 + NVIDIA。",
 ];
 
-/// ModelGuide 头：`{n} / {m} 已就绪`（本机 7 项、0 项就绪）。
+/// ModelGuide 头：`{n} / {m} 已就绪` 的参考快照（本机 7 项、0 项就绪）。
+///
+/// 绘制时用真实数据（[`ModelScreenData::ready_line`]），这个常量用于测试/无数据降级对照；
+/// 参考机（采集机）上两者逐字相同，因此像素基线不变。
 pub const T_READY: &str = "0 / 7 已就绪";
-/// 硬件行：`本机：{gpu} · {vram} GB 显存` + ` · {ram} GB 内存`（实测数据）。
+/// 硬件行参考快照：`本机：{gpu} · {vram} GB 显存 · {ram} GB 内存`（采集机实测数据）。
+///
+/// 绘制时用 too-core `hardware` 的真实结果（[`HardwareView::line`]）；无显卡时降级为
+/// `本机：未检测到可用显卡 · {ram} GB 内存`（`docs/ui-spec.md:450`）。
 pub const T_HW: &str = "本机：NVIDIA GeForce RTX 4070 Ti SUPER · 15.7 GB 显存 · 59.8 GB 内存";
 /// 头部按钮。
 pub const T_OPEN_FOLDER: &str = "打开模型文件夹";
@@ -125,6 +132,163 @@ pub const T_MANUAL: &str = "自己下载、拖入文件（已经下好了文件�
 pub const T_DIR: &str = "模型文件夹：软件数据 / models";
 /// H3 折叠卡 summary。
 pub const T_MORE: &str = "更多：本地视频生成 · MiniMax H3";
+
+// ---------------------------------------------------------------------------
+// 真实数据（P1）：too-core 硬件 + 模型目录扫描 + 下载占位
+// ---------------------------------------------------------------------------
+
+/// 硬件行视图：有 GPU 时 `本机：{gpu} · {vram} GB 显存 · {ram} GB 内存`，
+/// 无 GPU 时 `本机：未检测到可用显卡 · {ram} GB 内存`（`docs/ui-spec.md:450`）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HardwareView {
+    /// 显卡名称（DXGI）。
+    pub gpu: Option<String>,
+    /// 显存 GB。
+    pub vram_gb: Option<f64>,
+    /// 物理内存 GB。
+    pub ram_gb: Option<f64>,
+}
+
+impl HardwareView {
+    /// 从 too-core 结果构造；拿不到显卡时仍保留物理内存（降级态）。
+    fn from_core(hardware: Option<&core::Hardware>) -> Self {
+        let gpu = hardware
+            .and_then(|hardware| hardware.gpu.clone())
+            .filter(|gpu| !gpu.is_empty());
+        let vram_gb = hardware
+            .and_then(|hardware| hardware.vram_gb)
+            .filter(|vram| *vram > 0.0);
+        let ram_gb = hardware
+            .map(|hardware| hardware.ram_gb)
+            .filter(|ram| *ram > 0.0)
+            .or_else(core::total_ram_gb);
+        Self {
+            gpu,
+            vram_gb,
+            ram_gb,
+        }
+    }
+
+    /// 参考图里的整行文案（换机器时按真实硬件变化）。
+    pub fn line(&self) -> String {
+        let Some(gpu) = self.gpu.as_deref().filter(|gpu| !gpu.is_empty()) else {
+            return match self.ram_gb {
+                Some(ram) => format!("本机：未检测到可用显卡 · {} GB 内存", format_gb(ram)),
+                None => "本机：未检测到可用显卡".to_string(),
+            };
+        };
+        let mut line = format!("本机：{gpu}");
+        if let Some(vram) = self.vram_gb {
+            line.push_str(&format!(" · {} GB 显存", format_gb(vram)));
+        }
+        if let Some(ram) = self.ram_gb {
+            line.push_str(&format!(" · {} GB 内存", format_gb(ram)));
+        }
+        line
+    }
+}
+
+/// 一键下载卡的占位状态。完整下载/暂停/续传在 P1b；P1 只触发并显示准备占位。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DownloadView {
+    /// 参考图默认态。
+    Idle,
+    /// 已触发一键下载：显示进度条占位与「准备中…」。
+    Preparing {
+        /// 计划里还要下载的字节数。
+        remaining_bytes: u64,
+    },
+}
+
+/// 「设置 → 模型」一帧所需的真实数据。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelScreenData {
+    /// 硬件行。
+    pub hardware: HardwareView,
+    /// 已就绪模型数。
+    pub ready: usize,
+    /// 清单总项数（参考机 7）。
+    pub total: usize,
+    /// 逐项状态（模型清单；参考图折叠态不显示，P1b 展开后使用）。
+    pub models: Vec<models::ModelStatus>,
+    /// 当前在用的对话模型文件名。
+    pub chat_model: Option<String>,
+    /// 一键下载占位状态。
+    pub download: DownloadView,
+}
+
+impl ModelScreenData {
+    /// 读本机真实数据：too-core 硬件 + `models/**` 扫描。
+    ///
+    /// 硬件检测失败不走 panic：保留物理内存，显示「未检测到可用显卡」降级态；
+    /// 模型目录缺失/为空时全部模型为未就绪（参考图就是 0 / 7）。
+    pub fn load() -> Self {
+        let hardware = core::hardware().ok();
+        let inventory = models::scan_models(&models::models_dir(), hardware.as_ref());
+        Self {
+            hardware: HardwareView::from_core(hardware.as_ref()),
+            ready: inventory.ready,
+            total: inventory.total,
+            models: inventory.models,
+            chat_model: inventory.chat_model,
+            download: DownloadView::Idle,
+        }
+    }
+
+    /// 头部计数行：`{n} / {m} 已就绪`（逐字同 `model-guide.tsx:131`）。
+    pub fn ready_line(&self) -> String {
+        format!("{} / {} 已就绪", self.ready, self.total)
+    }
+
+    /// 硬件行（逐字同 `model-guide.tsx:132`）。
+    pub fn hardware_line(&self) -> String {
+        self.hardware.line()
+    }
+
+    /// 参考机默认态（0 / 7 + 采集机硬件）：测试夹具与基线对照。
+    #[cfg(test)]
+    fn reference_fixture() -> Self {
+        Self {
+            hardware: HardwareView {
+                gpu: Some("NVIDIA GeForce RTX 4070 Ti SUPER".to_string()),
+                vram_gb: Some(15.7),
+                ram_gb: Some(59.8),
+            },
+            ready: 0,
+            total: 7,
+            models: Vec::new(),
+            chat_model: None,
+            download: DownloadView::Idle,
+        }
+    }
+}
+
+/// 全屏数据：首次绘制时读真机，之后「重新检测」/「开始下载」原地更新。
+fn screen_data() -> &'static Mutex<ModelScreenData> {
+    static DATA: OnceLock<Mutex<ModelScreenData>> = OnceLock::new();
+    DATA.get_or_init(|| Mutex::new(ModelScreenData::load()))
+}
+
+fn lock_data() -> std::sync::MutexGuard<'static, ModelScreenData> {
+    screen_data()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// 当前真实数据快照（诊断/测试用）。
+pub fn current_data() -> ModelScreenData {
+    lock_data().clone()
+}
+
+/// GB 文案：保留一位小数，整数不带 `.0`（`15.7`、`59.8`、`8`）。
+fn format_gb(value: f64) -> String {
+    let rounded = core::round1(value);
+    if (rounded - rounded.trunc()).abs() < 1e-9 {
+        format!("{rounded:.0}")
+    } else {
+        format!("{rounded:.1}")
+    }
+}
 
 /// 本屏用到的全部图标（测试保证 `assets/icons.json` 里存在）。
 pub const ICONS_USED: &[&str] = &[
@@ -247,9 +411,17 @@ fn triangle(p: &mut Painter, x: f32, y0: f32, x_tip: f32, y1: f32, color: Color3
 
 /// 渲染「设置 → 模型」整屏（1600×1000 CSS 点 → 2000×1250 设备像素）。
 ///
+/// 数据来自本机真实逻辑（首次调用读 too-core `hardware` + 扫描 `models/**`，之后
+/// 「重新检测」/「开始下载」原地更新）；布局与像素和参考快照完全同一条绘制代码。
 /// 由 `skia_painter::live::SkiaHost` 在 eframe 的 `PaintCallback` 里调用；
 /// 离屏验收入口是 `too-desktop-egui --skia-screen <out.png> --screen settings-models`。
 pub fn draw(p: &mut Painter) {
+    let data = lock_data().clone();
+    draw_with(p, &data);
+}
+
+/// 用给定数据绘制整屏（真实数据与测试夹具共用，保证像素路径唯一）。
+pub fn draw_with(p: &mut Painter, data: &ModelScreenData) {
     // ---- 背景 ----
     p.fill_rect(rect(0.0, 0.0, 1600.0, 1000.0), c::CANVAS);
     p.fill_rect(rect(0.0, 0.0, 1600.0, 44.0), c::SHELL);
@@ -263,7 +435,7 @@ pub fn draw(p: &mut Painter) {
     draw_appbar(p);
     draw_sidebar(p);
     draw_settings_nav(p);
-    draw_content(p);
+    draw_content(p, data);
 }
 
 /// 顶栏：wordmark + 面包屑 + 右侧工具组（问号/主题/运行状态）。
@@ -402,8 +574,20 @@ fn draw_settings_nav(p: &mut Painter) {
     }
 }
 
+/// 头部「打开模型文件夹」按钮几何（CSS px；绘制与命中区共用）。
+const BTN_OPEN: (f32, f32, f32, f32) = (1034.0, 204.8, 126.6, 32.0);
+/// 头部「重新检测」按钮几何。
+const BTN_RECHECK: (f32, f32, f32, f32) = (1170.6, 204.8, 90.6, 32.0);
+/// 一键下载卡主按钮「开始下载」几何。
+const BTN_START: (f32, f32, f32, f32) = (1154.8, 304.8, 89.6, 32.0);
+
 /// 右侧内容：页头 + 模型卡 + H3 折叠卡。
-fn draw_content(p: &mut Painter) {
+///
+/// 模型条目清单在 `<details>` 折叠内容里（参考图折叠态），本屏保持折叠；
+/// 真实逐项状态由 [`ModelScreenData::models`] 提供，P1b 接展开/滚动/导入后再绘制。
+fn draw_content(p: &mut Painter, data: &ModelScreenData) {
+    let ready_line = data.ready_line();
+    let hardware_line = data.hardware_line();
     // 页头
     p.text(
         524.0,
@@ -430,11 +614,11 @@ fn draw_content(p: &mut Painter) {
     let card_rect = rect(524.0, 174.6, 1284.0, 471.9);
     card(p, card_rect, Corners::all(16.0), HAIR, c::LINE, c::PANEL);
 
-    // ModelGuide 头
+    // ModelGuide 头（真实计数/硬件；参考机上与静态快照逐字相同）
     p.text(
         546.8,
         baseline(195.4, 22.5, 15.0),
-        T_READY,
+        &ready_line,
         15.0,
         Weight::Medium,
         c::TEXT,
@@ -443,13 +627,29 @@ fn draw_content(p: &mut Painter) {
     p.text(
         564.8,
         baseline(225.9, 20.8, 13.0),
-        T_HW,
+        &hardware_line,
         13.0,
         Weight::Regular,
         c::TEXT_MUTED,
     );
-    button(p, 1034.0, 204.8, 126.6, "FolderOpen", 15.0, T_OPEN_FOLDER);
-    button(p, 1170.6, 204.8, 90.6, "RefreshCw", 15.0, T_RECHECK);
+    button(
+        p,
+        BTN_OPEN.0,
+        BTN_OPEN.1,
+        BTN_OPEN.2,
+        "FolderOpen",
+        15.0,
+        T_OPEN_FOLDER,
+    );
+    button(
+        p,
+        BTN_RECHECK.0,
+        BTN_RECHECK.1,
+        BTN_RECHECK.2,
+        "RefreshCw",
+        15.0,
+        T_RECHECK,
+    );
     hair_h(p, 546.8, 1261.2, 260.7, c::LINE); // 头下边框
 
     // 一键下载卡
@@ -488,17 +688,34 @@ fn draw_content(p: &mut Painter) {
         c::TEXT_SECONDARY,
     );
     // 主按钮「开始下载」（内容纵向位置实测对齐：比常规按钮内容高 1 物理像素）
-    let btn = rect(1154.8, 304.8, 1244.4, 336.8);
+    let btn = rect(
+        BTN_START.0,
+        BTN_START.1,
+        BTN_START.0 + BTN_START.2,
+        BTN_START.1 + BTN_START.3,
+    );
     p.fill_rrect(btn, Corners::all(8.0), c::PRIMARY_BG);
     icon(p, "Download", 1165.6, 313.55, 14.0, c::PRIMARY_TEXT);
+    let start_label = match &data.download {
+        DownloadView::Idle => T_START,
+        DownloadView::Preparing { .. } => "准备中…",
+    };
     p.text(
         1185.6,
         baseline(311.0, 18.0, 12.0),
-        T_START,
+        start_label,
         12.0,
         Weight::Medium,
         c::PRIMARY_TEXT,
     );
+    // 下载占位：参考图默认态不画；触发后显示进度条底轨 + 起点（完整下载流在 P1b）。
+    if let DownloadView::Preparing { remaining_bytes } = &data.download {
+        let _ = remaining_bytes;
+        let track = rect(593.6, 345.6, 1244.4, 349.6);
+        p.fill_rrect(track, Corners::all(2.0), c::LINE);
+        let start = rect(593.6, 345.6, 641.6, 349.6);
+        p.fill_rrect(start, Corners::all(2.0), c::ACCENT_TEXT);
+    }
 
     // 手动区 summary（折叠）+ 三角标记
     triangle(p, 546.8, 392.24, 554.16, 400.8, c::TEXT_SECONDARY);
@@ -549,6 +766,65 @@ fn button(p: &mut Painter, x: f32, y: f32, w: f32, icon_name: &str, icon_size: f
         Weight::Regular,
         c::TEXT,
     );
+}
+
+// ---------------------------------------------------------------------------
+// 交互（三个按钮；仅供桌面壳调用）
+// ---------------------------------------------------------------------------
+
+/// 三个按钮的命中测试与动作：打开模型文件夹 / 重新检测 / 开始下载。
+///
+/// 只在交互模式由 `main.rs` 调用；截图模式没有点击事件。命中区域与 [`draw_content`]
+/// 的按钮几何共用常量，不额外绘制任何东西（参考图像素不受影响）。
+pub fn interact(ui: &mut egui::Ui, screen_id: &str) {
+    if screen_id != "settings-models" {
+        return;
+    }
+    let origin = ui.ctx().content_rect().min;
+    let clicked = |ui: &mut egui::Ui, geom: (f32, f32, f32, f32), id: &'static str| -> bool {
+        let rect = egui::Rect::from_min_size(
+            origin + egui::vec2(geom.0, geom.1),
+            egui::vec2(geom.2, geom.3),
+        );
+        ui.interact(rect, ui.scope_id().with(id), egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+    };
+    if clicked(ui, BTN_OPEN, "settings-models-open") {
+        if let Err(error) = models::open_models_folder() {
+            eprintln!("[settings-models] {error}");
+        }
+    }
+    if clicked(ui, BTN_RECHECK, "settings-models-recheck") {
+        *lock_data() = ModelScreenData::load();
+        ui.ctx().request_repaint();
+    }
+    if clicked(ui, BTN_START, "settings-models-start") {
+        start_download_placeholder();
+        ui.ctx().request_repaint();
+    }
+}
+
+/// 开始下载的 P1 占位：用真实推荐/磁盘计划算总量，只切到「准备中」+ 进度条起点。
+///
+/// 真正的 `too-core download` 流（断点/暂停/校验/导入）在 P1b；这里不发起网络请求。
+fn start_download_placeholder() {
+    let snapshot = lock_data().clone();
+    let vram = snapshot.hardware.vram_gb.unwrap_or(0.0);
+    let ready: Vec<models::ModelKind> = snapshot
+        .models
+        .iter()
+        .filter(|model| model.ready)
+        .map(|model| model.kind)
+        .collect();
+    let items = models::recommended_items(vram, &ready, models::catalog());
+    let plan = models::plan_downloads(&models::models_dir(), &items);
+    if plan.rows.is_empty() {
+        return;
+    }
+    lock_data().download = DownloadView::Preparing {
+        remaining_bytes: plan.remaining_bytes,
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -650,7 +926,7 @@ mod tests {
         {
             let canvas = surface.canvas();
             let mut p = Painter::new(canvas, 1.25);
-            draw(&mut p);
+            draw_with(&mut p, &ModelScreenData::reference_fixture());
         }
         let img = surface.image_snapshot();
         let (w, h) = (img.width(), img.height());
@@ -680,5 +956,73 @@ mod tests {
         assert_eq!(at(1500, 500), [0x24, 0x24, 0x27], "模型卡 PANEL");
         assert_eq!(at(1500, 415), [0xf0, 0x8a, 0xa8], "主按钮 PRIMARY_BG");
         assert_eq!(at(700, 356), [0x35, 0x25, 0x2e], "下载卡 ACCENT_WASH");
+    }
+
+    /// 参考机真实数据的格式化必须与参考快照逐字一致（本屏像素基线不变的前提）。
+    #[test]
+    fn data_lines_match_reference_snapshot() {
+        let data = ModelScreenData::reference_fixture();
+        assert_eq!(data.ready_line(), T_READY);
+        assert_eq!(data.hardware_line(), T_HW);
+        assert_eq!(format_gb(15.7), "15.7");
+        assert_eq!(format_gb(59.8), "59.8");
+        assert_eq!(format_gb(8.0), "8");
+    }
+
+    /// 无显卡/无模型文件时是参考一致的降级态：保留内存、计数 0 / 7。
+    #[test]
+    fn degraded_hardware_and_models_keep_reference_shape() {
+        let hardware = HardwareView {
+            gpu: None,
+            vram_gb: None,
+            ram_gb: Some(59.8),
+        };
+        assert_eq!(hardware.line(), "本机：未检测到可用显卡 · 59.8 GB 内存");
+        assert_eq!(HardwareView::default().line(), "本机：未检测到可用显卡");
+        let data = ModelScreenData {
+            hardware,
+            ready: 0,
+            total: 7,
+            models: Vec::new(),
+            chat_model: None,
+            download: DownloadView::Idle,
+        };
+        assert_eq!(data.ready_line(), "0 / 7 已就绪");
+    }
+
+    /// 本机真实数据：计数与逐项状态自洽；若正好是采集机（RTX 4070 Ti SUPER、0 / 7），
+    /// 则必须逐字等于参考快照（像素验收的守卫）。
+    #[test]
+    fn real_data_is_consistent_and_matches_reference_machine() {
+        let data = ModelScreenData::load();
+        assert_eq!(data.total, data.models.len());
+        assert_eq!(
+            data.ready,
+            data.models.iter().filter(|model| model.ready).count()
+        );
+        if data.hardware.gpu.as_deref() == Some("NVIDIA GeForce RTX 4070 Ti SUPER")
+            && data.ready == 0
+            && data.total == 7
+        {
+            assert_eq!(data.ready_line(), T_READY, "真实计数应与参考图逐字相同");
+            assert_eq!(
+                data.hardware_line(),
+                T_HW,
+                "too-core 真实硬件行应与参考图逐字相同"
+            );
+        }
+    }
+
+    /// 「开始下载」占位只切换按钮文案/进度条，仍走同一条绘制路径（不 panic）。
+    #[test]
+    fn preparing_download_state_draws_placeholder() {
+        let mut data = ModelScreenData::reference_fixture();
+        data.download = DownloadView::Preparing {
+            remaining_bytes: 21_545_024_048,
+        };
+        let mut surface = skia_safe::surfaces::raster_n32_premul((2000, 1250)).expect("CPU 画布");
+        let canvas = surface.canvas();
+        let mut p = Painter::new(canvas, 1.25);
+        draw_with(&mut p, &data);
     }
 }

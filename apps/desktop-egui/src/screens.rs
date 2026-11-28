@@ -56,15 +56,15 @@ pub const SCREENS: &[ScreenDef] = &[
         id: "show-editor",
         label: "演出编辑器",
         note: "时间线 + 舞台预览 + 素材轨道壳",
-        skia: None,
-        reference: None,
+        skia: Some(crate::show_editor::draw),
+        reference: Some("docs/pixel-ref/show-editor-dark.png"),
     },
     ScreenDef {
         id: "creation-canvas",
         label: "创作画布",
-        note: "无限画布 + 图层 + 工具条壳",
-        skia: None,
-        reference: None,
+        note: "AI 创作：节点画布 + 生成合成器 + 缩放工具",
+        skia: Some(crate::creation_canvas::draw),
+        reference: Some("docs/pixel-ref/creation-canvas-dark.png"),
     },
     ScreenDef {
         id: "settings-models",
@@ -84,29 +84,29 @@ pub const SCREENS: &[ScreenDef] = &[
         id: "wizard",
         label: "向导",
         note: "首次启动分步引导壳",
-        skia: None,
-        reference: None,
+        skia: Some(crate::wizard::draw),
+        reference: Some("docs/pixel-ref/wizard-dark.png"),
     },
     ScreenDef {
         id: "floating-ball",
         label: "悬浮球",
-        note: "桌面悬浮球展开态壳",
-        skia: None,
-        reference: None,
+        note: "桌面悬浮球展开态（球 + 聊聊面板，右下默认位）",
+        skia: Some(crate::floating_ball::draw),
+        reference: Some("docs/pixel-ref/floating-ball-dark.png"),
     },
     ScreenDef {
         id: "rps",
         label: "猜拳",
-        note: "石头剪刀布小游戏壳",
-        skia: None,
-        reference: None,
+        note: "石头剪刀布游戏屏（控件窗 + 视频窗底色，默认开局态）",
+        skia: Some(crate::rps::draw),
+        reference: Some("docs/pixel-ref/rps-dark.png"),
     },
     ScreenDef {
         id: "music-mode",
         label: "音乐模式",
-        note: "播放器 + 可视化 + 队列壳",
-        skia: None,
-        reference: None,
+        note: "角色主页 + 音乐模式弹窗（默认态，无外部音频）",
+        skia: Some(crate::music_mode::draw),
+        reference: Some("docs/pixel-ref/music-mode-dark.png"),
     },
 ];
 
@@ -347,13 +347,82 @@ mod tests {
         );
     }
 
+    /// 「首次启动配置向导」首屏由 Skia 绘制（`settings.setupDone=false` 时才出现）。
+    #[test]
+    fn wizard_is_skia_migrated() {
+        let def = find_screen("wizard").expect("wizard 已注册");
+        assert!(def.skia.is_some(), "wizard 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/wizard-dark.png"),
+            "wizard 必须有像素验收参考图"
+        );
+    }
+
+    /// 「AI 创作画布」整屏由 Skia 绘制（React Flow 点阵/节点/连线 + 生成合成器）。
+    #[test]
+    fn creation_canvas_is_skia_migrated() {
+        let def = find_screen("creation-canvas").expect("creation-canvas 已注册");
+        assert!(def.skia.is_some(), "creation-canvas 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/creation-canvas-dark.png"),
+            "creation-canvas 必须有像素验收参考图"
+        );
+    }
+
+    /// 「音乐模式」弹窗（角色主页上的 `MusicPanel` 默认态）由 Skia 绘制。
+    #[test]
+    fn music_mode_is_skia_migrated() {
+        let def = find_screen("music-mode").expect("music-mode 已注册");
+        assert!(def.skia.is_some(), "music-mode 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/music-mode-dark.png"),
+            "music-mode 必须有像素验收参考图"
+        );
+    }
+
+    /// 「桌面悬浮球」整屏由 Skia 绘制（独立分层窗口：球 + 聊聊面板；桌面底色为合成用 --shell）。
+    #[test]
+    fn floating_ball_is_skia_migrated() {
+        let def = find_screen("floating-ball").expect("floating-ball 已注册");
+        assert!(def.skia.is_some(), "floating-ball 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/floating-ball-dark.png"),
+            "floating-ball 必须有像素验收参考图"
+        );
+    }
+
+    /// 「石头剪刀布」游戏屏由 Skia 绘制（控件窗 252×336 + 视频窗底色，默认开局态）。
+    #[test]
+    fn rps_is_skia_migrated() {
+        let def = find_screen("rps").expect("rps 已注册");
+        assert!(def.skia.is_some(), "rps 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/rps-dark.png"),
+            "rps 必须有像素验收参考图"
+        );
+    }
+
     /// 迁移进度守卫：其余屏幕尚未迁移时不得悄悄挂上 Skia 绘制函数（避免半成品进屏）。
     #[test]
     fn only_migrated_screens_are_skia_for_now() {
         for def in SCREENS {
             if !matches!(
                 def.id,
-                "settings-models" | "chat" | "settings-runtime" | "wardrobe"
+                "settings-models"
+                    | "chat"
+                    | "settings-runtime"
+                    | "wardrobe"
+                    | "wizard"
+                    | "creation-canvas"
+                    | "show-editor"
+                    | "music-mode"
+                    | "floating-ball"
+                    | "rps"
             ) {
                 assert!(def.skia.is_none(), "{} 尚未迁移到 Skia 画笔", def.id);
             }

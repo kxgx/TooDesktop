@@ -4,6 +4,10 @@
   （egui/ab_glyph 不支持变量字重，Chromium 侧 CSS font-weight 会插值出这些字重）
 - SegUIVar.ttf（Segoe UI Variable，wght/opsz 变量）→ wordmark 用的
   "Segoe UI Variable Display" 600。
+- segoeuib.ttf（静态 Segoe UI Bold）ASCII 子集 → 「配置向导」顶栏字标用的
+  `segui-bold-wordmark-700.ttf`（`.setup-head .wordmark` 继承静态 "Segoe UI"，
+  Chromium 实测平台字体 postScriptName=SegoeUI-Bold；与上面的 Variable Display 600
+  不是同一字体，不能复用）。
 
   **opsz=36（Display 族的默认光学尺寸），不是字号 13**：实测参考图（Chromium 152
   实拍）的 wordmark 与 opsz=36 实例逐像素差 337（max 79），与 opsz=13 差 572（max 162）——
@@ -74,3 +78,22 @@ if __name__ == "__main__":
             out = OUT / "segui-var-wordmark-600.ttf"
             seg.save(str(out))
             print(f"{out.name}: {out.stat().st_size} bytes  axes={{wght:600, opsz:36}}")
+        # 「配置向导」顶栏字标：`.setup-head .wordmark` 的 font-family 是静态 "Segoe UI"、
+        # weight 650，Chromium 实际选 **SegoeUI-Bold**（CDP getPlatformFontsForNode 实测）。
+        # 与上面的 Variable Display 600 不是同一字体，不能复用。
+        src_bold = Path(r"C:\Windows\Fonts\segoeuib.ttf")
+        if src_bold.exists():
+            bold = TTFont(str(src_bold))
+            opts = subset.Options()
+            opts.name_IDs = ["*"]
+            opts.layout_features = ["*"]
+            opts.notdef_outline = True
+            opts.hinting = True
+            opts.legacy_kern = True
+            sub = subset.Subsetter(options=opts)
+            sub.populate(unicodes=list(range(0x20, 0x7F)))
+            sub.subset(bold)
+            bold.flavor = None
+            out = OUT / "segui-bold-wordmark-700.ttf"
+            bold.save(str(out))
+            print(f"{out.name}: {out.stat().st_size} bytes  static SegoeUI-Bold ASCII 子集")

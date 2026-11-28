@@ -19,7 +19,21 @@ const FONT_400: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-400.wo
 const FONT_500: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-500.woff2");
 const FONT_600: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-600.woff2");
 const FONT_650: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-650.woff2");
+/// CSS `font-weight:550` 的变量字体插值实例（Chromium 对 100–900 变量字体按数值插值；
+/// 只有设置屏等用 600/650 静态实例的屏不需要它）。实拍：演出编辑器屏「时间线」「演出设置」
+/// 「动作」等 550 文本用 600 会整段偏重（逐像素残差 100+ 级），见 show-editor 报告。
+const FONT_550: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-550.woff2");
+/// checkbox 的 "✓"（U+2713）专用子集：原版 `input[type=checkbox]:checked:after`
+/// `{content:"✓";font-size:13px;font-weight:800}` 实际由 **Segoe UI Symbol** 渲染
+/// （TooDesktopSans 虽含 U+2713，Chromium 的符号字形回退仍选了系统符号字体；
+/// 参考图墨迹 8.54×9.69 CSS 与 Segoe UI Symbol 13px 完全一致，与 TooDesktopSans 的
+/// 10.5 CSS 高不符）。子集只保留这一个字符；`font-synthesis:none` 所以没有合成加粗。
+const FONT_CHECK: &[u8] = include_bytes!("../../assets/fonts/check-symbol.ttf");
 const FONT_WORDMARK: &[u8] = include_bytes!("../../assets/fonts/segui-var-wordmark-600.ttf");
+/// 「配置向导」顶栏字标：`.setup-head .wordmark` 的 font-family 是 "Segoe UI"（不是
+/// Variable Display）、weight 650 → Chromium 选 **SegoeUI-Bold** 静态字面
+/// （CDP `CSS.getPlatformFontsForNode` 实测 postScriptName=SegoeUI-Bold）。
+const FONT_WORDMARK_BOLD: &[u8] = include_bytes!("../../assets/fonts/segui-bold-wordmark-700.ttf");
 
 /// 与 `settings_models::Weight` 一一对应的字重档位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,8 +41,14 @@ pub enum Weight {
     Regular,
     Medium,
     SemiBold,
+    /// CSS `font-weight:550`（变量字体插值实例；其他屏未用到）。
+    SemiBold550,
+    /// `✓`（U+2713）的 800 字重子集字体（checkbox 对勾）。
+    Check800,
     Title,
     Wordmark,
+    /// "Segoe UI" Bold（静态字面，设置屏字标用的是 Variable Display 600）。
+    WordmarkBold,
 }
 
 impl Weight {
@@ -37,8 +57,11 @@ impl Weight {
             Weight::Regular => 0,
             Weight::Medium => 1,
             Weight::SemiBold => 2,
-            Weight::Title => 3,
-            Weight::Wordmark => 4,
+            Weight::SemiBold550 => 3,
+            Weight::Check800 => 4,
+            Weight::Title => 5,
+            Weight::Wordmark => 6,
+            Weight::WordmarkBold => 7,
         }
     }
 
@@ -47,23 +70,29 @@ impl Weight {
             Weight::Regular => FONT_400,
             Weight::Medium => FONT_500,
             Weight::SemiBold => FONT_600,
+            Weight::SemiBold550 => FONT_550,
+            Weight::Check800 => FONT_CHECK,
             Weight::Title => FONT_650,
             Weight::Wordmark => FONT_WORDMARK,
+            Weight::WordmarkBold => FONT_WORDMARK_BOLD,
         }
     }
 }
 
-const ALL_WEIGHTS: [Weight; 5] = [
+const ALL_WEIGHTS: [Weight; 8] = [
     Weight::Regular,
     Weight::Medium,
     Weight::SemiBold,
+    Weight::SemiBold550,
+    Weight::Check800,
     Weight::Title,
     Weight::Wordmark,
+    Weight::WordmarkBold,
 ];
 
 /// woff2 解码后的 ttf 字节（进程内常驻，`rustybuzz::Face` 借用它）。
 fn ttf(weight: Weight) -> Option<&'static [u8]> {
-    static TTF: OnceLock<[Option<&'static [u8]>; 5]> = OnceLock::new();
+    static TTF: OnceLock<[Option<&'static [u8]>; 8]> = OnceLock::new();
     TTF.get_or_init(|| {
         ALL_WEIGHTS.map(|w| match crate::theme::decode_font_bytes(w.bytes()) {
             Ok(bytes) => Some(&*Box::leak(bytes.into_boxed_slice())),
@@ -75,8 +104,8 @@ fn ttf(weight: Weight) -> Option<&'static [u8]> {
     })[weight.index()]
 }
 
-fn cache() -> &'static [Option<Typeface>; 5] {
-    static CACHE: OnceLock<[Option<Typeface>; 5]> = OnceLock::new();
+fn cache() -> &'static [Option<Typeface>; 8] {
+    static CACHE: OnceLock<[Option<Typeface>; 8]> = OnceLock::new();
     CACHE.get_or_init(|| {
         let mgr = FontMgr::new();
         ALL_WEIGHTS.map(|w| {
@@ -93,7 +122,7 @@ pub fn typeface(weight: Weight) -> Option<Typeface> {
 
 /// rustybuzz 的整形面（与 Skia `Typeface` 共用同一份 ttf 字节）。
 fn face(weight: Weight) -> Option<&'static rustybuzz::Face<'static>> {
-    static FACES: OnceLock<[Option<rustybuzz::Face<'static>>; 5]> = OnceLock::new();
+    static FACES: OnceLock<[Option<rustybuzz::Face<'static>>; 8]> = OnceLock::new();
     FACES
         .get_or_init(|| {
             ALL_WEIGHTS.map(|w| ttf(w).and_then(|bytes| rustybuzz::Face::from_slice(bytes, 0)))
@@ -215,13 +244,21 @@ impl Default for TextConfig {
 }
 
 impl TextConfig {
-    /// 从环境变量读取标定开关（`SKIA_TEXT_SNAP`）。
+    /// 从环境变量读取标定开关（`SKIA_TEXT_SNAP`、`SKIA_TEXT_HINT`）。
     pub fn from_env() -> Self {
         let mut cfg = Self::default();
         cfg.snap_glyph_x = match std::env::var("SKIA_TEXT_SNAP").ok().as_deref() {
             Some("1") => SnapGlyphX::Origin,
             Some("2") => SnapGlyphX::Advance,
             _ => SnapGlyphX::None,
+        };
+        // 字重/字体文件的 hinting 标定（仅标定用；默认 none，与 Chromium 的
+        // Noto Sans SC 一致）。`SKIA_TEXT_HINT=1|2|3` → slight/normal/full。
+        cfg.hinting = match std::env::var("SKIA_TEXT_HINT").ok().as_deref() {
+            Some("1") => FontHinting::Slight,
+            Some("2") => FontHinting::Normal,
+            Some("3") => FontHinting::Full,
+            _ => cfg.hinting,
         };
         cfg
     }

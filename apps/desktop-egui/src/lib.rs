@@ -6,14 +6,21 @@
 
 pub mod capture;
 pub mod chat;
+pub mod creation_canvas;
 pub mod egui_pen;
+pub mod floating_ball;
 #[cfg(test)]
 mod galley_debug;
+pub mod logic;
+pub mod music_mode;
 pub mod pixels;
 pub mod pxdiff;
+pub mod rps;
 pub mod runtime_settings;
 pub mod screens;
 pub mod settings_models;
+pub mod show_editor;
 pub mod skia_painter;
 pub mod theme;
 pub mod wardrobe;
+pub mod wizard;

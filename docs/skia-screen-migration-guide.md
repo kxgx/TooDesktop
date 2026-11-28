@@ -5,6 +5,29 @@
 > `docs/pixel-ref/settings-models-skia-report.md`。
 > 先例 2（第二屏）：「主窗口聊天页」已迁移，容差 0 差异 **5,529 / 2,500,000（0.2212%）**，
 > 报告 `docs/pixel-ref/chat-skia-report.md`；本清单 §2 的 16–21 条是这一屏新踩的坑。
+> 先例 3（第三屏）：「配置向导」首屏已迁移，容差 0 差异 **2,603 / 2,500,000（0.1041%）**，
+> 报告 `docs/pixel-ref/wizard-report.md`；本清单 §2 的 22–29 条是这一屏新踩的坑
+> （首启触发/字标字体族/hinting/步标椭圆环/相位残差/并发共享字重表）。
+> 先例 4（第四屏）：「AI 创作画布」已迁移，容差 0 差异 **9,485 / 2,500,000（0.3794%）**，
+> 双通道 PNG SHA 相同，报告 `docs/pixel-ref/creation-canvas-report.md`；§2 的 30–36 条是
+> React Flow 画布屏新踩的坑（点阵颜色/合成层边框/按钮吸附/原生 range/前导空格/基线/自动项目）。
+> 先例 5（第五屏）：「演出工作室 · 编辑器」已迁移，容差 0 差异
+> **12,773 / 2,500,000（0.5109%，基线内）**，报告 `docs/pixel-ref/show-editor-report.md`；
+> §2 的 37–43 条是这一屏新踩的坑（预乘 opacity/隐藏 `<details>`/独立色板/分数虚线/裁剪/合成参考）。
+> 先例 6（第六屏）：「桌面悬浮球」已迁移，容差 0 差异
+> **2,095 / 2,500,000（0.0838%）**，双通道 PNG SHA 相同，报告
+> `docs/pixel-ref/floating-ball-report.md`；§2 的 44–50 条是独立透明分层窗口新踩的坑
+> （桌面宿主进程/透明窗参考图合成/预乘色再乘 alpha/分数背景盒吸附/灰度 A8 字形/圆角方形人物图/轨迹弧）。
+> 先例 7（第七屏）：「石头剪刀布」游戏屏已迁移，容差 0 差异
+> **4,508 / 2,500,000（0.1803%）**，双通道 PNG SHA 相同，报告
+> `docs/pixel-ref/rps-report.md`；§2 的 51–57 条是「独立小窗口 + 素材不发布」屏新踩的坑
+> （同引擎合成参考图/小窗口 media query/裸 app 崩 0xc0000005/700 字重/大幅缩小采样核/
+> 半透明底仍是 LCD/圆角裁剪与 paint offset 吸附）。文字 16 个区域逐像素 0。
+> 先例 8（第八屏）：「音乐模式」弹窗（角色主页 + `<dialog>` 默认态）已迁移，容差 0 差异
+> **4,270 / 2,500,000（0.1708%）**，双通道 PNG SHA 相同，报告
+> `docs/pixel-ref/music-mode-report.md`；§2 的 58–63 条是顶层 `<dialog>`/原生表单控件新踩的坑
+> （`::backdrop` 8-bit 压暗/弹窗 border-box 吸附/弹窗打开改变底屏/letter-spacing 实际值/
+> checkbox 圆盘与 800 字重 `✓`/禁用按钮整层 opacity/多代理并行构建）。
 > 基座与画笔能力：`docs/skia-canvas-report.md`；像素验收裁定：`docs/pixel-baseline.md`。
 > 本文只记「迁移一屏实际要做的事 + 已经踩过的坑」，不含基座原理。
 
@@ -123,9 +146,248 @@
     权限文字 1432.9→1432.4、打断文字 772.0→772.3125 同理。**先按 DOM/公式画，再用质心反推，
     不要继承 egui 的补偿值。**
 
+> 以下 8 条来自第三块迁移屏「配置向导」首屏（`docs/pixel-ref/wizard-report.md`）：
+
+22. **首启向导不是普通路由屏，触发条件是 `settings.setupDone === false`**：全新空
+    `TOO_DATA_DIR`（无 `tuling/settings.json`）会出现；已有配置时只能走「设置 → 运行方式 →
+    重新运行配置向导」（写回 `setupDone:false`）或手改 `tuling/settings.json` + 重启。
+    另外旧配置兜底：`setupDone === undefined` 会被写成 `true`（`tuling-chat.ts`），
+    所以采集时最好**预置** `{"setupDone":false}` 的最小配置，而不是只依赖「删文件」。
+23. **首启目录的主题默认跟随系统（不一定是深色）**；给参考图切深色不要用
+    「写 localStorage + `location.reload()`」：reload 后 `useSetupNeeded` 的 state 请求
+    只要失败一次就落到 `setNeeded(false)`，向导整屏消失（实测踩到）。直接写
+    `document.documentElement.dataset.theme='dark'`（同 `appearance.ts` 的属性，无需 reload）。
+24. **字标的字体族看 CSS 继承链，不要沿用同工程其它屏**：`.setup-head .wordmark` 继承
+    base `.wordmark` 的 `font-family:"Segoe UI"`（weight 650），Chromium 选中静态
+    **SegoeUI-Bold**；设置屏字标用的 `Segoe UI Variable Display 600` 在这里是错的。
+    用 CDP `CSS.getPlatformFontsForNode` 一次确认 `postScriptName`，再生成子集 + 新字重档位。
+    **静态 Segoe UI Bold 需要 hinting**：项目默认 `FontHinting::None` 下字标区 463 差异
+    像素（T 墨量多 17%），局部 `Slight` 后 60；Noto Sans SC 子集无 hinting 指令，开关对它无影响
+    （可用 `TextConfig` 局部开关，别改全局默认）。
+25. **圆形/椭圆边框（步标、圆钮）先吸附 border-box 再画椭圆环，不要用解析 `stroke_circle`**：
+    Chromium 把 22×22 的圆在 125% 下的 (1082.5,13.25)-(1110,40.75) 吸附成 27×28 设备像素，
+    再画 border-box 外缘 − 1 设备像素内缘的 even-odd 环带；按 DOM 圆心/半径画解析圆会让整圈
+    描边错半个设备像素（每个步标 114 差异像素，环带两侧各半分覆盖率）。吸附椭圆环后
+    单步标 90（只剩 m152/m153 的椭圆 AA）。需要 `PathBuilder::add_oval` ×2 + `EvenOdd`。
+26. **DOM `Range.getBoundingClientRect()` 的逐字符 x 是页面绝对坐标**：与整形结果对照时
+    要减去行盒/文本节点起点（本屏字标 span 起点 52，末字符绝对 129.088 = 相对 77.088；
+    直接拿 129.088 断言会得到「字宽只有一半」的假 bug）。
+27. **Latin 子串的质心偏 0.15–0.26 设备像素时不要平移**：那是 LCD 相位/hinting 的墨迹质量差，
+    不是原点误差。本屏硬件行质心 dx=−0.150、跳过按钮 +0.177，按质心反向平移 0.12–0.14 CSS
+    后总差异 2,603 → **5,328**（整段落进另一个 1/4 相位桶）——只按公式/DOM 画，残差记版本级。
+28. **`fonts.rs` 是多个迁移屏共享文件**：新增 `Weight` 档位会移动后续档位的下标（本轮并发
+    新增 `SemiBold550` 与 `WordmarkBold`，`ALL_WEIGHTS` 从 5 → 7），三个 `OnceLock<[…; N]>`
+    必须跟着改；合并后必须以 `ALL_WEIGHTS` 为准**复跑所有已迁移屏**（本屏合并后复跑
+    settings-models/runtime/chat/wardrobe，数字不变）。新字体的子集/实例生成脚本要一并入库
+    （本屏 `segui-bold-wordmark-700.ttf` 已加进 `tools/build-fonts.py --write`，
+    源为 `C:\Windows\Fonts\segoeuib.ttf` 的 ASCII 子集）。
+29. **参考图重采不是字节确定的**：同一向导页两次 `page.screenshot()` 只有品牌位图
+    （128→30 的 Chromium GPU 缩放缓存）不同——实测 30×30 区域内 497 px、max 17，
+    其余 2,499,503 px 完全一致；静态屏对参考图的总差异因此 2,603 → 2,629。
+    **固定参考图后不要随手重采**。重采时窗口必须在前台：被其它实例遮挡的 Electron 窗口
+    合成器不出帧，`page.screenshot()` 会一直等到 30 s 超时（`page.bringToFront()` 不够，
+    需 Win32 `SetForegroundWindow`；`--screenshot` 的 PrintWindow 通道不受影响）。
+
+> 以下 7 条来自第四块迁移屏「AI 创作画布」（`docs/pixel-ref/creation-canvas-report.md`）：
+
+30. **React Flow 点阵的实际颜色不是 `--generation-grid`，尺寸也不是简单的 1 CSS 圆**：
+    CSS 里 `.react-flow__background-pattern.dots`（0,2,0）压过
+    `.react-flow__background pattern circle`（0,1,2），计算 fill 是 React Flow 默认
+    `#91919a`；且 SVG pattern 的 1 CSS 圆在 125% 下覆盖率与 `fill_circle` 不同
+    （参考中心 0.58、直接画圆 0.73）。按**四种亚像素相位的 3×3 设备像素覆盖率**反解后，
+    点阵区域 0 差异（本屏 2,646 个点，省下约 7,500 px）。
+31. **React Flow 的节点/节点工具条/合成器在独立合成层里，边框不做整设备像素吸附**：
+    1px 边框（computed 0.8 CSS = 1 设备像素）落在半像素时会按两行/两列各 ~50% 覆盖率画；
+    而外壳和 React Flow 的浮层 `Panel`（`.canvas-toolbar`/`.canvas-view-tools`）会吸附。
+    两类矩形不要共用 `rect_px`；合成层内用 `RectF::ltrb` 直画，并按参考图还原
+    **非对称边框带**（合成器左/右外侧 39 内侧 50、上/下整行 65），节点体/工具条同理。
+32. **同一合成器内 `<button>`/表单控件的绘制盒会吸附，`div` 不会**：提交按钮实际绘制盒
+    比 DOM 右移 0.4 CSS（1034.5..1146.5 设备像素）、虚线添加按钮垂直吸附而水平半像素、
+    关闭按钮 20×20 圆角背景落在半像素。直接按 `getBoundingClientRect` 画会多出 1 像素边；
+    用参考图的按钮边（半覆盖列）反推绘制盒。
+33. **原生 `input[type=range]` 不是 CSS 矩形**：轨道吸附到整设备行（本屏 4 行），滑块在
+    125% 下是 13×17 设备像素、左右边缘半覆盖。按 CSS 的 10×14 直接画会让轨道/滑块整块
+    AA 差异（本屏 846 px）。
+34. **`<small> 秒</small>` 的前导空格在 DOM range 的 x 里**：`Range` 给出的文本节点起点
+    含这个空格；只画 `秒` 会左移约 2.75 设备像素（本屏直接画导致 175 px）。要么带空格画，
+    要么按字形反推。
+35. **垂直居中的 `input`/标题行盒不能用 `Range` 的 inline 顶**：项目名 input 与「项目」
+    标题的 baseline 要取块盒顶（本屏各差 1 设备像素，漂移约 570/222 px）。先按块盒 + line-height
+    算，再用质心反推；不要用换行盒顶。
+36. **「无项目」时原版会自动建默认项目，参考图是数据态**：独立数据目录
+    `generation_projects=0` 时，打开 AI 创作会执行 `createGenerationProject()`
+    （`新的创作`：文字输入→视频生成→生成结果），并自动保存；「待安装」「准备模型」
+    等文案随 H3 runtime 状态变化。采集时如实记录该状态，不要把「空画布」当默认状态；
+    参考状态行要写进报告，避免换机器复验时误判。
+
 > 另一条与验收方法有关（第 7 节）：**含圆裁剪的屏幕不要以两通道 SHA 相同作为唯一判据**。
 > 聊天屏窗口/离屏两通道对参考图差异完全一致（5,529），但 PNG 有 2 px 差 1 级（头像
 > `clip_rrect` 上沿，FBO 0 翻转 CTM 与离屏 TopLeft 的裁剪覆盖率舍入差）。
+
+> 以下 7 条来自第五块迁移屏「演出工作室 · 编辑器」（`docs/pixel-ref/show-editor-report.md`）：
+
+37. **`opacity<1` 是预乘 8 位两步合成，不是简单 alpha 混合**：`premul=round(fg·a/255)`、
+    `out=premul+round(bg·(255−a)/255)`（a=round(opacity·255)）。用
+    `round(fg·α+bg·(1−α))` 会在实心块上差 1 级（本屏工具格 36 vs 35、发布按钮
+    103,64,78 vs 104,65,77，各 3,000+ px）。**层内文字**还要用灰度 AA（Chromium 对
+    `opacity<1` 层关闭 LCD），墨色先按 `over(ink, under, α)` 算成不透明最终色。
+38. **DOM 矩形不能判断可见性**：`<details>` 关闭时，其内容（如本屏「快速开始」起始卡）的
+    `getBoundingClientRect` 仍然非零、文本节点也有行盒，但截图里不渲染。以截图或
+    `checkVisibility()` 为准（多画一张隐藏卡 ≈4,000 px）。
+39. **一个屏可能自带独立色板**：`.sequence-preview` 在 `themes.css` 里覆盖了 15 个令牌
+    （显示器岛固定深色、不随主题变），必须给该区域单独建色板；混用 Studio v6 令牌会整块
+    差 1–2 级。
+40. **变量字体的字重要逐屏补齐**：CSS `font-weight:550` 要生成 550 静态实例（600 每段差
+    100+ 级）；`✓` 这类符号要 800 实例的**子集**。注意 `woff2-patched` 可能解不开
+    fontTools 生成的 woff2 子集（报 `Invalid Woff2 File Stream truncated`），存成 ttf
+    （1–11 KB）即可。
+41. **`transform: translateX(±Npx)` 的元素会被祖先 `overflow:clip` 裁掉**：本屏播放头三角
+    （translateX(-7px)，lanes 左边界在 x=372）只剩右半边，瞬时片段（translateX(-12px)）
+    左半也消失。按裁剪后的形状画，并给 lanes `save/clip_rect/restore`；否则标签列会多出
+    整块像素。
+42. **1px dashed 边框不是整设备像素对齐**：1.25 缩放下 Chromium 的虚线有分数起点与漂移
+    （本屏标签列起点 280.0/周期 5.028、轨道区 ~470.1/周期 5.006、实线长 3 物理像素）。
+    整像素 3/2 画法每 5 列错 1 列（983 px）；用分数起点的矩形交给 Skia 解析 AA 后残差
+    只剩 8 位取整噪声（~590 px）。同理，2px 粉底边在层合成后实测比 `--pink` 低 1–2 级，
+    可直接用实测色。
+43. **合成参考图要最小且留证**：本屏没有现成演出项目、也没有原生桌面交互运行器
+    （`desktop.layout` 失败），参考图=「新建演出」的空白草稿 + **只移除 `position:absolute`
+    的错误浮层、替换一句状态行文案**（都不引起回流）。真实错误态截图另存
+    `out/show-editor-real-error.png`，报告里如实记录。
+
+> 以下 7 条来自第六块迁移屏「桌面悬浮球」（`docs/pixel-ref/floating-ball-report.md`）：
+
+44. **桌面分层窗口不在主窗口 DOM 里，正常运行时也拿不到 CDP target**：原版悬浮球/面板由
+    `InteractionLauncher` 创建；`desktopHost` 存在时它们属于桌面宿主子进程（没有调试端口），
+    只有 `--smoke --desktop-check` 且 `TOO_WARDROBE_CHECK_SCOPE=interaction` 时才是主进程里的
+    本地窗口。采集用 check 模式 + 主进程 Node inspector：在 `runInteractionCheck` 入口按行号
+    打断点（`out/main/index.js`），`Debugger.evaluateOnCallFrame` 暂存 `launcher2`/`core2`，
+    把 `launcher.dispose/report`、`core.desktop.stop`、`app.exit/quit` 打桩后 resume；
+    检查失败后实例仍活着，再自己 `launcher.action({type:'panel',open:true,tab:'chat'})`
+    打开面板、`BrowserWindow.setBounds/showInactive` 把两个窗口调到真实尺寸。
+    本机没有 Explorer 桌面子窗口（原生 `SetParent` 返回 5），原版 interaction-check 的
+    `SHELLDLL_DefView` 子窗口断言必然失败——没有这段打桩就采不到球/面板。
+    桌面装扮 apply 还需要 Lively 壁纸引擎，check 模式会在 `runInteractionCheck` 开头把
+    `backend.apply/settings/stop` 打桩，正好绕开（独立数据目录里先导入一张样例图并
+    `desktop.library.add` 到 `shirt-v1`，否则 `empty_outfit`）。
+45. **透明分层窗口的参考图必须自己定义「桌面」**：球窗口 400×548 CSS 只有右下 56×56 圆域
+    有内容，面板窗口 400×480 是另一块窗口；原版没有「一块屏」的背景。参考图 = 两个窗口
+    的 CDP 实拍（`page.screenshot({omitBackground:true,scale:'device'})`），按原版
+    `interaction-geometry.ts` 的默认位置（1600×1000 工作区、右下 24px、面板右对齐、
+    与球间距 12px）合成到 `--shell` 纯色桌面。**不要用 `desktopCapturer` 的壁纸**：
+    底图不可复刻。合成脚本 `tools/compose-floating-ball-reference.py`；原始两窗 PNG
+    （`out/floating-ball-orb.png`、`out/floating-ball-panel.png`）一起留证。
+46. **`Color32` 内部预乘：半透明色不要先 `from_rgba_unmultiplied(...).r()` 再乘 alpha**：
+    品牌弧 `opacity:.65` 若按 `Color32::from_rgba_unmultiplied(0x7e,0xce,0xf4,166)` 取通道、
+    再 `Color::from_argb(166,...)`，alpha 会被乘两次（.65→.42，弧实测 (80,104,123)
+    vs 参考 (109,151,179)，整条弧 ~200 px 差）。改成传**不透明令牌色 + 单独 alpha**，
+    由 `Color::from_argb(a, opaque.r/g/b)` 一次预乘。与坑 37 的「预乘 8 位两步合成」同源。
+47. **分数背景/边框盒先吸附整设备像素再画**：1.25× 下 tab pressed bg（1740.25..1792.75 ×
+    545.5..580.5）、textarea（底边 1019.5）、发送钮（979.5）都是分数；Chromium 把背景/
+    边框盒吸附（textarea 底边画到 1020、发送钮从 980 起），按 DOM 直画会在边缘多出半覆盖
+    行/列（三处约 1,000 px）。用 `snap` 四边后再 `fill_rrect/border_rrect_over`。
+    **文字仍然不吸附**（坑 8）。
+48. **`opacity<1` 层里的文字是灰度 AA，而且 Chromium 的 A8 字形比 Skia 更「肥」**：
+    本屏禁用按钮文字（`清空历史` .45、`语音对话` .38）参考墨量多 ~18%、峰值覆盖率
+    0.92 vs 我们的 1.0；用 `Font::get_path` + 路径解析 AA 比 glyph mask 略好，但仍有
+    832 px 残差（max 30）。**不要**用加粗（500 更差）或 0.1px 描边硬凑（只降 2 px）；
+    记为版本级字形光栅化残差，并在报告里把「文字 0」限定为主路径（纯 CJK/短行）。
+49. **256px 人物图是圆角方形，必须按 `.orb-core` 的 24px 圆裁剪**：`icon-256.png` 的粉色
+    内容是 squircle（对角半径 141 px），直接画 44×44 会露出方角（对角半径 30.4 设备像素，
+    max 158）；`clip_path(circle 24px)` 后归位。缩放用原图 + `Linear`/`MipmapMode::Nearest`
+    最接近 Chromium（256→55：Linear+Linear 1023、Linear+Nearest 614、Linear+None 1204、
+    cubic 1201）；不要预缩放 55 再 1:1（目标框在设备像素上是半像素，会错位）。
+50. **SVG 圆环的 dasharray 要换算成路径长度，用一段圆头弧画**：`.orb-brand-arc`
+    `stroke-dasharray:18 160; stroke-dashoffset:54`、r=25.5（CSS 用户单位，非设备像素）。
+    圆周长 2πr=160.221，可见 dash 在路径长度 124..142 → 角度 278.615°..319.062°；
+    用 `PathBuilder::arc_to` + round cap 画一段即可（起点 3 点钟、顺时针）。轨道
+    `stroke-opacity:.24` 与品牌弧 `opacity:.65` 叠在同一半径上：先画轨道再画弧，弧的
+    颜色要按「叠在轨道色上」实测（参考 (109,151,179)），否则只按画布底色算会差。
+
+> 以下 7 条来自第七块迁移屏「石头剪刀布」（`docs/pixel-ref/rps-report.md`）：
+
+51. **原版「独立小窗口」屏可能根本打不开：先证明原路不可达，再用同引擎合成参考图**：
+    猜拳素材不随开源版发布（`resources/rps-game/` 只有 catalog.json + README，没有
+    `media/*.mp4`）→ 主进程 `rpsMediaPresent=false` → 从不 `new RpsGame` →
+    `rps.start` 永远返回 `rps_unavailable`，控件窗（`kind:'rps-controls'`）不存在。
+    合成方式：原版 **14 个样式表**按 `main.tsx` 顺序注入 + 真实素材 + `rps-game.tsx`
+    的真实 DOM（默认开局态）+ 原版窗口几何（`rpsControlsBounds()` 真算：252×336 @
+    (20,332)）+ 视频层用视频窗自己的 `--desktop-loading-bg` 铺满（无视频帧，素材缺失）。
+    报告必须写明「参考图是合成的、不是实拍」以及原路不可达的证据行号；若日后素材随包
+    发布，重采重跑。
+52. **`@media` 按视口求值：小窗口（252 CSS 宽）的布局在大合成页里会走错分支**：
+    `rps-game.css` 的 `@media(min-width:360px)` 会把列式布局切成 `1fr auto` grid
+    （标题竖排、三个出拳按钮排成一行、按钮图 31×35 而不是 39×43）。合成时**只**把这一个
+    media query 的上界改到 3600px（其余样式原样）；另一种方案是把控件窗放进
+    **252×336 iframe**（iframe 视口=真实窗口视口）。两法逐像素 0 差、可互为校验
+    （`out/rps-iframe.png`）。不要改 DOM 结构去凑布局。
+53. **Electron 44 用「应用目录」形式启动裸 app 会在浏览器进程初始化时 0xc0000005 崩溃**：
+    自建采集壳必须传 **main.js 文件路径**（`electron.exe main.js`）；传目录
+    （即使 package.json 有 main）本机 3/3 崩在 `electron.exe+0x7cc060b`，`whenReady`
+    永不触发。另：`ELECTRON_RUN_AS_NODE` 必须清掉（DSH 会话默认 1，会变 Node 模式报
+    `bad option: --no-sandbox`）；`frame:false` 无边框窗口在 Win11 上 `innerWidth/innerHeight`
+    会多 2px，截图用 `clip:{x:0,y:0,width:1600,height:1000}` 裁齐。
+54. **`<b>` 的 UA 样式是 `font-weight:bolder` → 变量字体 700 实例，650 替不了**：
+    项目 `font-synthesis:none`，不会合成加粗。700 与 650 的 **advance 只差 0.14 设备
+    像素**（`0` @23px：16.97 vs 16.82）、墨量像素数几乎相同（240 vs 238），靠 advance
+    或墨量判断会漏；逐像素光栅差异 >100 px。共享 `fonts.rs` 没有 700 时，生成
+    「0-9 子集 + wght=700 实例」的 ttf 在屏内本地加载（**别改共享字重表**，避免与并发
+    代理争用 `ALL_WEIGHTS` 下标）。`woff2-patched` 解不动 fontTools 子集+实例化产物
+    （`Invalid Woff2 File Stream truncated`），存 ttf。
+55. **Chromium 对 1254²→48.75 设备像素的大幅缩小是 box-mipmap + 三线性，不是单次双线性**：
+    对参考图逐像素拟合：mipmap LOD=4.5（=1/16 与 1/32 各半）最优（SAD 1.34–2.18 级，
+    max 29–39），纯双线性 SAD 4.5+。做法与坑 13 同族：离线缩到 **49×49 设备像素**并
+    合成到底色，Rust 侧 1:1 绘制（设备矩形整数对齐 → Skia 不再二次采样；实测「渲染 =
+    烘焙素材」逐像素相同）。这类图像区会成为整屏最大残差（本屏 3,818 px / 84.7%），
+    报告单列「图像采样核残差」，不要为它改几何。
+56. **半透明面板底的文字仍然是 LCD 亚像素 AA，不要切灰度**：`--rps-glass` 是
+    `rgba(40,35,43,.68)`，但参考图的 `猜拳`/比分/页脚都有 ClearType 彩边
+    （如 (244,232,227)、(249,223,203)）。用画笔默认 `SubpixelAntiAlias` 后 16 个文字
+    区域**逐像素 0**；看到半透明底就改 `Edging::AntiAlias` 会让整屏文字差几千。
+57. **`#root{border-radius:18px;overflow:hidden}` 的圆角裁剪要一起复刻；SVG/位图的
+    paint offset 要吸附而文字 x 不吸附**：控件窗 `#root` 与面板同半径，圆角处覆盖率是
+    两次相乘（参考角部比单次绘制淡）。屏内 `save + clip_rrect + … + restore` 后，
+    面板四角残差 480→264 px、max 37→17（剩 264 是裁剪掩膜 AA 的版本级差）。
+    另外 lucide `X` 的 paint offset 从 (293.375,437.875) 吸附到 (293,438)：图标残差
+    47→30、max 70→35 —— 与坑 8（文字 x 不吸附）并不矛盾：**替换元素吸附、文本不吸附**。
+
+> 以下 6 条来自第八块迁移屏「音乐模式」弹窗（`docs/pixel-ref/music-mode-report.md`）：
+
+58. **`<dialog>::backdrop` 是整屏 8-bit alpha 合成，弹窗 border-box/内部分隔线都要按设备吸附值画**：
+    `rgba(0,0,0,.58)` 的 8-bit alpha = 148，参考图整屏实测
+    `round(base × (255−148)/255)`（Skia 的 SrcOver 与此逐像素一致，弹窗外的差异只来自底图本身）。
+    弹窗 DOM 高 319.7 CSS，Chromium 把 border-box 吸附为设备 650×400（y 425..825），外框
+    1 设备像素；标题栏底边/偏好区上边由 DOM 的 410.95/585.25 吸附到**设备行 513/732**
+    （按小数画会在线两侧各半覆盖，整屏多 2–3 千像素）。**先量参考图的整像素边，再写常量**。
+59. **弹窗打开会改变底屏 DOM：复用其它已验收屏做背景时要检查全局浮层**：原版任意
+    `dialog[open]` 时 `guided-tour.tsx` 的 `currentTour()` 会把目标置空 → 顶栏 `TourButton`
+    不渲染，右侧工具组（右对齐 flex）少 28px 按钮+4px gap，`::before` 分隔线从 1347.2 右移到
+    1379.2，月亮/设置/状态点不动。直接复用 `wardrobe::draw` 会有 173 px 差；用新增的
+    `draw_without_tour`（默认 `draw` 行为不变）后归零。其它屏的背景浮层（toast/邀请卡/
+    TourButton）都要在「弹窗态参考图」里重新核对一遍。
+60. **`letter-spacing` 的 computed 值 ≠ Blink 实际排版值**：`.eyebrow` 的 `.06em × 11px`
+    `getComputedStyle` 报 **0.66px**，但实际按 **0.65px** 使用（LayoutUnit/浮点取整）；
+    0.66 会让 `t`/`o` 两个字形落进相邻的 1/64 设备像素相位桶，一行 Latin 差 **100 px（max 61）**，
+    0.65 后整行**逐像素 0**。小字号字距先做 ±0.01px 扫描，不要相信 computed 字符串。
+61. **`input[type=checkbox]` 是自绘控件：圆盘半径要按吸附后的设备盒算，`✓` 是 800 字重的
+    TooDesktopSans（不是 Segoe UI Symbol）**：14×14 + `border-radius:8px`（CSS 夹到 7px），
+    但 Chromium 把 border-box 吸附成设备 18×18、圆角按 **9 设备像素**画 → 圆心设备 (1288,778)。
+    按 DOM 的 8.75 画整圈差 83 px；按 9 画只剩 48 px 版本级 AA。`content:"✓"` 的 CDP
+    `CSS.getPlatformFontsForNode` 返回 `Noto-Sans-SC-Bold, isCustomFont:true`（本项目变量字体
+    800 实例），`::after` 宽 9.55px = 734/1000×13 可反推；该字重实例的 woff2 在
+    `woff2-patched 0.4` 上建不起 Typeface，**离线解成 ttf 屏内本地加载**（不动共享字重表）。
+    基线 = grid 项顶 616.05 + (13−1.448×13)/2 + 1.16×13 = **628.218**（墨迹 bbox/质心逐像素一致）。
+62. **`button:disabled{opacity:.38}` 的整层合成：Chromium 用 8-bit alpha 96 + round，
+    Skia `save_layer_alpha` 要 97 + floor 才等价**：alpha=96 时整个按钮底暗 1 级（本屏 4,116 px）。
+    层的绘制盒要吸附（DOM x=703.5 → 704、高 40 设备行），但**层内文字/图标的 x 仍用 DOM 分数值**
+    （Play 575.6、文案 595.6），不要跟着背景盒一起吸附。这是「坑 37 预乘 opacity」的控件版。
+63. **多个代理并行迁移同一 crate 时，构建/共享文件的约定**：`cargo build` 会因另一个进程正在
+    运行 `target/release/too-desktop-egui.exe` 报 `拒绝访问 (os error 5)`——重试即可（不要删
+    target）；`cargo test` 也可能被别的屏的 WIP `#[cfg(test)]` 代码编译错挡住——**消息通知对方，
+    不要改别人的文件**。共享 `assets/icons.json` 只**新增**本屏图标条目；共享 `fonts.rs`
+    字重表不动（坑 28/54），单字形/特殊字体在屏内 `include_bytes!` 本地加载。
+    验收时 `cargo fmt --check` 用 `rustfmt --check --config skip_children=true <本屏文件>`，
+    因为整 crate 的 fmt 会被并行屏的 WIP 文件影响。
 
 ---
 
@@ -135,8 +397,10 @@
    两通道对参考图的差异数应一致（含圆裁剪的屏幕 PNG 可能有 1–2 px 差 1 级，见坑 21 后的说明）；
    文字块、1px 线、实心色块 **0 差异**；圆弧/图标描边残差允许（版本级 AA）。
    实测参考：设置屏文字 1,371 px、聊天屏文字 932 px（30 个文字区域中 13 个逐像素 0；
-   其余主残差是 wordmark 字体实例与数字相位）——「文字 0」指**主路径**（纯 CJK/短行）为 0，
-   不是整类归零。
+   其余主残差是 wordmark 字体实例与数字相位）、配置向导首屏文字 971 px（20 个区域中 9 个
+   逐像素 0；主残差是硬件行 Latin 数字与 5 个步标数字的 hinting 相位）、创作画布文字
+   943 px（wordmark 337 / `动作描述` 221 / `768P` 147；纯 CJK 主路径 0）——「文字 0」指
+   **主路径**（纯 CJK/短行）为 0，不是整类归零。
 2. **无结构位移**：`python tools/shift-scan-screen.py` 对每个元素做 ±2 设备像素扫描，
    最优位移应全部 (0,0)；`python tools/text-centroid.py` 的 `dx/dy` 应全部 <0.15 设备像素
    （文字）/<0.3（图标/图片）。**出现整块位移就是迁移 bug，不是 AA。**
@@ -165,6 +429,10 @@ python tools\text-centroid.py out\<screen>.png
 python tools\shift-scan-screen.py out\<screen>.png
 ```
 
+> 屏幕布局差异较大时，上述三个脚本的 ROI 表要按屏复制一份（命名
+> `tools/<verb>-<screen>.py`，如本轮的 `classify-music-screen.py` / `shift-scan-music.py` /
+> `text-centroid-music.py`），阈值/判据与 §3 相同。
+
 ---
 
 ## 4. 工作量参考（本屏真实数据）
@@ -181,6 +449,23 @@ python tools\shift-scan-screen.py out\<screen>.png
 > （头像半透明色、egui 基线补偿、图标 DOM 矩形、变换容器分数矩形）≈1.5 小时；
 > 回归与报告 ≈1 小时 → 合计 **≈0.5 个工作日**（有先例后每屏递减）。
 > 聊天屏的差异构成：图标 1,613（AA）、圆弧 1,521、文字 932、图像 1,355、圆点 98。
+>
+> 第三屏（配置向导首屏）实测：首启触发/主题/DOM 采集 ≈40 分钟（首启数据目录 + 主题坑 +
+> 硬件行异步）；绘制层 ≈1 小时（约 640 行，4 轮修正）；归零/验收 ≈1 小时；
+> 报告与工具 ≈1 小时 → 合计 **≈0.4 个工作日**。差异构成：text 971、arc 682、icon 499、
+> image 451（2,603 = 0.1041%），文字主路径 20 个区域中 9 个逐像素 0。
+>
+> 第四屏（AI 创作画布）实测：采集/几何 ≈40 分钟（独立实例 + 默认项目 + DOM 全量）；
+> 绘制层 ≈1.5 小时（点阵颜色/相位、合成层边框、按钮吸附、range 分三轮）；归零/验收 ≈0.5 小时；
+> 报告/工具 ≈0.5 小时 → 合计 **≈0.5 个工作日**。差异构成：text 943、icon 4,041、border 1,029、
+> line 668、arc 231、dot 601、image 389、未归类 1,583（9,485 = 0.3794%）；双通道 PNG SHA 相同。
+>
+> 第七屏（石头剪刀布）实测：**原路不可达的确认 + 同引擎合成参考图** ≈1 小时（读主进程
+> media 判定、14 个样式表、252×336 iframe 校验、小窗口 media query、Electron 44 裸 app
+> 崩溃排障）；绘制层 ≈1 小时（约 820 行，含 700 数字字体与手势位图烘焙）；归零迭代 3 轮
+> （图标吸附、`#root` 圆角裁剪、图像采样核拟合）≈1 小时；报告/工具 ≈1 小时 →
+> 合计 **≈0.5 个工作日**。差异构成：image 3,818、arc 660、icon 30，**text/border 0**
+> （4,508 = 0.1803%）；16 个文字区域逐像素 0；双通道 PNG SHA 与逐像素完全相同。
 
 > 迁移后单屏没有「双份维护」：egui 绘制函数已删除；仍被 chat 屏使用的 egui 画笔
 > 统一挪到 `src/egui_pen.rs`，几何基线（`snap/rect_px/baseline`）在 `src/pixels.rs`，

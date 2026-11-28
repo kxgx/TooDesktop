@@ -285,6 +285,9 @@ impl eframe::App for ShellApp {
 
         egui::CentralPanel::default().show(ui, |ui| {
             screens::render_screen(ui, theme, current, &self.skia);
+            // 「设置 → 模型」的三个真实按钮（打开模型文件夹 / 重新检测 / 开始下载）。
+            // 只做不可见命中区，不参与绘制；截图模式没有点击事件，像素不受影响。
+            too_desktop_egui::settings_models::interact(ui, current.id);
         });
 
         if screenshot_mode {

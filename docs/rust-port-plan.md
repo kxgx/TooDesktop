@@ -408,14 +408,32 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 
 ### P1 — 设置 → 模型 跑真逻辑（首个垂直切片）
 
-| 项 | 内容 |
-|---|---|
-| 服务 | `HardwareService`（too-core `hardware`）、`ModelInventory`（`models/<kind>` 扫描 + `selected.json`）、`DownloadPlan`（`recommendedDownloads`/`planDownloads`）、`ModelDownloader`（too-core download，断点/暂停/续传/校验）、`ModelPackImporter`（zip + too-core import）、`H3StatusReader`（只读 `data/generation`、`receipts`、`engines`、`packages`） |
-| 契约 | `config/local-models.json`、`config/models.json`、`contracts/tuling.ts:204-211`、`docs/ui-spec.md:427-456`、`native/too-core/README.md` |
-| 数据写入 | 仅 `data/models/**` 与 `llm/selected.json`；**零 SQLite 写入** |
-| UI | 在已复刻的 `settings_models.rs` 上做交互层：`重新检测`（`T_RECHECK`，`settings_models.rs:110`）、`打开模型文件夹`（109、897）、`开始下载/暂停/重试`（120、939-950）、进度条（ui-spec:437）、手动折叠区（122、452）、拖放导入、H3 卡片状态（126、977-994） |
-| 测试点 | ① 显存分档推荐（`model-download.ts:19-33`：4B/9B/35B、TTS vs voice、image ≥ 8 GB）；② 磁盘余量公式（47-54）；③ `.partial` 续传/校验失败清理（too-core 测试已有同类）；④ 导入分类（`too-core/README.md:49-58`）；⑤ `selected.json` 原子写；⑥ 文案逐字（ui-spec 451-456，现有测试 `settings_models.rs:1077-1098`）；⑦ pxdiff 不得回退（`apps/desktop-egui/tools`）；⑧ 差分：同一硬件/目录快照，Rust 与 TS 输出 JSON 相等 |
-| 退出条件 | 参考机头部显示真实 `N / 7 已就绪` 与真实 GPU/内存；下载一个 ≥ 100 MB 的项能暂停/继续/校验通过；拖入 `.gguf` 后 `selected.json` 生效；H3 卡片反映真实安装状态；无数据库变更 |
+> **状态（logic-p1，2026-11-28）**：首个切片已接真机逻辑，✅ 为本轮完成项，⬜ 为 P1b 剩余。
+> 实现与验收证据：`docs/pixel-ref/settings-models-logic-report.md`。
+
+| 项 | 内容 | 状态 |
+|---|---|---|
+| 服务 | `HardwareService`（too-core `hardware`）；`ModelInventory`（`models/<kind>` 扫描 + `llm/selected.json`）；`DownloadPlan`（`recommendedDownloads`/`planDownloads`） | ✅（`logic/core.rs`、`logic/models.rs`） |
+| 服务 | `ModelDownloader`（too-core download，断点/暂停/续传/校验）；`ModelPackImporter`（zip + too-core import）；`H3StatusReader`（只读 `data/generation`、`receipts`、`engines`、`packages`） | ⬜ P1b |
+| 契约 | `config/local-models.json`（编译期 `include_str!` 内嵌，打包后不依赖仓库 `config/`）；`contracts/tuling.ts:204-211`、`docs/ui-spec.md:427-456`、`native/too-core/README.md:5-173` | ✅ 清单/硬件/错误码；其余随下载/导入/H3 在 P1b |
+| 数据写入 | 仅 `data/models/**` 与 `llm/selected.json`；**零 SQLite 写入** | ✅ 本屏只读 + 必要时建 `models/` 目录；写 `selected.json` 在 P1b |
+| UI | 在已复刻的 `settings_models.rs` 上做交互层：`重新检测`、`打开模型文件夹`、`开始下载` | ✅（三按钮真实命中；`重新检测` 重跑 too-core；`开始下载` 为进度占位） |
+| UI | `暂停/重试`、完整进度条、手动折叠区、拖放导入、H3 卡片状态 | ⬜ P1b |
+| UI | 模型条目清单的真实数据 | ✅ 数据（逐项 ready/missing）；⬜ 展开/滚动 UI（参考图折叠态，保持像素不变） |
+| 测试点 | ① 显存分档推荐（4B/9B/35B、TTS vs voice、image ≥ 8 GB）；② 磁盘余量公式；⑤ `selected.json` 读取优先级；⑥ 文案逐字；⑦ pxdiff 不得回退 | ①②⑤⑥⑦ ✅ |
+| 测试点 | ③ `.partial` 续传/校验失败清理（调用侧）；④ 导入分类；⑧ 差分：Rust 与 TS 输出 JSON 相等 | ⬜ P1b |
+| 退出条件 | 参考机头部显示真实 `N / 7 已就绪` 与真实 GPU/内存 | ✅（本机 0 / 7、RTX 4070 Ti SUPER 15.7 GB 显存 / 59.8 GB 内存；与参考图逐字一致） |
+| 退出条件 | 下载一个 ≥ 100 MB 的项能暂停/继续/校验通过；拖入 `.gguf` 后 `selected.json` 生效；H3 卡片反映真实安装状态；无数据库变更 | 无数据库变更 ✅；其余 ⬜ P1b |
+
+**P1 遗留项（按优先级）**
+
+1. **下载流**：`logic/core.rs` 目前只暴露 `hardware()`；`download`/`verify` 的进度回调接口与 `LocalModelDownloads` 状态机（暂停/续传/失败文案/完成导入）在 P1b 接入，`开始下载` 当前只算真实 `DownloadPlan` 并显示「准备中…」占位。
+2. **导入流**：拖入 `.gguf`/压缩包 → `too-core import` → `llm/selected.json` 原子写；`selected_chat_model` 已按 Electron 规则读取（`selected.json` 优先、否则最大 GGUF），但本屏不写。
+3. **H3**：`H3StatusReader` 与折叠卡展开内容；当前 H3 卡保持参考图的折叠静态外观。
+4. **模型清单 UI**：逐项图标/徽标/文件/大小/许可/链接与折叠展开、滚动；数据层已提供 `ModelStatus{kind,title,ready,missing}`。
+5. **运行时门控**：当前就绪只看模型文件（GGUF 魔数/大小、TTS 双文件、生图三件套）；Electron 还会要求 llama-server / sd-cli / 语音引擎存在，且 vad/wake 可能来自应用自带 bundled-models。P1b 把运行时与 bundled 目录纳入。
+6. **按钮反馈**：打开失败/重检测失败只写 stderr；下载摘要行（`共 20.1 GB · 约 34 分钟`）仍是参考快照，P1b 用真实 plan 文案替换。
+7. **差分 oracle**：同一硬件/目录快照对 TS `model-status` 与 Rust `Inventory` 做 JSON 比对。
 
 ### P2 — 核心 Store 与桌面状态（读 + 受控写）
 

@@ -932,8 +932,23 @@ fn bitmap(p: &mut Painter, bmp: &Bitmap, r: RectF) {
 /// 由 `skia_painter::live::SkiaHost` 在 eframe 的 `PaintCallback` 里调用；
 /// 离屏验收入口是 `too-desktop-egui --skia-screen out/wardrobe.png --screen wardrobe`。
 pub fn draw(p: &mut Painter) {
+    draw_base(p, true);
+}
+
+/// 同一屏的「弹窗打开」底图（供「音乐模式」屏复用）。
+///
+/// 原版顶栏右上角的导览问号（`TourButton`）在任意 `dialog[open]` 时被移除：
+/// `guided-tour.tsx` 的 `currentTour()` 是 `found && !dialogOpen(...) ? found : undefined`，
+/// 每 300ms 的 tick 会把 `available=null` 广播给按钮 → 不渲染。右侧工具组是右对齐 flex，
+/// 少掉 28px 按钮 + 4px gap 后，组左缘（`::before` 分隔线）从 1347.2 右移到 1379.2，
+/// 月亮/设置/状态点位置不变。其余 6 个区域与 [`draw`] 逐像素一致。
+pub fn draw_without_tour(p: &mut Painter) {
+    draw_base(p, false);
+}
+
+fn draw_base(p: &mut Painter, tour: bool) {
     draw_backgrounds(p);
-    draw_appbar(p);
+    draw_appbar(p, tour);
     draw_sidebar(p);
     draw_character_bar(p);
     draw_stage(p);
@@ -966,7 +981,10 @@ fn draw_backgrounds(p: &mut Painter) {
 }
 
 /// 顶栏：品牌图标 + 字标 + 粉点 + 面包屑 + 右侧工具组。
-fn draw_appbar(p: &mut Painter) {
+///
+/// `tour=false` 时不画导览问号，并把工具组分隔线右移 32px（弹窗打开态，见
+/// [`draw_without_tour`]）。
+fn draw_appbar(p: &mut Painter, tour: bool) {
     // 品牌图标（128px PNG → 26×26 设备像素，Triangle 预缩放；与设置屏同一标定）
     let (tw, th, rgba) = brand_icon_rgba();
     p.image_rgba(rect(30.19, 11.1, 51.19, 32.1), *tw, *th, rgba, 1.0);
@@ -985,8 +1003,12 @@ fn draw_appbar(p: &mut Painter) {
     texts(p, TEXT_APPBAR);
 
     // 工具组分隔竖线（appbar-tools::before：1px，top 6 / bottom 6 of 28px 工具条）
-    hair_v(p, 13.6, 29.6, 1347.0, c::LINE);
-    ic(p, "CircleHelp", 1365.5, 14.1, 15.0, c::TEXT_MUTED);
+    if tour {
+        hair_v(p, 13.6, 29.6, 1347.0, c::LINE);
+        ic(p, "CircleHelp", 1365.5, 14.1, 15.0, c::TEXT_MUTED);
+    } else {
+        hair_v(p, 13.6, 29.6, 1379.2, c::LINE);
+    }
     ic(p, "Moon", 1398.0, 14.6, 14.0, c::TEXT_MUTED);
     ic(p, "Settings2", 1430.0, 14.6, 14.0, c::TEXT_MUTED);
     // 运行状态点（3×3 CSS，warning）：设备边界非整数，按未吸附矩形绘制（与 Chromium AA 一致）

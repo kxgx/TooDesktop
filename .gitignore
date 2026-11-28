@@ -48,3 +48,4 @@ resources/characters/outfits/**/*.webp
 outputs/
 *.tar
 *.tmp
+diff.png
