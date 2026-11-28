@@ -120,3 +120,16 @@ cd ../../apps/desktop-egui; cargo build --release --target aarch64-pc-windows-ms
 ```
 
 （首轮结论仍成立：纯 msvc 通道可行，不依赖 gnullvm/libunwind；Electron 旧栈的 `scripts/package-arm64.mjs` 链路不在新栈交付范围内。）
+
+## 最终代码复验（0.1.5，`7b7e149`）
+
+在最终代码（含 `show_main_window` 的 `FloatBallHost::refresh()` 等 0.1.5 改动）上重跑四组件交叉构建，**全部 exit=0**：
+
+| 组件 | 结果 | 大小 |
+| --- | --- | --- |
+| too-core | ✅ | 3.68 MB |
+| desktop-runtime | ✅ | 1.12 MB |
+| launcher | ✅ | 0.22 MB |
+| too-desktop-egui | ✅ | 36.89 MB |
+
+条件同前：`CARGO_TARGET_DIR=C:\tdarm`、`LLVM_HOME`/`LIBCLANG_PATH` 指向 LLVM 23.1.6、`SKIA_BINARIES_URL` 指向本地 arm64 包。真机运行仍未验证（无 ARM64 硬件）。
