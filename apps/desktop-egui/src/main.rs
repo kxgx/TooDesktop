@@ -33,10 +33,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use too_desktop_egui::logic::store::contracts::InteractionPosition;
 use too_desktop_egui::logic::store::Store;
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
 use too_desktop_egui::{
-    capture, events_demo, mem_profile, overlay_demo, screens, theme, tray, window,
+    capture, events_demo, floating_ball_window, mem_profile, overlay_demo, screens, theme, tray,
+    window,
 };
 
 /// 品牌图标（窗口 / 任务栏），原版 PNG 直引仓库 resources/branding/。
@@ -56,6 +58,8 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   too-desktop-egui --overlay-demo <视频>      透明覆盖窗口播放 alpha 视频（桌面合成）
   too-desktop-egui --events-demo              从 Store revisions 读一场已发布演出并跑完整时间线
   too-desktop-egui --tray-icon-parity <out.txt> 托盘图标一致性数值（LoadImageW/ExtractIconExW → pxdiff）
+  too-desktop-egui --floatball-shot <out.png> 离屏渲染真实悬浮球窗口内容 + 与 floating-ball 球区域逐像素对比
+  too-desktop-egui --floatball-show     真实创建独立悬浮球窗口（冒烟；可与 --floatball-exit-secs 联用）
   too-desktop-egui --list-screens
 
 选项:
@@ -66,6 +70,10 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --skia-probe <out.png> 离屏渲染 Go/No-Go 探针（圆角矩形 + 真实文字）
   --skia-sweep <out.txt> 离屏扫描 10 个文字样本的最佳亚像素位置（标定用）
   --skia-icon-sweep <out.txt> 离屏扫描 6 个图标的描边宽度/亚像素原点（标定用）
+  --floatball-shot <png> 离屏渲染悬浮球窗口帧（透明 RGBA）并与 --skia-screen floating-ball 的
+                         球区域（1900,1150 起 70×70 设备像素）逐像素比较；另写 -screen/-composited/-diff
+  --floatball-show       交互模式下真实创建独立悬浮球窗口（强制显示，供冒烟）
+  --floatball-exit-secs <秒> 与 --floatball-show 联用：到点自动退出（冒烟证据用）
   --theme <path>         指定主题 JSON（缺省查找 docs/theme.json，最终回退内置占位主题）
   --media-demo <文件>    媒体演示：播放/暂停/seek/循环，状态行显示 fps/分辨率/alpha/掉帧
   --media-exit-secs <秒> 演示首帧后自动打印统计 JSON 并退出（截图证据用）
@@ -143,6 +151,9 @@ struct Cli {
     events_demo_shot: Option<PathBuf>,
     events_demo_control_desktop: bool,
     tray_icon_parity: Option<PathBuf>,
+    floatball_shot: Option<PathBuf>,
+    floatball_show: bool,
+    floatball_exit_secs: Option<f64>,
 }
 
 fn parse_cli(args: &[String]) -> Result<Cli, String> {
@@ -362,6 +373,24 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                     args.get(i).ok_or("--tray-icon-parity 需要输出 txt 路径")?,
                 ));
             }
+            "--floatball-shot" => {
+                i += 1;
+                cli.floatball_shot = Some(PathBuf::from(
+                    args.get(i).ok_or("--floatball-shot 需要输出 PNG 路径")?,
+                ));
+            }
+            "--floatball-show" => cli.floatball_show = true,
+            "--floatball-exit-secs" => {
+                i += 1;
+                let text = args.get(i).ok_or("--floatball-exit-secs 需要秒数")?;
+                let seconds: f64 = text
+                    .parse()
+                    .map_err(|_| format!("--floatball-exit-secs 需要非负数字: {text}"))?;
+                if !seconds.is_finite() || seconds <= 0.0 {
+                    return Err(format!("--floatball-exit-secs 需要正数: {text}"));
+                }
+                cli.floatball_exit_secs = Some(seconds);
+            }
             "--list-screens" => cli.list_screens = true,
             "--help" | "-h" => cli.help = true,
             other => return Err(format!("未知参数: {other}\n{USAGE}")),
@@ -442,6 +471,32 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
             return Err(format!("{flag} 只能与 --events-demo 一起使用"));
         }
     }
+    if cli.floatball_exit_secs.is_some() && !cli.floatball_show {
+        return Err("--floatball-exit-secs 只能与 --floatball-show 一起使用".into());
+    }
+    let one_shot_elsewhere = cli.screenshot.is_some()
+        || cli.skia_card.is_some()
+        || cli.skia_screen.is_some()
+        || cli.skia_probe.is_some()
+        || cli.skia_sweep.is_some()
+        || cli.skia_icon_sweep.is_some()
+        || cli.media_demo.is_some()
+        || cli.media_bench.is_some()
+        || cli.overlay_demo.is_some()
+        || cli.events_demo
+        || cli.tray_icon_parity.is_some();
+    if cli.floatball_shot.is_some() && one_shot_elsewhere {
+        return Err(
+            "--floatball-shot 不能与 --screenshot/--skia-*/--media-*/--overlay-demo/--events-demo/--tray-icon-parity 同时使用"
+                .into(),
+        );
+    }
+    if cli.floatball_show && one_shot_elsewhere {
+        return Err(
+            "--floatball-show 是交互模式，不能与 --screenshot/--skia-*/--media-*/--overlay-demo/--events-demo/--tray-icon-parity 同时使用"
+                .into(),
+        );
+    }
     Ok(cli)
 }
 
@@ -503,6 +558,24 @@ struct ShellApp {
     quitting: bool,
     /// 退出状态已保存（托盘「退出」/窗口关闭/on_exit 共用，幂等）。
     exit_state_saved: bool,
+    /// 「显示桌面悬浮球」设置（Store `interactionWidget.enabled`）；关闭后不创建窗口。
+    floatball_enabled: bool,
+    /// `--floatball-show`：冒烟时强制显示（不覆盖用户设置，除非用户自己切换）。
+    floatball_force_show: bool,
+    /// 悬浮球归一化位置（Store `interactionWidget.position`）；拖动结束/退出时写回。
+    floatball_position: Option<InteractionPosition>,
+    /// 真实独立窗口线程（仅启动成功时 Some）。
+    floatball_host: Option<floating_ball_window::FloatBallHost>,
+    /// 最近一次 Ready 的窗口几何（隐藏后再次显示时恢复状态文案）。
+    floatball_geometry: Option<(u32, u32, i32, i32, String, isize)>,
+    /// 设置面板状态（降级原因在这里展示）。
+    floatball_status: floating_ball_window::FloatBallStatus,
+    /// 首帧是否已经尝试创建悬浮球。
+    floatball_started: bool,
+    /// 「设置 · 悬浮球」小窗是否展开（主窗口内的 egui 设置面板）。
+    floatball_settings_open: bool,
+    /// `--floatball-exit-secs` 冒烟自动退出时刻。
+    floatball_exit_at: Option<std::time::Instant>,
 }
 
 impl ShellApp {
@@ -598,12 +671,22 @@ impl ShellApp {
     fn apply_tray_action(&mut self, ctx: &egui::Context, action: tray::TrayAction) {
         match action {
             tray::TrayAction::OpenMainWindow => {
-                // 原版 `main.show()`；egui 0.37 的 `Focus` 对最小化/不可见窗口无效，
-                // 因此先取消最小化再置前（任务要求的「取消最小化 + Focus」）。
-                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                self.status = "托盘：显示并置前主窗口".to_string();
+                self.show_main_window(ctx, "托盘");
+            }
+            tray::TrayAction::ToggleFloatBall => {
+                let target = !self.floatball_effective_visible();
+                self.set_floatball_enabled(ctx, target);
+                self.status = format!(
+                    "托盘：{}悬浮球{}",
+                    if target { "显示" } else { "隐藏" },
+                    if self.floatball_host.is_some() {
+                        ""
+                    } else if target {
+                        "（窗口不可用，见设置 → 悬浮球）"
+                    } else {
+                        ""
+                    }
+                );
             }
             tray::TrayAction::CancelShow => {
                 // 原版 `core.events.cancel()`（index.ts:589）；egui 外壳当前没有
@@ -616,6 +699,277 @@ impl ShellApp {
                 // 走 eframe 正常关闭：on_exit 在 GL 上下文销毁前释放 Skia 会话。
                 self.begin_exit(ctx);
             }
+        }
+    }
+
+    /// 显示/取消最小化/置前主窗口（托盘、二次启动、悬浮球点击/菜单共用的激活路径）。
+    fn show_main_window(&mut self, ctx: &egui::Context, source: &str) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        self.status = format!("{source}：显示并置前主窗口");
+        eprintln!("[window] {source}：恢复并置前主窗口");
+        ctx.request_repaint();
+    }
+
+    /// 有效可见性：设置开启，或 `--floatball-show` 强制（用户手动切换后强制解除）。
+    fn floatball_effective_visible(&self) -> bool {
+        self.floatball_enabled || self.floatball_force_show
+    }
+
+    /// 首帧/托盘开启时启动真实独立窗口线程。
+    fn start_floatball(&mut self, ctx: &egui::Context) {
+        if self.floatball_host.is_some() {
+            if let Some(host) = &self.floatball_host {
+                host.show();
+            }
+            return;
+        }
+        if !self.floatball_effective_visible() || self.quitting {
+            return;
+        }
+        let options = floating_ball_window::FloatBallOptions {
+            saved: self.floatball_position.clone(),
+            enabled: self.floatball_enabled,
+            force_show: self.floatball_force_show,
+        };
+        match floating_ball_window::FloatBallHost::start(options, ctx.clone()) {
+            Ok(host) => {
+                self.floatball_host = Some(host);
+                self.floatball_status = floating_ball_window::FloatBallStatus::Starting;
+                eprintln!("[floatball] 正在创建独立窗口（56×56 CSS，透明/置顶/不抢焦点）");
+            }
+            Err(error) => {
+                eprintln!("[floatball] 无法创建独立窗口，已降级为不创建悬浮球: {error}");
+                self.floatball_status = floating_ball_window::FloatBallStatus::Unavailable(error);
+            }
+        }
+        ctx.request_repaint();
+    }
+
+    /// 每帧处理悬浮球线程事件（窗口隐藏/最小化时 `logic` 仍会跑）。
+    fn tick_floatball(&mut self, ctx: &egui::Context) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        if !self.floatball_started {
+            self.floatball_started = true;
+            if self.floatball_effective_visible() {
+                self.start_floatball(ctx);
+            } else {
+                self.floatball_status = floating_ball_window::FloatBallStatus::Disabled;
+            }
+        }
+        let events = self
+            .floatball_host
+            .as_ref()
+            .map(|host| host.drain())
+            .unwrap_or_default();
+        for event in events {
+            self.apply_floatball_event(ctx, event);
+        }
+        if let Some(at) = self.floatball_exit_at {
+            let now = std::time::Instant::now();
+            if now >= at {
+                if !self.quitting {
+                    eprintln!("[floatball] --floatball-exit-secs 到点，自动退出");
+                    self.begin_exit(ctx);
+                }
+            } else {
+                ctx.request_repaint_after(at - now);
+            }
+        }
+    }
+
+    /// 处理一条悬浮球线程事件。
+    fn apply_floatball_event(
+        &mut self,
+        ctx: &egui::Context,
+        event: floating_ball_window::FloatBallEvent,
+    ) {
+        use floating_ball_window::{FloatBallEvent, FloatBallStatus};
+        match event {
+            FloatBallEvent::Ready {
+                hwnd,
+                width,
+                height,
+                x,
+                y,
+                display,
+            } => {
+                eprintln!(
+                    "[floatball] 真实窗口就绪 {width}×{height} @({x},{y}) display={display} hwnd=0x{hwnd:x}"
+                );
+                self.floatball_geometry = Some((width, height, x, y, display.clone(), hwnd));
+                self.floatball_status = FloatBallStatus::Running {
+                    width,
+                    height,
+                    x,
+                    y,
+                    display,
+                    hwnd,
+                };
+                self.sync_floatball_tray_label();
+                ctx.request_repaint();
+            }
+            FloatBallEvent::Moved {
+                position,
+                x,
+                y,
+                display,
+            } => {
+                eprintln!(
+                    "[floatball] 拖动结束 → display={display} 归一化=({:.5},{:.5}) 物理=({x},{y})",
+                    position.x, position.y
+                );
+                self.floatball_position = Some(position);
+                self.persist_floatball();
+                ctx.request_repaint();
+            }
+            FloatBallEvent::EnabledChanged(enabled) => {
+                eprintln!("[floatball] 右键菜单切换可见性: enabled={enabled}");
+                self.floatball_enabled = enabled;
+                self.floatball_force_show = false;
+                self.persist_floatball();
+                if enabled {
+                    self.floatball_status = self
+                        .floatball_geometry
+                        .clone()
+                        .map(
+                            |(width, height, x, y, display, hwnd)| FloatBallStatus::Running {
+                                width,
+                                height,
+                                x,
+                                y,
+                                display,
+                                hwnd,
+                            },
+                        )
+                        .unwrap_or(FloatBallStatus::Starting);
+                } else {
+                    self.floatball_status = FloatBallStatus::Hidden;
+                }
+                self.sync_floatball_tray_label();
+                ctx.request_repaint();
+            }
+            FloatBallEvent::OpenMainWindow => {
+                self.show_main_window(ctx, "悬浮球");
+            }
+            FloatBallEvent::Quit => {
+                eprintln!("[floatball] 右键菜单「退出」→ 保存状态并退出");
+                self.begin_exit(ctx);
+            }
+            FloatBallEvent::Unavailable(reason) => {
+                eprintln!(
+                    "[floatball] 降级：独立窗口不可用，改为不创建悬浮球: {reason}（设置 → 悬浮球 显示状态）"
+                );
+                self.floatball_status = FloatBallStatus::Unavailable(reason);
+                self.floatball_geometry = None;
+                self.floatball_host = None;
+                self.sync_floatball_tray_label();
+                ctx.request_repaint();
+            }
+            FloatBallEvent::Stopped => {
+                if !matches!(
+                    self.floatball_status,
+                    FloatBallStatus::Unavailable(_) | FloatBallStatus::Hidden
+                ) {
+                    self.floatball_status = FloatBallStatus::Stopped;
+                }
+                self.floatball_geometry = None;
+                // 线程意外结束（非本进程退出）时释放句柄，下一次开启会重建窗口。
+                if !self.quitting {
+                    self.floatball_host = None;
+                }
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 开关悬浮球：写设置、显示/隐藏窗口、更新托盘菜单文案。
+    fn set_floatball_enabled(&mut self, ctx: &egui::Context, enabled: bool) {
+        self.floatball_enabled = enabled;
+        self.floatball_force_show = false;
+        self.persist_floatball();
+        if enabled {
+            if self.floatball_host.is_none() {
+                self.start_floatball(ctx);
+            } else if let Some(host) = &self.floatball_host {
+                host.show();
+                self.floatball_status = self
+                    .floatball_geometry
+                    .clone()
+                    .map(|(width, height, x, y, display, hwnd)| {
+                        floating_ball_window::FloatBallStatus::Running {
+                            width,
+                            height,
+                            x,
+                            y,
+                            display,
+                            hwnd,
+                        }
+                    })
+                    .unwrap_or(floating_ball_window::FloatBallStatus::Starting);
+            }
+        } else {
+            if let Some(host) = &self.floatball_host {
+                host.hide();
+            }
+            self.floatball_status = floating_ball_window::FloatBallStatus::Hidden;
+        }
+        self.sync_floatball_tray_label();
+        ctx.request_repaint();
+    }
+
+    /// 托盘菜单「显示/隐藏悬浮球」文案跟随设置。
+    fn sync_floatball_tray_label(&self) {
+        if let Some(tray) = &self.tray {
+            tray.set_floatball_visible(self.floatball_effective_visible());
+        }
+    }
+
+    /// 把 enabled/position 写回 `desktop-playback:v1`（失败只告警，不阻塞交互/退出）。
+    fn persist_floatball(&mut self) {
+        let Some(store) = &self.store else {
+            return;
+        };
+        let mut state = match store.desktop_state() {
+            Ok(state) => state,
+            Err(error) => {
+                eprintln!("[floatball] 读取桌面状态失败，位置/开关不落盘: {error}");
+                return;
+            }
+        };
+        state.interaction_widget.enabled = self.floatball_enabled;
+        if let Some(position) = &self.floatball_position {
+            state.interaction_widget.position = Some(position.clone());
+        }
+        match store.save_desktop_state(&state) {
+            Ok(_) => {
+                eprintln!(
+                    "[floatball] 已保存设置 enabled={} position={:?}",
+                    self.floatball_enabled,
+                    self.floatball_position.as_ref().map(|position| (
+                        position.display_id.clone(),
+                        position.x,
+                        position.y
+                    ))
+                );
+            }
+            Err(error) => eprintln!("[floatball] 设置/位置保存失败: {error}"),
+        }
+    }
+
+    /// 退出兜底：把线程内最新拖动位置取回并落盘，然后停止窗口线程。
+    fn shutdown_floatball(&mut self) {
+        if let Some(host) = &self.floatball_host {
+            if let Some(position) = host.latest_position() {
+                self.floatball_position = Some(position);
+            }
+        }
+        self.persist_floatball();
+        if let Some(mut host) = self.floatball_host.take() {
+            host.stop();
         }
     }
 
@@ -769,6 +1123,8 @@ impl ShellApp {
         }
         self.exit_state_saved = true;
         // 任务顺序：保存状态 → 移除托盘 → 关闭。
+        // 悬浮球线程内的最新拖动位置先取回（退出时保存位置），再停止窗口线程。
+        self.shutdown_floatball();
         self.persist_window_bounds();
         // P1-2：退出前收掉下载/导入子进程树（Job KILL_ON_JOB_CLOSE + 显式 terminate），
         // 等待 worker 收尾；否则 too-core 可能继续写 `.partial` 成为孤儿。
@@ -849,7 +1205,7 @@ impl ShellApp {
         ctx.request_repaint();
     }
 
-    /// 浮动开发面板（F1）：屏幕切换、状态回执、窗口截图。只在交互模式显示。
+    /// 浮动开发面板（F1）：屏幕切换、状态回执、窗口截图、悬浮球设置入口。只在交互模式显示。
     fn show_dev_panel(&mut self, ctx: &egui::Context) {
         if !self.dev_panel_open {
             return;
@@ -857,15 +1213,19 @@ impl ShellApp {
         self.ensure_theme_fonts(ctx);
         let current_id = self.current_screen.id;
         let status = self.status.clone();
+        let floatball_status = self.floatball_status.summary();
+        let mut floatball_visible = self.floatball_effective_visible();
         let theme = &self.theme;
         let mut open = true;
         let mut next_screen: Option<&'static screens::ScreenDef> = None;
         let mut capture_clicked = false;
+        let mut floatball_changed = false;
+        let mut open_floatball_settings = false;
 
         egui::Window::new("开发面板")
             .open(&mut open)
             .default_pos([260.0, 64.0])
-            .default_width(320.0)
+            .default_width(340.0)
             .resizable(true)
             .show(ctx, |ui| {
                 ui.label(
@@ -895,6 +1255,26 @@ impl ShellApp {
                 if ui.button("截取当前屏幕 PNG").clicked() {
                     capture_clicked = true;
                 }
+                ui.separator();
+                ui.label(
+                    egui::RichText::new("桌面悬浮球（真实独立窗口）")
+                        .size(theme.typography.sizes.sm)
+                        .color(theme.colors.text_secondary.to_egui()),
+                );
+                ui.label(
+                    egui::RichText::new(floatball_status)
+                        .size(theme.typography.sizes.xs)
+                        .color(theme.colors.text_muted.to_egui()),
+                );
+                if ui
+                    .checkbox(&mut floatball_visible, "显示桌面悬浮球")
+                    .changed()
+                {
+                    floatball_changed = true;
+                }
+                if ui.button("悬浮球设置…").clicked() {
+                    open_floatball_settings = true;
+                }
                 ui.label(
                     egui::RichText::new("Esc 关闭窗口 · F1 收起本面板 · 侧栏与顶栏右上三键可点击")
                         .size(theme.typography.sizes.xs)
@@ -923,6 +1303,82 @@ impl ShellApp {
                 }
             }
         }
+        if floatball_changed {
+            self.set_floatball_enabled(ctx, floatball_visible);
+        }
+        if open_floatball_settings {
+            self.floatball_settings_open = true;
+            self.ensure_theme_fonts(ctx);
+        }
+    }
+
+    /// 「设置 · 悬浮球」小窗：开关、状态、位置与降级原因（主窗口内 egui 面板）。
+    ///
+    /// 上游「设置 → 悬浮球」页在本移植里只有像素导航项、尚未逐像素迁移；这里提供
+    /// 同一设置数据（`interactionWidget.enabled/position`）的可用 UI，降级状态也在此
+    /// 展示（任务要求「在设置里显示状态」）。
+    fn show_floatball_settings(&mut self, ctx: &egui::Context) {
+        if !self.floatball_settings_open {
+            return;
+        }
+        self.ensure_theme_fonts(ctx);
+        let mut open = true;
+        let mut visible = self.floatball_effective_visible();
+        let mut changed = false;
+        let mut open_main = false;
+        let mut quit = false;
+        let status = self.floatball_status.summary();
+        let position = match &self.floatball_position {
+            Some(position) => format!(
+                "{} · 归一化 ({:.4}, {:.4})",
+                position.display_id, position.x, position.y
+            ),
+            None => "未保存（默认右下角 24px）".to_string(),
+        };
+        let force_show = self.floatball_force_show;
+        egui::Window::new("设置 · 悬浮球")
+            .open(&mut open)
+            .default_pos([360.0, 140.0])
+            .default_width(380.0)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.heading("桌面悬浮球");
+                if ui.checkbox(&mut visible, "显示桌面悬浮球").changed() {
+                    changed = true;
+                }
+                ui.label("拖动可调整位置，点击打开对话与互动。");
+                ui.add_space(6.0);
+                ui.separator();
+                ui.label(format!("状态：{status}"));
+                ui.label(format!("位置：{position}"));
+                if force_show {
+                    ui.label("当前由 --floatball-show 强制显示（冒烟）；手动切换后会写回设置。");
+                }
+                ui.add_space(6.0);
+                ui.label(
+                    "说明：上游「设置 → 悬浮球」页尚未逐像素迁移；此处提供同一 \
+                     interactionWidget.enabled/position 开关与降级状态。",
+                );
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button("打开主窗口").clicked() {
+                        open_main = true;
+                    }
+                    if ui.button("退出 TooDesktop").clicked() {
+                        quit = true;
+                    }
+                });
+            });
+        self.floatball_settings_open = open;
+        if changed {
+            self.set_floatball_enabled(ctx, visible);
+        }
+        if open_main {
+            self.show_main_window(ctx, "悬浮球设置");
+        }
+        if quit {
+            self.begin_exit(ctx);
+        }
     }
 }
 
@@ -932,6 +1388,8 @@ impl eframe::App for ShellApp {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         // 窗口外框恢复/跟踪：放在最前，保证同帧的关闭策略看到最新状态。
         self.tick_window(ctx, frame);
+        // 独立悬浮球窗口：首帧创建，之后每帧取事件（主窗口隐藏/最小化时 logic 仍会跑）。
+        self.tick_floatball(ctx);
         // P1-1：第二实例按 PID 找到窗口后会直接 ShowWindow；命名事件是备选通道，
         // 后台监听线程置位后 `request_repaint`，这里恢复/置前（含托盘隐藏态）。
         if let Some(instance) = &self.single_instance {
@@ -941,12 +1399,12 @@ impl eframe::App for ShellApp {
         }
         if self.tray_pending {
             self.tray_pending = false;
-            match tray::Tray::install(ctx.clone()) {
+            match tray::Tray::install(ctx.clone(), self.floatball_effective_visible()) {
                 Ok(tray) => {
                     eprintln!(
-                        "[tray] 系统托盘已创建：图标=icon-32.png tooltip={} 菜单项={}",
+                        "[tray] 系统托盘已创建：图标=icon-32.png tooltip={} 菜单项={}（上游 4 项 + 悬浮球联动 1 项）",
                         tray::TRAY_TOOLTIP,
-                        tray::TRAY_MENU.len()
+                        tray::TRAY_MENU.len() + 1
                     );
                     self.tray = Some(tray);
                     // 自检完成前乐观按「可用」处理（见 window::TrayAvailability::Pending）。
@@ -1090,6 +1548,7 @@ impl eframe::App for ShellApp {
         }
         if !screenshot_mode {
             self.show_dev_panel(&ctx);
+            self.show_floatball_settings(&ctx);
         }
 
         if screenshot_mode {
@@ -1148,6 +1607,30 @@ fn main() -> eframe::Result<()> {
             }
             Err(error) => {
                 eprintln!("tray-icon-parity 失败: {error}");
+                std::process::exit(3);
+            }
+        }
+    }
+
+    // 悬浮球独立窗口的离屏像素验收（不建窗口、不建托盘、不进入 eframe）。
+    if let Some(out) = &cli.floatball_shot {
+        match too_desktop_egui::floating_ball_window::shot(out) {
+            Ok(report) => {
+                if report.within_budget {
+                    return Ok(());
+                }
+                eprintln!(
+                    "floatball-shot FAIL: 合成帧与 --skia-screen floating-ball 球区域差异 {} px\
+                     （预算 {} px，最大通道差 {}）→ 热力图 {}",
+                    report.diff_pixels,
+                    too_desktop_egui::floating_ball_window::SHOT_AA_BUDGET_PIXELS,
+                    report.max_channel_delta,
+                    report.diff_png.display()
+                );
+                std::process::exit(1);
+            }
+            Err(error) => {
+                eprintln!("floatball-shot 失败: {error}");
                 std::process::exit(3);
             }
         }
@@ -1453,6 +1936,42 @@ fn main() -> eframe::Result<()> {
         );
     }
 
+    // 悬浮球设置（Store `interactionWidget.enabled/position`）：
+    // - `--floatball-show` 只强制显示，不覆盖用户设置；
+    // - Store 不可用时按默认 enabled=true、位置默认右下角，功能降级但不崩溃。
+    let (floatball_enabled, floatball_position) = match (&store, interactive) {
+        (Some(store), true) => match store.desktop_state() {
+            Ok(state) => (
+                state.interaction_widget.enabled,
+                state.interaction_widget.position,
+            ),
+            Err(error) => {
+                eprintln!("[floatball] 读取 interactionWidget 失败（按默认开启）: {error}");
+                (true, None)
+            }
+        },
+        _ => (true, None),
+    };
+    let floatball_force_show = cli.floatball_show && interactive;
+    let floatball_exit_at = cli
+        .floatball_exit_secs
+        .map(|seconds| std::time::Instant::now() + Duration::from_secs_f64(seconds));
+    if floatball_force_show {
+        eprintln!("[floatball] --floatball-show：本次强制显示独立悬浮球窗口（冒烟）");
+    }
+    if interactive {
+        eprintln!(
+            "[floatball] 设置 enabled={floatball_enabled} position={} 强制={floatball_force_show}",
+            floatball_position
+                .as_ref()
+                .map(|position| format!(
+                    "{} ({:.4},{:.4})",
+                    position.display_id, position.x, position.y
+                ))
+                .unwrap_or_else(|| "默认右下角".into())
+        );
+    }
+
     // 屏幕解析
     let current = match &cli.screen {
         Some(id) => match screens::find_screen(id) {
@@ -1552,6 +2071,19 @@ fn main() -> eframe::Result<()> {
                 bounds_tracker: window::BoundsTracker::default(),
                 quitting: false,
                 exit_state_saved: false,
+                floatball_enabled,
+                floatball_force_show,
+                floatball_position,
+                floatball_host: None,
+                floatball_geometry: None,
+                floatball_status: if floatball_enabled || floatball_force_show {
+                    floating_ball_window::FloatBallStatus::Starting
+                } else {
+                    floating_ball_window::FloatBallStatus::Disabled
+                },
+                floatball_started: false,
+                floatball_settings_open: false,
+                floatball_exit_at,
             }))
         }),
     )

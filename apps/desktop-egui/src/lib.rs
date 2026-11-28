@@ -10,6 +10,7 @@ pub mod creation_canvas;
 pub mod egui_pen;
 pub mod events_demo;
 pub mod floating_ball;
+pub mod floating_ball_window;
 #[cfg(test)]
 mod galley_debug;
 pub mod logic;

@@ -76,7 +76,8 @@ pub const MUTEX_INITIAL_OWNER: i32 = 0;
 /// 一次性/验收模式：短命进程，不受单实例限制（任务要求允许并发运行）。
 ///
 /// 覆盖 `USAGE` 里所有不进入交互事件循环的入口；`--screenshot` 虽然会建窗，
-/// 也是渲染若干帧后 `process::exit` 的采集模式，同样豁免。
+/// 也是渲染若干帧后 `process::exit` 的采集模式，同样豁免。`--floatball-show`
+/// 是真实窗口冒烟，也豁免单实例（便于与正常实例并行观察独立窗口）。
 pub const ONE_SHOT_FLAGS: &[&str] = &[
     "--screenshot",
     "-s",
@@ -90,6 +91,9 @@ pub const ONE_SHOT_FLAGS: &[&str] = &[
     "--overlay-demo",
     "--events-demo",
     "--tray-icon-parity",
+    "--floatball-shot",
+    "--floatball-show",
+    "--floatball-exit-secs",
     "--list-screens",
     "--help",
     "-h",

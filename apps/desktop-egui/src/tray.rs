@@ -48,6 +48,8 @@ pub enum TrayAction {
     /// 显示/置前主窗口：取消最小化 + `ViewportCommand::Focus`（原版 `main.show()`，
     /// 另按任务要求补取消最小化）。
     OpenMainWindow,
+    /// 显示/隐藏桌面悬浮球（任务要求的联动入口；写 `interactionWidget.enabled`）。
+    ToggleFloatBall,
     /// 结束当前演出：原版 `core.events.cancel()`（`index.ts:589`）。
     CancelShow,
     /// 退出：保存必需状态后关闭窗口（原版 `app.quit()` + `before-quit` 清理链）。
@@ -93,8 +95,23 @@ pub const TRAY_MENU: &[TrayMenuEntry] = &[
     },
 ];
 
+/// 托盘菜单里「显示/隐藏桌面悬浮球」的动态项 id。
+pub const FLOATBALL_MENU_ID: &str = "tray.floatball";
+
+/// 动态项文案：悬浮球可见时提供「隐藏悬浮球」，隐藏时提供「显示悬浮球」。
+pub fn floatball_menu_label(visible: bool) -> &'static str {
+    if visible {
+        "隐藏悬浮球"
+    } else {
+        "显示悬浮球"
+    }
+}
+
 /// 菜单 id → 动作；未知 id 返回 `None`（防御其它 tray/menu 实现的事件）。
 pub fn action_for_menu_id(id: &str) -> Option<TrayAction> {
+    if id == FLOATBALL_MENU_ID {
+        return Some(TrayAction::ToggleFloatBall);
+    }
     TRAY_MENU.iter().find_map(|entry| match entry {
         TrayMenuEntry::Item {
             id: item_id,
@@ -148,6 +165,8 @@ pub struct Tray {
     /// 只用于保持托盘图标存活；字段名带 `_` 避免 dead_code。
     _icon: TrayIcon,
     commands: Receiver<TrayAction>,
+    /// 「显示/隐藏悬浮球」动态菜单项（文案随设置更新）。
+    floatball_item: MenuItem,
 }
 
 impl Tray {
@@ -166,8 +185,8 @@ impl Tray {
     /// `Shell_NotifyIcon(NIM_ADD)` 会被 UIPI 挡住且 tray-icon 不报错——此时
     /// `install` 仍返回 `Ok`，但托盘不出现。正常安装路径（Program Files/AppData，
     /// Medium IL）不受影响；详见 `docs/tray-capability-report.md`。
-    pub fn install(ctx: egui::Context) -> Result<Self, String> {
-        let menu = build_menu()?;
+    pub fn install(ctx: egui::Context, floatball_visible: bool) -> Result<Self, String> {
+        let (menu, floatball_item) = build_menu_with_floatball(floatball_visible)?;
         let (rgba, width, height) =
             decode_icon(BRAND_ICON_32_PNG).map_err(|error| format!("托盘图标解码失败: {error}"))?;
         let icon = Icon::from_rgba(rgba, width, height)
@@ -186,7 +205,13 @@ impl Tray {
         Ok(Self {
             _icon: tray_icon,
             commands,
+            floatball_item,
         })
+    }
+
+    /// 更新「显示/隐藏悬浮球」菜单文案（托盘菜单已打开时也生效）。
+    pub fn set_floatball_visible(&self, visible: bool) {
+        self.floatball_item.set_text(floatball_menu_label(visible));
     }
 
     /// 取出自上次调用以来累计的命令（非阻塞）。
@@ -224,22 +249,56 @@ fn install_handlers(ctx: egui::Context, sender: Sender<TrayAction>) {
     }));
 }
 
-/// 按 [`TRAY_MENU`] 构建原生菜单。
+/// 按 [`TRAY_MENU`] 构建原生菜单（上游 4 项模板；单测与一致性对照用）。
+#[cfg(test)]
 fn build_menu() -> Result<Menu, String> {
     let menu = Menu::new();
     for entry in TRAY_MENU {
-        match entry {
-            TrayMenuEntry::Item { id, label, .. } => {
-                menu.append(&MenuItem::with_id(*id, *label, true, None))
-                    .map_err(|error| format!("托盘菜单项「{label}」创建失败: {error}"))?;
-            }
-            TrayMenuEntry::Separator => {
-                menu.append(&PredefinedMenuItem::separator())
-                    .map_err(|error| format!("托盘分隔符创建失败: {error}"))?;
-            }
-        }
+        append_entry(&menu, entry)?;
     }
     Ok(menu)
+}
+
+/// 构建带「显示/隐藏悬浮球」动态项的原生菜单（返回菜单与动态项句柄）。
+///
+/// 上游 `index.ts:589` 的托盘模板只有 4 项；悬浮球联动是任务新增的扩展：
+/// 动态项紧跟在「打开 TooDesktop」之后，其余顺序/文案与上游一致。
+fn build_menu_with_floatball(visible: bool) -> Result<(Menu, MenuItem), String> {
+    let menu = Menu::new();
+    let mut floatball_item = None;
+    for entry in TRAY_MENU {
+        append_entry(&menu, entry)?;
+        if matches!(
+            entry,
+            TrayMenuEntry::Item {
+                id: "tray.open",
+                ..
+            }
+        ) {
+            let item =
+                MenuItem::with_id(FLOATBALL_MENU_ID, floatball_menu_label(visible), true, None);
+            menu.append(&item)
+                .map_err(|error| format!("托盘菜单项「悬浮球」创建失败: {error}"))?;
+            floatball_item = Some(item);
+        }
+    }
+    let floatball_item = floatball_item
+        .ok_or_else(|| "托盘菜单缺少「打开 TooDesktop」，无法插入悬浮球项".to_string())?;
+    Ok((menu, floatball_item))
+}
+
+fn append_entry(menu: &Menu, entry: &TrayMenuEntry) -> Result<(), String> {
+    match entry {
+        TrayMenuEntry::Item { id, label, .. } => {
+            menu.append(&MenuItem::with_id(*id, *label, true, None))
+                .map_err(|error| format!("托盘菜单项「{label}」创建失败: {error}"))?;
+        }
+        TrayMenuEntry::Separator => {
+            menu.append(&PredefinedMenuItem::separator())
+                .map_err(|error| format!("托盘分隔符创建失败: {error}"))?;
+        }
+    }
+    Ok(())
 }
 
 /// PNG → 未预乘 RGBA + 尺寸。托盘图标必须能解码，否则视为打包错误。
@@ -1000,6 +1059,26 @@ mod tests {
         );
         assert_eq!(action_for_menu_id("tray.quit"), Some(TrayAction::Quit));
         assert_eq!(action_for_menu_id("tray.unknown"), None);
+    }
+
+    #[test]
+    fn floatball_menu_is_dynamic_extension_next_to_open() {
+        // 任务要求「托盘菜单可切换悬浮球显示」；文案与右侧悬浮球面板/设置一致。
+        assert_eq!(floatball_menu_label(true), "隐藏悬浮球");
+        assert_eq!(floatball_menu_label(false), "显示悬浮球");
+        assert_eq!(
+            action_for_menu_id(FLOATBALL_MENU_ID),
+            Some(TrayAction::ToggleFloatBall)
+        );
+        let (menu, item) = build_menu_with_floatball(true).expect("菜单可构建（无窗口）");
+        assert_eq!(item.text(), "隐藏悬浮球");
+        let (menu_hidden, item_hidden) =
+            build_menu_with_floatball(false).expect("菜单可构建（无窗口）");
+        assert_eq!(item_hidden.text(), "显示悬浮球");
+        item.set_text(floatball_menu_label(false));
+        assert_eq!(item.text(), "显示悬浮球");
+        drop(menu);
+        drop(menu_hidden);
     }
 
     #[test]
