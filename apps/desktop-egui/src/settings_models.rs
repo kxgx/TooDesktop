@@ -135,24 +135,24 @@ fn snap(v: f32) -> f32 {
 }
 
 /// 吸附后的矩形（CSS 值进、egui 点出）。
-fn rect_px(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
+pub(crate) fn rect_px(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
     Rect::from_min_max(Pos2::new(snap(x0), snap(y0)), Pos2::new(snap(x1), snap(y1)))
 }
 
 /// 1 物理像素横线（`x0..x1` 为 CSS 坐标，y 为 CSS 线位置 [y, y+0.8]）。
-fn hair_h(p: &egui::Painter, x0: f32, x1: f32, y: f32, color: Color32) {
+pub(crate) fn hair_h(p: &egui::Painter, x0: f32, x1: f32, y: f32, color: Color32) {
     p.rect_filled(rect_px(x0, y, x1, y + HAIR), 0.0, color);
 }
 
 /// 1 物理像素竖线。
-fn hair_v(p: &egui::Painter, y0: f32, y1: f32, x: f32, color: Color32) {
+pub(crate) fn hair_v(p: &egui::Painter, y0: f32, y1: f32, x: f32, color: Color32) {
     p.rect_filled(rect_px(x, y0, x + HAIR, y1), 0.0, color);
 }
 
 /// Blink 行盒基线（ascent=1em、descent=0.2em 的 hhea 度量）。
 /// Chromium 先把行盒顶边吸附到整物理像素，再加上半行距与 ascent，最后取整物理像素
 /// （与参考图实测一致：如页头说明行基线 164/190、dir 558、more 660）。
-fn baseline(box_top: f32, line_height: f32, size: f32) -> f32 {
+pub(crate) fn baseline(box_top: f32, line_height: f32, size: f32) -> f32 {
     let top_dev = (box_top * PHYS).round();
     let dev = top_dev + (line_height - 1.2 * size) * PHYS / 2.0 + size * PHYS;
     dev.round() / PHYS
@@ -255,7 +255,15 @@ fn install_once(ctx: &egui::Context) {
 // ---------------------------------------------------------------------------
 
 /// 在基线处画一行文本（左对齐）。
-fn text(p: &egui::Painter, x: f32, baseline_y: f32, s: &str, size: f32, w: Weight, color: Color32) {
+pub(crate) fn text(
+    p: &egui::Painter,
+    x: f32,
+    baseline_y: f32,
+    s: &str,
+    size: f32,
+    w: Weight,
+    color: Color32,
+) {
     let ascent = match w {
         Weight::Wordmark => 2210.0 / 2048.0 * size,
         _ => size,
@@ -270,7 +278,7 @@ fn text(p: &egui::Painter, x: f32, baseline_y: f32, s: &str, size: f32, w: Weigh
 }
 
 /// 带字距的文本（wordmark：-0.4px，见风险点 R2）。
-fn text_spaced(
+pub(crate) fn text_spaced(
     ui: &egui::Ui,
     x: f32,
     baseline_y: f32,
@@ -324,7 +332,7 @@ fn icons() -> &'static HashMap<String, Vec<Vec<(f32, f32)>>> {
 }
 
 /// 画图标（x, y 为 24×24 viewBox 映射到 size 的左上角；CSS 坐标）。
-fn icon(p: &egui::Painter, name: &str, x: f32, y: f32, size: f32, color: Color32) {
+pub(crate) fn icon(p: &egui::Painter, name: &str, x: f32, y: f32, size: f32, color: Color32) {
     let Some(polys) = icons().get(name) else {
         return;
     };
@@ -632,7 +640,7 @@ fn flatten_arc(
 // 品牌图标（resources/branding/icon-128.png，缩放到 26 物理像素绘制）
 // ---------------------------------------------------------------------------
 
-fn brand_texture(ctx: &egui::Context) -> egui::TextureHandle {
+pub(crate) fn brand_texture(ctx: &egui::Context) -> egui::TextureHandle {
     static NAME: &str = "too-brand-icon-26";
     let bytes = include_bytes!("../assets/brand-icon-128.png");
     let img = image::load_from_memory(bytes)

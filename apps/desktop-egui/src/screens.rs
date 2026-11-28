@@ -84,6 +84,11 @@ pub fn default_screen() -> &'static ScreenDef {
 
 /// 渲染指定屏幕的占位骨架。
 pub fn render_screen(ui: &mut egui::Ui, theme: &Theme, screen: &ScreenDef) {
+    // 「主窗口聊天」为像素级复刻屏（★最高优先），整屏由专用模块绘制。
+    if screen.id == "chat" {
+        crate::chat::render(ui);
+        return;
+    }
     // 「设置 → 模型」为像素级复刻屏（★最高优先），整屏由专用模块绘制。
     if screen.id == "settings-models" {
         crate::settings_models::render(ui);

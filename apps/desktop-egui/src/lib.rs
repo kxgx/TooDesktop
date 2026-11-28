@@ -5,6 +5,7 @@
 //! - `pxdiff`（`src/bin/pxdiff.rs`）：逐像素截图对比工具。
 
 pub mod capture;
+pub mod chat;
 #[cfg(test)]
 mod galley_debug;
 pub mod pxdiff;

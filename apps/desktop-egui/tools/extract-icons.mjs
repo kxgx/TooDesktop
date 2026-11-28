@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 
 const base = 'C:/Users/26959/文档/部署测试/TooDesktop-Rust/node_modules/lucide-react/dist/esm/icons/'
-const names = ['CircleHelp', 'Moon', 'Settings2', 'UsersRound', 'MessageCircleHeart', 'Monitor', 'Workflow', 'Clapperboard', 'ListChecks', 'Cloud', 'Mic', 'CircleDot', 'Cpu', 'Sun', 'Info', 'FolderOpen', 'RefreshCw', 'Download']
+const names = ['CircleHelp', 'Moon', 'Settings2', 'UsersRound', 'MessageCircleHeart', 'Monitor', 'Workflow', 'Clapperboard', 'ListChecks', 'Cloud', 'Mic', 'CircleDot', 'Cpu', 'Sun', 'Info', 'FolderOpen', 'RefreshCw', 'Download', 'Square', 'ArrowUp', 'MessageCircle', 'ChevronDown', 'Trash2']
 
 const toFile = name => name.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase() + '.mjs'
 const out = {}
