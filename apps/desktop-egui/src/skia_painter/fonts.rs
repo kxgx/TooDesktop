@@ -14,7 +14,8 @@ use std::sync::OnceLock;
 
 use rustybuzz::UnicodeBuffer;
 use skia_safe::font::Edging;
-use skia_safe::{Data, Font, FontHinting, FontMgr, GlyphId, Typeface};
+use skia_safe::font_arguments::{variation_position::Coordinate, VariationPosition};
+use skia_safe::{Data, Font, FontArguments, FontHinting, FontMgr, GlyphId, Typeface};
 
 const FONT_400: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-400.woff2");
 const FONT_500: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-500.woff2");
@@ -24,17 +25,76 @@ const FONT_650: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-650.wo
 /// 只有设置屏等用 600/650 静态实例的屏不需要它）。实拍：演出编辑器屏「时间线」「演出设置」
 /// 「动作」等 550 文本用 600 会整段偏重（逐像素残差 100+ 级），见 show-editor 报告。
 const FONT_550: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-550.woff2");
-/// checkbox 的 "✓"（U+2713）专用子集：原版 `input[type=checkbox]:checked:after`
+/// checkbox 的 "✓"（U+2713）：原版 `input[type=checkbox]:checked:after`
 /// `{content:"✓";font-size:13px;font-weight:800}` 实际由 **Segoe UI Symbol** 渲染
 /// （TooDesktopSans 虽含 U+2713，Chromium 的符号字形回退仍选了系统符号字体；
-/// 参考图墨迹 8.54×9.69 CSS 与 Segoe UI Symbol 13px 完全一致，与 TooDesktopSans 的
-/// 10.5 CSS 高不符）。子集只保留这一个字符；`font-synthesis:none` 所以没有合成加粗。
-const FONT_CHECK: &[u8] = include_bytes!("../../assets/fonts/check-symbol.ttf");
-const FONT_WORDMARK: &[u8] = include_bytes!("../../assets/fonts/segui-var-wordmark-600.ttf");
-/// 「配置向导」顶栏字标：`.setup-head .wordmark` 的 font-family 是 "Segoe UI"（不是
-/// Variable Display）、weight 650 → Chromium 选 **SegoeUI-Bold** 静态字面
-/// （CDP `CSS.getPlatformFontsForNode` 实测 postScriptName=SegoeUI-Bold）。
-const FONT_WORDMARK_BOLD: &[u8] = include_bytes!("../../assets/fonts/segui-bold-wordmark-700.ttf");
+/// 参考图墨迹 8.54×9.69 CSS 与 Segoe UI Symbol 13px 完全一致）。
+///
+/// **许可**：Segoe UI Symbol 属微软系统字体，许可不允许随仓库/发行包再分发。
+/// 因此仓库不放字体文件、exe 也不嵌入：运行时从**用户自己的** `%WINDIR%\Fonts` 读取；
+/// 缺失时回退仓库内的开源 800 字重子集（OFL）。
+const FONT_CHECK_FALLBACK: &[u8] = include_bytes!("../../assets/fonts/music-check800.ttf");
+
+/// 系统字体读取缓存（只读一次、进程内常驻）。
+///
+/// 用 `Box::leak` 把读到的字节变成 `&'static [u8]`，与 `include_bytes!` 的用法一致
+/// （`Weight::bytes()` 返回 `&'static [u8]`，Skia/rustybuzz 需要长生命周期）。
+static WORDMARK_SYSTEM: std::sync::OnceLock<Option<&'static [u8]>> = std::sync::OnceLock::new();
+static WORDMARK_BOLD_SYSTEM: std::sync::OnceLock<Option<&'static [u8]>> =
+    std::sync::OnceLock::new();
+static CHECK_SYMBOL_SYSTEM: std::sync::OnceLock<Option<&'static [u8]>> = std::sync::OnceLock::new();
+
+/// 从系统字体目录读一个字体文件（候选名逐个尝试）；读不到返回 `None`。
+///
+/// 目录优先 `TOO_SYSTEM_FONTS_DIR`（便于非标准 Windows 镜像/测试），其次
+/// `%WINDIR%\Fonts`。读到的字节泄漏为 `'static` 并缓存。
+fn system_font(
+    cache: &'static std::sync::OnceLock<Option<&'static [u8]>>,
+    candidates: &[&str],
+) -> Option<&'static [u8]> {
+    *cache.get_or_init(|| {
+        let dir = std::env::var_os("TOO_SYSTEM_FONTS_DIR")
+            .map(std::path::PathBuf::from)
+            .filter(|dir| dir.is_dir())
+            .or_else(|| {
+                std::env::var_os("WINDIR")
+                    .map(std::path::PathBuf::from)
+                    .map(|windir| windir.join("Fonts"))
+                    .filter(|dir| dir.is_dir())
+            })?;
+        for name in candidates {
+            let path = dir.join(name);
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    crate::mem_profile::log(&format!("skia system font {name} {}", bytes.len()));
+                    return Some(&*Box::leak(bytes.into_boxed_slice()));
+                }
+                Err(_) => continue,
+            }
+        }
+        None
+    })
+}
+
+/// 设置屏字标：原版 "Segoe UI Variable Display" 600（系统字体，运行时读取）。
+fn wordmark_font() -> &'static [u8] {
+    system_font(&WORDMARK_SYSTEM, &["SegUIVar.ttf", "segUIVar.ttf"]).unwrap_or(FONT_600)
+}
+
+/// 「配置向导」顶栏字标：原版 "Segoe UI" 的 **SegoeUI-Bold** 静态字面。
+fn wordmark_bold_font() -> &'static [u8] {
+    system_font(&WORDMARK_BOLD_SYSTEM, &["segoeuib.ttf"]).unwrap_or(FONT_650)
+}
+
+/// checkbox 的 "✓"：Segoe UI Symbol（系统字体，运行时读取），缺失时用开源子集。
+fn check_symbol_font() -> &'static [u8] {
+    system_font(&CHECK_SYMBOL_SYSTEM, &["seguisym.ttf"]).unwrap_or(FONT_CHECK_FALLBACK)
+}
+
+/// 字标字体字节（供历史 egui 画笔 `egui_pen` 复用同一份运行时读取逻辑）。
+pub(crate) fn wordmark_bytes() -> &'static [u8] {
+    wordmark_font()
+}
 
 /// 与 `settings_models::Weight` 一一对应的字重档位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,10 +132,10 @@ impl Weight {
             Weight::Medium => FONT_500,
             Weight::SemiBold => FONT_600,
             Weight::SemiBold550 => FONT_550,
-            Weight::Check800 => FONT_CHECK,
+            Weight::Check800 => check_symbol_font(),
             Weight::Title => FONT_650,
-            Weight::Wordmark => FONT_WORDMARK,
-            Weight::WordmarkBold => FONT_WORDMARK_BOLD,
+            Weight::Wordmark => wordmark_font(),
+            Weight::WordmarkBold => wordmark_bold_font(),
         }
     }
 }
@@ -86,6 +146,14 @@ impl Weight {
 /// （此前是全量 8 个字重一起解码，chat 屏只用 5 个，白发 3 个 ≈ 30 MiB + 30 MiB 副本）。
 fn ttf(weight: Weight) -> Option<&'static [u8]> {
     *slot(weight).ttf.get_or_init(|| {
+        // 系统字体（运行时从 `%WINDIR%\Fonts` 读取的 ttf）本身就是 ttf 字节：
+        // 直接复用已泄漏的 'static 缓冲，不再复制、也不写字体缓存。
+        if matches!(
+            weight,
+            Weight::Wordmark | Weight::WordmarkBold | Weight::Check800
+        ) {
+            return Some(weight.bytes());
+        }
         // 默认走「解压后落盘 + 文件映射」；`TOO_FONT_MMAP_DISABLE=1` 退回堆常驻，便于对比。
         if !crate::mem_profile::flag("TOO_FONT_MMAP_DISABLE") {
             if let Some(bytes) = mmap_font(weight) {
@@ -279,6 +347,30 @@ fn slot(weight: Weight) -> &'static FontSlot {
     &SLOTS.get_or_init(|| std::array::from_fn(|_| FontSlot::new()))[weight.index()]
 }
 
+/// 字标字体所用变量轴：原仓库子集是**预实例化**的 "Segoe UI Variable Display 600"
+/// （wght=600、opsz=36）。运行时读取系统里的完整变量字体时必须显式设轴，
+/// 否则按默认实例（wght=400）渲染，字标会明显偏细。
+const WORDMARK_AXES: [Coordinate; 2] = [
+    Coordinate {
+        axis: Coordinate::wght,
+        value: 600.0,
+    },
+    Coordinate {
+        axis: Coordinate::opsz,
+        value: 36.0,
+    },
+];
+
+/// 给字标 typeface 应用变量轴（其余字重是静态字体，不受影响）。
+fn with_wordmark_variations(base: Option<Typeface>) -> Option<Typeface> {
+    let base = base?;
+    let position = VariationPosition {
+        coordinates: &WORDMARK_AXES,
+    };
+    let arguments = FontArguments::new().set_variation_design_position(position);
+    base.clone_with_arguments(&arguments).or(Some(base))
+}
+
 /// 取某字重的 Skia `Typeface`（进程内只解析一次）。
 ///
 /// `Data::new_bytes` 复用上面的 `'static` ttf 字节，**不复制**（此前 `Data::new_copy`
@@ -293,6 +385,11 @@ pub fn typeface(weight: Weight) -> Option<Typeface> {
             crate::mem_profile::log(&format!("skia typeface {weight:?} begin"));
             // `FontMgr` 不是 Sync，不能放进 static；每个字重建一次（只在首次绘制该字重时）。
             let tf = FontMgr::new().new_from_data(data, None);
+            let tf = if weight == Weight::Wordmark {
+                with_wordmark_variations(tf)
+            } else {
+                tf
+            };
             crate::mem_profile::log(&format!("skia typeface {weight:?} done"));
             tf
         })
@@ -303,7 +400,24 @@ pub fn typeface(weight: Weight) -> Option<Typeface> {
 fn face(weight: Weight) -> Option<&'static rustybuzz::Face<'static>> {
     slot(weight)
         .face
-        .get_or_init(|| ttf(weight).and_then(|bytes| rustybuzz::Face::from_slice(bytes, 0)))
+        .get_or_init(|| {
+            let bytes = ttf(weight)?;
+            let mut face = rustybuzz::Face::from_slice(bytes, 0)?;
+            if weight == Weight::Wordmark {
+                // 整形也必须用同一组变量轴，否则前进量/字距会按默认 400 计算。
+                face.set_variations(&[
+                    rustybuzz::Variation {
+                        tag: rustybuzz::ttf_parser::Tag::from_bytes(b"wght"),
+                        value: 600.0,
+                    },
+                    rustybuzz::Variation {
+                        tag: rustybuzz::ttf_parser::Tag::from_bytes(b"opsz"),
+                        value: 36.0,
+                    },
+                ]);
+            }
+            Some(face)
+        })
         .as_ref()
 }
 

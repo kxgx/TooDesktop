@@ -49,7 +49,6 @@ const FONT_400: &[u8] = include_bytes!("../assets/fonts/TooDesktopSans-400.woff2
 const FONT_500: &[u8] = include_bytes!("../assets/fonts/TooDesktopSans-500.woff2");
 const FONT_600: &[u8] = include_bytes!("../assets/fonts/TooDesktopSans-600.woff2");
 const FONT_650: &[u8] = include_bytes!("../assets/fonts/TooDesktopSans-650.woff2");
-const FONT_WORDMARK: &[u8] = include_bytes!("../assets/fonts/segui-var-wordmark-600.ttf");
 
 /// 注册本屏字体族（每个字重一个命名族；Proportional 保持常规体供开发面板）。
 pub fn install_fonts(ctx: &egui::Context) {
@@ -59,7 +58,11 @@ pub fn install_fonts(ctx: &egui::Context) {
         ("too-sans-500", FONT_500),
         ("too-sans-600", FONT_600),
         ("too-sans-650", FONT_650),
-        ("too-wordmark-600", FONT_WORDMARK),
+        // 字标字体（Segoe UI Variable 600）许可不允许再分发：运行时从系统字体读取。
+        (
+            "too-wordmark-600",
+            crate::skia_painter::fonts::wordmark_bytes(),
+        ),
     ];
     for (key, bytes) in fonts {
         match crate::theme::decode_font_bytes(bytes) {

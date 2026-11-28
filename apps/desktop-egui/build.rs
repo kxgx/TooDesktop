@@ -6,6 +6,11 @@
 //! （Windows MSVC 为 Windows SDK 的 `rc.exe`）。
 //!
 //! 只给 `too-desktop-egui` 这一个 bin 链接图标，`pxdiff` 等辅助 bin 不带资源。
+//!
+//! 字标/勾选符号用到的微软系统字体（Segoe UI Variable / Segoe UI Bold / Segoe UI Symbol）
+//! **不嵌入、不入库**：它们在运行时从用户自己的 `%WINDIR%\Fonts` 读取（见
+//! `src/skia_painter/fonts.rs` 的 `system_font`）。这样仓库与发行包都不包含这些
+//! 许可禁止再分发的字体数据；缺失时回退开源字体。
 
 use std::env;
 

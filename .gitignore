@@ -61,3 +61,5 @@ docs/pixel-ref/
 docs/media-evidence/
 apps/desktop-egui/tools/
 target/test-tmp/
+apps/desktop-egui/assets/fonts/segui-*.ttf
+apps/desktop-egui/assets/fonts/check-symbol.ttf

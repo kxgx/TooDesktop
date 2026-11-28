@@ -472,10 +472,15 @@ mod tests {
         }
     }
 
-    /// 参考图路径必须真实存在（相对仓库根，`--skia-screen` 直接读它）。
+    /// 参考图是**本地验收基线**：发布仓库已按「测试用文件清理」移除 `docs/pixel-ref`，
+    /// 因此只有在仓库里存在该目录时才校验路径有效（开发机保留基线）。
     #[test]
     fn reference_images_exist() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        if !root.join("docs/pixel-ref").is_dir() {
+            eprintln!("跳过：docs/pixel-ref 不在仓库中（发布仓库已移除验收基线）");
+            return;
+        }
         for def in SCREENS {
             if let Some(rel) = def.reference {
                 assert!(root.join(rel).is_file(), "{} 的参考图 {rel} 不存在", def.id);
