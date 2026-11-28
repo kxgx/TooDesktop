@@ -135,7 +135,8 @@ jobs:
 
             - 界面与原版逐像素复刻（结构差异 0；文字主路径 0；仅渲染器级亚像素差）
             - 纯原生引擎：可直接从网络共享盘运行，无需安装、无 Chromium 沙箱问题
-            - 媒体：随包 ffmpeg（H.264/HEVC/VP9/VP8/ProRes 4444，含透明通道）\n            - 运行前置：干净系统需要 **Microsoft Visual C++ 2015-2022 Redistributable (x64)**（VCRUNTIME140/MSVCP140）；便携包未随附该运行库
+            - 媒体：随包 ffmpeg（H.264/HEVC/VP9/VP8/ProRes 4444，含透明通道）
+            - 运行前置：干净系统需要 **Microsoft Visual C++ 2015-2022 Redistributable (x64)**（VCRUNTIME140/MSVCP140）；便携包未随附该运行库
             - 图标与原版一致（exe/窗口/任务栏/托盘同源）
             - 字标使用系统自带的 Segoe UI 字体（Windows 11 完整）；Win10 22H2 缺少该字体时回退开源字体，字标与基线有已知差异
             - 包内含 LICENSE、THIRD_PARTY.md 与 licenses/ 全部许可文本（随包 ffmpeg 为 GPL 构建）

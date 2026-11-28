@@ -85,7 +85,7 @@ writeFileSync(
     'TooDesktop 便携版（新界面，Rust 引擎）',
     '',
     '启动：双击 TooDesktop.exe。首次保存设置或下载模型时会在本目录生成 data 文件夹。',
-    '部署：可放在本地磁盘或网络共享盘直接运行，不需要安装（需要系统的 Microsoft Visual C++ 2015-2022 Redistributable (x64)）。',
+    '部署：可放在本地磁盘或网络共享盘直接运行，不需要安装本应用；但系统需已安装 Microsoft Visual C++ 2015-2022 Redistributable (x64)（干净系统通常未自带）。',
     '显卡：桌面互动与本地模型需要可用的显卡驱动。',
     '模型：在「设置 → 模型」中下载或导入，文件保存在 data/app/models。',
     '媒体：播放/演出使用随包附带的 ffmpeg，可播放常见视频与带透明通道的 WebM/ProRes。',
@@ -115,5 +115,6 @@ if (!noZip) {
   if (result.status !== 0) process.exit(result.status ?? 1)
   console.log(`zip: ${zip} (${(statSync(zip).size / 1048576).toFixed(1)} MB)`)
 }
+
 
 
