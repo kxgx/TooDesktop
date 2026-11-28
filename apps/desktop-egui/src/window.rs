@@ -92,8 +92,6 @@ pub const ONE_SHOT_FLAGS: &[&str] = &[
     "--events-demo",
     "--tray-icon-parity",
     "--floatball-shot",
-    "--floatball-show",
-    "--floatball-exit-secs",
     "--list-screens",
     "--help",
     "-h",

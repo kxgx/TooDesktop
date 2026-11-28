@@ -1150,6 +1150,23 @@ fn files_vault_round_trip_and_versions() {
     assert_eq!(file.name, "项目总结.md");
     assert_eq!(text, "# 第二版");
 
+    // 同一毫秒内的连续写入也必须「最新的在前」（CI 快速机器上的回归）。
+    let mut latest = second.id.clone();
+    for index in 3..=6 {
+        let next = files
+            .write(
+                &session,
+                "项目总结.md",
+                &format!("# 第 {index} 版"),
+                Some(&latest),
+            )
+            .unwrap();
+        assert_eq!(next.revision, index as u32);
+        latest = next.id.clone();
+        let listed = files.list(&session).unwrap();
+        assert_eq!(listed[0].id, latest, "最新的在前（第 {index} 版）");
+    }
+
     // 版本只能改同名成果。
     assert!(files
         .write(&session, "别的.md", "x", Some(&first.id))

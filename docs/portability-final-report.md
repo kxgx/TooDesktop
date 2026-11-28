@@ -107,5 +107,6 @@
 | 桌面悬浮球独立窗口 | ✅ 已实现并冒烟（离屏像素 0 差异） | ⚠️ 交叉构建 | 需重写（NSWindow 分层透明） | 需重写（X11 override-redirect/Wayland layer-shell） | 当前用 Win32 分层窗口 + UpdateLayeredWindow |
 | 模型下载/导入 | ✅（too-core 全平台） | ✅ 交叉构建 | ✅ 可移植（纯 Rust + HTTP） | ✅ 可移植 | 仅路径/可执行位差异 |
 | 语音引擎桥 | ✅ 引擎需 .NET（Windows-only） | ❌ 引擎为 Windows 构建 | 不可行（引擎 .NET Windows） | 不可行 | 需替换引擎实现才能跨平台；桥协议本身可移植 |
-| 助手执行电脑操作 | ✅ 侧车链路（Node + Job + IPC） | ⚠️ node 交叉可用、Job/管道 API 需平台后端 | 需平台后端（子进程/管道语义不同） | 需平台后端 | 工具分发中桌面类工具依赖 Windows 原生运行器 |
+| 助手执行电脑操作 | ✅ 侧车链路（Node + Job + IPC；**开发态/源码可用，便携包未随附 agent-host 与 Node**） | ⚠️ node 交叉可用、Job/管道 API 需平台后端 | 需平台后端（子进程/管道语义不同） | 需平台后端 | 工具分发中桌面类工具依赖 Windows 原生运行器 |
 | 窗口/任务栏图标 | ✅ 与原版一致 | ⚠️ 交叉构建 | 需平台后端 | 需平台后端 | exe 图标为 PE 资源；他平台需各自资源格式 |
+

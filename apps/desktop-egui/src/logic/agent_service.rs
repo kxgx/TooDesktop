@@ -767,14 +767,16 @@ impl AgentFiles {
         };
         let parsed: Vec<AgentFile> =
             serde_json::from_str(&raw).map_err(|error| format!("成果索引损坏：{error}"))?;
-        // 最新的在前：先按创建时间倒序；同一毫秒内写入的多份以「索引中的写入顺序」
-        // 倒序作为稳定兜底（UUID id 之间没有时间语义，不能用它决次序）。
+        // 最新的在前：创建时间倒序 → 版本号倒序（同名成果的 revision 单调递增）
+        // → 索引顺序正序（`write` 把新文件插在索引最前，故同毫秒时索引越小越新）。
+        // 注意 UUID id 没有时间语义，不能用来决次序。
         let mut indexed: Vec<(usize, AgentFile)> = parsed.into_iter().enumerate().collect();
         indexed.sort_by(|(left_index, left), (right_index, right)| {
             right
                 .created_at
                 .cmp(&left.created_at)
-                .then(right_index.cmp(left_index))
+                .then(right.revision.cmp(&left.revision))
+                .then(left_index.cmp(right_index))
         });
         Ok(indexed.into_iter().map(|(_, file)| file).collect())
     }
@@ -968,6 +970,10 @@ impl AgentService {
     /// 切换权限档（下一次发送生效；不重启宿主）。
     pub fn set_permission(&mut self, permission: CharacterPermission) {
         self.state.permission = permission;
+        // 降档到「只聊天」时，丢弃仍挂起的确认请求（否则用户随后点「好的」仍会执行）。
+        if permission == CharacterPermission::Chat {
+            self.deny_pending(MSG_DENIED);
+        }
     }
 
     /// 会话 id（首次发送时才创建并落盘）。
@@ -1161,7 +1167,13 @@ impl AgentService {
         self.state.confirm = None;
         let tool = pending.tool.clone();
         let args = pending.args.clone();
-        if !allow {
+        // 权限在等待确认期间可能被降档（例如切到「只聊天」）：此时不再执行，
+        // 按拒绝回给宿主，避免「挂了确认还能执行」的越权。
+        let allowed_now = matches!(
+            decide_permission(self.state.permission, &tool),
+            PermissionDecision::Allowed | PermissionDecision::Ask
+        );
+        if !allow || !allowed_now {
             let data = tool_reply_data(&MSG_DENIED, &json!({ "text": MSG_DENIED }));
             let _ = self.host.reply(&pending.request_id, Some(data), None);
             self.state.tool_status = Some(format!("已取消{}", tool_label(&tool)));

@@ -190,7 +190,9 @@ pub fn find_main_window() -> Option<isize> {
 #[cfg(windows)]
 pub fn client_size(hwnd: isize) -> CaptureResult<ClientSize> {
     unsafe {
-        win::SetProcessDpiAwarenessContext((-4isize) as *mut std::ffi::c_void); // PER_MONITOR_AWARE_V2
+        // 不要在此调用 SetProcessDpiAwarenessContext：它修改的是**进程级**全局状态，
+        // 会让同进程内后续的 ExtractIconExW 返回空的 small 句柄（托盘图标用例因此失败，
+        // 真实进程里也会影响后续图标提取）。生产态建窗前已由 winit 设定 DPI 感知。
         let mut rc = win::RECT {
             left: 0,
             top: 0,
