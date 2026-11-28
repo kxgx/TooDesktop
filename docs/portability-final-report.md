@@ -97,3 +97,15 @@
 
 —— 本报告随 `docs/portability-inventory.md`（旧栈）、`docs/portability-egui-draft.md`（新栈）、`docs/arm64-verification.md`（ARM64 实测）共同构成可移植性交付物。
 
+
+## 本轮增补：新能力的可移植性（0.1.3/0.1.4 批次）
+
+| 能力 | Windows x64 | Windows ARM64 | macOS | Linux | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| 系统托盘 | ✅ 已实现并冒烟 | ⚠️ 交叉构建通过、真机未验证 | 需平台后端（NSStatusItem，`tray-icon` 支持） | 需平台后端（StatusNotifier/AppIndicator） | Windows 走 Shell_NotifyIcon；低完整性/无 Shell 环境自动降级 |
+| 单实例/关闭到托盘/窗口记忆 | ✅ 已实现并冒烟 | ⚠️ 交叉构建 | 需平台后端（窗口枚举/激活改用 NSRunningApplication） | 需平台后端（X11/Wayland 枚举与激活） | 当前实现为 Win32 API（EnumWindows/GetWindowThreadProcessId/SetForegroundWindow） |
+| 桌面悬浮球独立窗口 | ✅ 已实现并冒烟（离屏像素 0 差异） | ⚠️ 交叉构建 | 需重写（NSWindow 分层透明） | 需重写（X11 override-redirect/Wayland layer-shell） | 当前用 Win32 分层窗口 + UpdateLayeredWindow |
+| 模型下载/导入 | ✅（too-core 全平台） | ✅ 交叉构建 | ✅ 可移植（纯 Rust + HTTP） | ✅ 可移植 | 仅路径/可执行位差异 |
+| 语音引擎桥 | ✅ 引擎需 .NET（Windows-only） | ❌ 引擎为 Windows 构建 | 不可行（引擎 .NET Windows） | 不可行 | 需替换引擎实现才能跨平台；桥协议本身可移植 |
+| 助手执行电脑操作 | ✅ 侧车链路（Node + Job + IPC） | ⚠️ node 交叉可用、Job/管道 API 需平台后端 | 需平台后端（子进程/管道语义不同） | 需平台后端 | 工具分发中桌面类工具依赖 Windows 原生运行器 |
+| 窗口/任务栏图标 | ✅ 与原版一致 | ⚠️ 交叉构建 | 需平台后端 | 需平台后端 | exe 图标为 PE 资源；他平台需各自资源格式 |
