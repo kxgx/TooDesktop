@@ -82,3 +82,30 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 ## 不开源的内容
 
 「图零零」的名称、形象、装扮图片、视频和声音不在本仓库里，也不在 MIT 许可范围内。仓库里只保留了它们的目录和校验信息（`resources/builtin-events`、`resources/rps-game`、`resources/music`、`resources/tuling-chat`、`resources/characters`），没有这些素材时软件照常运行，详见 [README](README.md#关于图零零的素材)。
+
+---
+
+## 本分支（Rust 重构）新增的第三方组件
+
+| 组件 | 用途 | 许可 | 说明 |
+| --- | --- | --- | --- |
+| Skia | GPU 2D 渲染（文字/图形光栅化，与上游 Chromium 同源） | BSD-3-Clause | 通过 `skia-safe` 静态链接 |
+| rust-skia / skia-safe | Skia 的 Rust 绑定 | MIT | 预编译二进制由官方发布 |
+| egui / eframe / epaint | 窗口、交互与布局 | MIT / Apache-2.0 | — |
+| rustybuzz | 文字整形（GPOS 字距，对齐上游排版） | MIT | — |
+| rusqlite + SQLite | 本地数据库 | MIT + Public Domain | 与上游共用同一数据库文件 |
+| lucide 图标 | 界面图标路径数据 | ISC | 几何数据随源码使用 |
+
+## 随发行包分发的 ffmpeg
+
+| 程序 | 版本/构建 | 许可 | 说明 |
+| --- | --- | --- | --- |
+| ffmpeg / ffprobe | 官方 Windows 静态构建（发布流程使用 gyan.dev 的 full build） | **GPL v3** | 作为独立可执行程序随包分发、通过子进程调用。GPL 要求分发者提供对应源码：可从 <https://www.gyan.dev/ffmpeg/builds/> 或 <https://ffmpeg.org/download.html> 获取对应版本源码。若不愿承担该义务，可在打包时用 `TOO_FFMPEG_DIR` 指向 LGPL 构建目录。 |
+
+## 运行时读取、不再分发的系统字体
+
+界面字标与勾选符号使用 Windows 自带的 **Segoe UI Variable Display / Segoe UI Bold / Segoe UI Symbol**（微软专有许可，禁止再分发）。本分支**不把这些字体放入仓库或发行包**，而是在运行时从用户自己的 `%WINDIR%\Fonts` 读取；系统缺少时回退到仓库内的开源字体（像素略有差异）。上游 Electron 版曾把这些字体的子集放进仓库，本分支已修正。
+
+## 开发期验收资料
+
+逐像素验收使用的参考截图（上游 Windows 版渲染结果）属于开发期基线，已按「发布前移除测试用文件」的策略从仓库移除，不属于本软件或其分发物。
