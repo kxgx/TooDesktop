@@ -145,10 +145,27 @@ const remoteEvent = (id: number) => ({ sender: { id, mainFrame: remoteFrame }, s
 let resolveRemoteMedia: (url: string) => ResolvedMedia | undefined = () => undefined
 /** The main window's theme choice, passed on to desktop host windows (they cannot see its localStorage). */
 let appearance: 'system' | 'light' | 'dark' = 'system'
+/**
+ * 自愈：Chromium 沙箱在某些环境（网络驱动器、受限安全策略）无法启动子进程，
+ * 表现为主窗口渲染进程 launch-failed。检测到时改用无沙箱模式重启一次；
+ * 已带 --no-sandbox 的进程不会再次重启，本地磁盘正常环境不受影响。
+ */
+let sandboxRelaunched = false
+function relaunchWithoutSandbox(reason: string) {
+  if (sandboxRelaunched || process.argv.includes('--no-sandbox')) return false
+  sandboxRelaunched = true
+  diagnostics.record('warn', 'application', '沙箱无法启动子进程，改用无沙箱模式重新启动', { reason })
+  app.relaunch({ args: [...process.argv.slice(1), '--no-sandbox'] })
+  app.exit(0)
+  return true
+}
 function makeWindow(options: Electron.BrowserWindowConstructorOptions, payload: SurfacePayload) {
   const win = new BrowserWindow({ ...options, webPreferences })
   win.webContents.on('console-message', details => rendererConsole(payload.kind, details.level, details.message, details.lineNumber, details.sourceId))
-  win.webContents.on('render-process-gone', (_event, details) => diagnostics.record('error', 'renderer', '渲染进程退出', { surface: payload.kind, reason: details.reason, exitCode: details.exitCode }))
+  win.webContents.on('render-process-gone', (_event, details) => {
+    diagnostics.record('error', 'renderer', '渲染进程退出', { surface: payload.kind, reason: details.reason, exitCode: details.exitCode })
+    if (payload.kind === 'main' && details.reason === 'launch-failed') relaunchWithoutSandbox(`exit ${details.exitCode ?? 'unknown'}`)
+  })
   win.on('unresponsive', () => diagnostics.record('warn', 'renderer', '窗口长时间无响应', { surface: payload.kind }))
   win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => { if (isMainFrame) diagnostics.record('error', 'renderer', '页面加载失败', { surface: payload.kind, code, description, url }) })
   surfaces.set(win.webContents.id, payload)
@@ -534,7 +551,7 @@ else void app.whenReady().then(async () => {
       return undefined
     }
     desktopHost=new DesktopHost({
-      executable:process.execPath,args:app.isPackaged?[]:[app.getAppPath()],env:{...process.env,TOO_DATA_DIR:dataDir},
+      executable:process.execPath,args:[...(process.argv.includes('--no-sandbox')?['--no-sandbox']:[]),...(app.isPackaged?[]:[app.getAppPath()])],env:{...process.env,TOO_DATA_DIR:dataDir},
       log:(level,message,details)=>diagnostics.record(level,'desktop-host',message,details),
       invoke:async(id,channel,args)=>{const handler=remoteHandlers.get(channel);return handler?handler(remoteEvent(id),...args):{ok:false,error:'请求来源无效'}},
       emit:(id,channel,args)=>remoteListeners.get(channel)?.(remoteEvent(id),...args),
