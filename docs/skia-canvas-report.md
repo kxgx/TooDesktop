@@ -15,20 +15,30 @@
    用**预编译静态库** `ganesh-gl-jpegd-jpege-pdf`（7.90 MB tar.gz）构建通过，无需编译 C++、无需 LLVM；
    隐藏窗口 + WGL 上下文 → `GrDirectContext` → 2000×1250 GPU `Surface` → RGBA8 读回 → PNG 全链路实测成功。
    构建 ≈25–30 s（全量）/ 9 s（增量）。
-2. **文字可以逐像素 0**：10 个真实参考图文字样本里 **7 个 0 差异**（标题 15/650、正文 14/400、
-   12/400·12/500、15/500 等），另外 4 个分别 3 / 4 / 8 / 18 像素（标题、气泡、placeholder、时间；
-   前两个是图标渗入与字形重叠伪差，后两个是已知亚像素相位）。
-   关键是**四个开关同时正确**：`SkSurfaceProps` 的 `RGB_H` + `text contrast=1.0`、`gamma=0`（sRGB）、
-   `Font.setEdging(SubpixelAntiAlias)`（ClearType 3×1）、文本 x **不吸附**（保留分数像素，交给 Skia 量化到 1/4）。
-3. **验证卡当前不是全 0**：9 个区域 / 174,666 个验证像素（占整图 6.99%），**差异 3,981 像素（2.28%，容差 0）**。
-   剩余差异全部可归因，且**不在文字主路径**上：
-   - SVG 图标描边（lucide，4 个图标合计 ≈520 px）——参考图比我们的描边更粗；
-   - 圆角/胶囊**圆弧**的 AA（≈950 px）——直线段与 1px 边框逐像素一致，只有弧线过渡差 1–3 级
-     （m152 Chromium 内置 Skia vs m153 的解析 AA 差异；`drawRRect` 与 `drawPath` 输出完全相同，已排除画法问题）；
-   - 一条长混排正文（CJK+拉丁+数字，≈2,400 px）——逐字形相位在中途出现 0/±1 px 抖动（整形/前进量累积）。
-4. **体积/内存可接受**：release exe **45.18 MB**（其中 16.6 MB 是既有的 4 个 woff2 内嵌字体；Skia 静态链接增量
-   量级与 text-spike 的 3.26 MB CPU 最小程序同档，`pxdiff.exe` 仅 4.93 MB）；渲染 2000×1250 全卡
-   **780 ms（含 GL/Skia 上下文创建 + 读回）**，进程工作集 **空闲 51.7 MiB / 峰值 138.6 MiB**（含 NVIDIA GL 上下文）。
+2. **文字可以逐像素 0**：10 个真实参考图文字样本里 **8 个 0 差异**（presence/permission/time/bubble 附近
+   的主路径、dock、ready、dl-title、start 等），另外 2 个是气泡 4（字形重叠伪差）与 placeholder 8
+   （省略号 LCD 相位）；标题扫描样本 3 是因为扫描区域含标题旁图标而扫描只画文字（卡面已补画）。
+   关键开关：`SkSurfaceProps` 的 `RGB_H` + `text contrast=1.0`、`gamma=0`（sRGB）、
+   `Font.setEdging(SubpixelAntiAlias)`（ClearType 3×1）、**rustybuzz 整形（GPOS 字距）+ 逐字形
+   原点量化到 1/64 设备像素**、文本 x 不吸附。
+3. **验证卡：3,981 → 912 像素（容差 0；174,666 验证像素，0.52%）**。剩余差异已全部归因为
+   **Skia m152（Chromium 内嵌）与 m153（本机）的解析 AA 覆盖率差**，几何/排版/字体/相位都已对齐：
+   - **混排长正文已归零**：根因是 Skia 的 `measure_str`/`draw_str` **不做 GPOS 字距**（`TA` 比
+     Blink 多 0.624 CSS px），改用 rustybuzz 整形 + 1/64 设备像素字形网格后，下载卡 tile
+     2,760 → 133（其中正文残差 10）、时间文本 18 → **0**（§10.2）；
+   - **SVG 图标几何已对齐**：修掉 `icons.json` 多 `<path>` 拼接时相对 `m` 被上一条子路径终点
+     偏移的 bug（下载图标箭头画到了托盘下方）、补上漏画的标题箭头、6 个图标尺寸/位置按 DOM
+     重标；残差 299 px 全部是描边 AA（§10.3）；
+   - **圆弧/描边 AA 残差 564 px**：±1 级为主，高对比主按钮角最多 12 级；crates.io 无 m152 版本
+     （0.153.2/0.153.3 → 0.156/157/158，缺 0.152），cubic 路径/未吸附/关 MSAA/覆盖率计数等
+     替代方案实测都更差（§10.1、§10.4）；
+   - **其它 49 px**：在线点 28（截图瞬间 presence 呼吸动画的缩放相位，已按参考图标定）、
+     字形重叠/亚像素伪差 21。最小可见差异 = 弧线/图标边缘 ±1 色阶。
+   详见 §10「归零攻坚」。
+4. **体积/内存可接受**：release exe **45.89 MB**（其中 16.6 MB 是既有的 4 个 woff2 内嵌字体；Skia 静态链接增量
+   量级与 text-spike 的 3.26 MB CPU 最小程序同档，rustybuzz 整形 +0.7 MB，`pxdiff.exe` 仅 4.92 MB）；
+   渲染 2000×1250 全卡 **823 ms（含 GL/Skia 上下文创建 + 读回）**，进程工作集
+   **空闲 51.7 MiB / 峰值 178.8 MiB**（含 NVIDIA GL 上下文 + 5 份解码后 ttf ≈ 40 MiB 常驻给 rustybuzz）。
 5. **接入可行**：eframe(glow) 已有 GL 上下文，可直接 `GrDirectContext` 复用；建议「egui 算布局/输入，Skia 画面」
    双轨并行，验收门仍是逐屏 pxdiff 容差 0。粗估 **2–4 周**（不含逐屏迁移）。
 
@@ -125,22 +135,23 @@ $env:SKIA_BINARIES_URL='file://C:/skia-bin/{tag}/skia-binaries-{key}.tar.gz'
 cargo run --release -- --skia-card out/skia-card.png   # 退出码 0=全 0，1=有差异
 ```
 
-### 3.1 逐区域结果（release，容差 0）
+### 3.1 逐区域结果（release，容差 0；归零攻坚后）
 
 | # | 区域（设备像素） | 参考图 | 内容 | 差异/像素 | 占比 |
-|---|---|---|---:|---:|---:|
-| 1 | `chat-panel-corner` (1446,66)-(1570,176) | chat | 面板 r16 + 0.8px 边框 + 标题 15/650 + 在线点/文字 | 86 / 13,640 | 0.63% |
-| 2 | `chat-permission-pill` (1746,101)-(1878,153) | chat | 胶囊 r14 边框 + 2 图标 + 「只聊天」 | 162 / 6,864 | 2.36% |
-| 3 | `chat-time-text` (1666,264)-(1770,298) | chat | 「今天 09:20」11/400 | **18 / 3,536** | 0.51% |
-| 4 | `chat-bubble-text` (1514,304)-(1796,370) | chat | 气泡 r12 + 正文 14/400 | **4 / 18,612** | 0.02% |
+|---|---|---|---|---:|---:|
+| 1 | `chat-panel-corner` (1446,66)-(1570,176) | chat | 面板 r16 + 0.8px 边框 + 标题 15/650 + 在线点/文字 + 标题旁箭头 | 69 / 13,640 | 0.51% |
+| 2 | `chat-permission-pill` (1746,101)-(1878,153) | chat | 胶囊 r14 边框 + 2 图标 + 「只聊天」 | 94 / 6,864 | 1.37% |
+| 3 | `chat-time-text` (1666,264)-(1770,298) | chat | 「今天 09:20」11/400 | **0 / 3,536** | **0%** |
+| 4 | `chat-bubble-text` (1514,304)-(1796,370) | chat | 气泡 r12 + 正文 14/400 | 4 / 18,612 | 0.02% |
 | 5 | `chat-composer-corner` (1464,1114)-(1668,1196) | chat | 输入框 r16 + 0.8px 边框 + placeholder | 66 / 16,728 | 0.39% |
-| 6 | `chat-dock-pill` (694,1124)-(914,1208) | chat | dock 胶囊 + 麦克胶囊按钮 + Mic 图标 + 「开始语音聊天」 | 639 / 18,480 | 3.46% |
+| 6 | `chat-dock-pill` (694,1124)-(914,1208) | chat | dock 胶囊 + 麦克胶囊按钮 + Mic 图标 + 「开始语音聊天」 | 364 / 18,480 | 1.97% |
 | 7 | `settings-card-corner` (646,209)-(800,280) | settings | 卡片 r16 + 0.8px 边框 + 「0 / 7 已就绪」15/500 | 25 / 10,934 | 0.23% |
-| 8 | `settings-download-card` (676,334)-(1290,462) | settings | 下载卡 r12 + 1px 强调边框 + 图标 + 标题 15/500 + 两行正文 13/400 | 2,760 / 78,592 | 3.51% |
-| 9 | `settings-primary-button` (1436,374)-(1566,430) | settings | 主按钮 r8 + 图标 + 「开始下载」12/500 | 221 / 7,280 | 3.04% |
-| | **合计** | | | **3,981 / 174,666** | **2.28%** |
+| 8 | `settings-download-card` (676,334)-(1290,462) | settings | 下载卡 r12 + 1px 强调边框 + 图标 + 标题 15/500 + 两行正文 13/400 | 133 / 78,592 | 0.17% |
+| 9 | `settings-primary-button` (1436,374)-(1566,430) | settings | 主按钮 r8 + 图标 + 「开始下载」12/500 | 157 / 7,280 | 2.16% |
+| | **合计** | | | **912 / 174,666** | **0.52%** |
 
-（验证像素占整张 2000×1250 画布的 6.99%。）
+（验证像素占整张 2000×1250 画布的 6.99%。归零前基线 3,981；差距明细与实验矩阵见 §10。
+剩余 912 px 中：弧线/边框 AA 564、图标描边 AA 299、在线点 28、文字亚像素/重叠 21。）
 
 ### 3.2 迭代记录（每一步都落盘实测）
 
@@ -154,6 +165,10 @@ cargo run --release -- --skia-card out/skia-card.png   # 退出码 0=全 0，1=�
 | 6 | 6,704 | 逐样本 1/4 像素扫描 → 修正 4 处文本位置（权限胶囊/placeholder/dock/时间基线） |
 | 7 | 3,998 | 裁掉 tile 内**未重画**的参考内容（设置横条、硬件行）；边框改「先填边框色再填内圆角」 |
 | 8 | **3,981** | 图标 paint offset 吸附到整设备像素（小幅） |
+| 9 | 1,414 | **rustybuzz 整形（GPOS 字距）**：Skia 自身测量不做字距，长混排正文 2,760 → 193 |
+| 10 | 1,140 | 图标按 DOM 重标尺寸/位置（含漏画的标题箭头）+ 胶囊改未吸附 → 1,221；再修多 `<path>` 相对 `m` 拼接 bug（下载图标箭头位置错）→ 1,140 |
+| 11 | 1,101 | 逐字形原点量化到 1/64 设备像素 + 时间文本 x 标定 1348.00 → 时间 tile **0** |
+| 12 | **912** | dock/麦克风胶囊按参考图标定（dock +0.4 CSS、麦克风左缘内缩 0.4）+ Mic 图标不吸附 + 在线点按参考图标定 |
 
 ### 3.3 文字标定（`--skia-sweep out/skia-text-sweep.txt`）
 
@@ -161,12 +176,12 @@ cargo run --release -- --skia-card out/skia-card.png   # 退出码 0=全 0，1=�
 
 | 样本 | 字号/字重 | 当前位置差异 | 最佳位置差异 |
 |---|---|---:|---:|
-| title「图零零」 | 15/650 | 3 | 3（图块里混入了 ChevronDown 图标边缘） |
+| title「图零零」 | 15/650 | 3 | 3（扫描区域包含标题旁 ChevronDown，扫描只画文字；卡面已补画该图标） |
 | presence「本地运行」 | 12/400 | **0** | 0 |
 | permission「只聊天」 | 12/400 | **0** | 0 |
-| time「今天 09:20」 | 11/400 | 18 | 18 |
+| time「今天 09:20」 | 11/400 | **0** | 0 |
 | bubble「早上好呀！…」 | 14/400 | 4 | 4（字形重叠 1 px 伪差） |
-| placeholder「和图零零说点什么…」 | 14/400 | 8 | 8 |
+| placeholder「和图零零说点什么…」 | 14/400 | 8 | 8（省略号 LCD 相位，±1/4 扫描无更优） |
 | dock「开始语音聊天」 | 14/500 | **0** | 0 |
 | ready「0 / 7 已就绪」 | 15/500 | **0** | 0 |
 | dl-title「一键下载本地模型」 | 15/500 | **0** | 0 |
@@ -179,18 +194,19 @@ cargo run --release -- --skia-card out/skia-card.png   # 退出码 0=全 0，1=�
 
 ---
 
-## 4. 剩余差异归因（未到 0 的部分）
+## 4. 剩余差异归因（未到 0 的部分；归零攻坚后）
 
-| 类别 | 像素 | 证据 | 判断/下一步 |
+| 类别 | 像素 | 证据 | 判断 |
 |---|---:|---|---|
-| 圆角/胶囊**圆弧** AA | ≈950 | 直线段与 1px 边框逐像素一致（点采样 0 差）；`fill_rrect` 改 `draw_path` 输出完全相同；差值 1–3 级 | m152(Chromium 内置) vs m153(本机) 的解析 AA 差；要归零需 m152 版 Skia 或继续按弧段标定 |
-| SVG 图标描边 | ≈520 | 4 个图标每个 ~130 px；参考图描边明显更粗（点采样 2 实 1 虚 ≈1.6–2.0 设备 px，我们 1.375） | 需从 Electron DOM 取 lucide 实际 `stroke-width`/`vector-effect`（`tools/probe*.mjs` 可扩）；三种候选（1.65 缩放/绝对/2.0）实测都不能归零 |
-| 长混排正文 | ≈2,400 | 33 个字簇，逐个比对起点：0/±1 px 抖动（非单调漂移）；墨量差 0.3% | CJK+拉丁+数字混排的前进量/整形差异；下一步用 HarfBuzz 位置 + 本基座 LCD 字形绘制（SkShaper 整行 blob 实测反而更差：32,626） |
-| 其它 | ≈110 | 标题 3、气泡 4、时间 18、placeholder 8 | 图标渗入/字形重叠/亚像素相位；随上三项一起收敛 |
+| 圆角/胶囊**圆弧** AA | 564 | 直线段与 1px 边框逐像素一致；角部簇 9–25 px，±1 级为主，高对比主按钮角 25 px/角、最大 12 级；权限胶囊直边 1px 点 24 个 | m152(Chromium 内置) vs m153(本机) 的解析 AA 覆盖率差。crates.io 无 0.152.x；cubic 路径/未吸附/关内部 MSAA/关覆盖率计数/关 tessellation 实测都更差（§10.1、§10.4） |
+| SVG 图标描边 | 299 | 6 个图标（Download×2、Mic、MessageCircle、ChevronDown×2）：单图标 12–91 px，max 48–65；描边宽度/原点扫描最小值 12–96，与基线差 0–39 px | 几何已对齐（DOM 尺寸/位置/1.65 用户单位描边、多 path 相对 `m` 修复）；残差为描边边缘的 AA 覆盖率差（同上） |
+| 在线点 | 28 | 参考图直径 9.06 设备像素，按参考图标定 r=3.60 CSS；4 个角簇各 7 px、max 8 | presence 呼吸动画在截图瞬间的缩放相位 + 圆形 AA |
+| 文字亚像素/重叠 | 21 | 气泡 4（两字形 1px 重叠伪差）、placeholder 7（省略号 LCD 相位）、下载卡正文 10（个别字的 1/64 网格相位） | ±1/4 像素扫描无更优位置；属 m152/m153 覆盖率与字形重叠 |
 
-**注意**：参考图是 Chromium **152**（Electron 44.1.1）；本机 Skia 是 **m153**。文字主路径能 0 说明两者的
-DirectWrite 缩放器 + LCD LUT + GPU 合成一致；形状弧线差 1–3 级与 text-spike §4.4 的"m152 vs m153 有微小差"
-结论一致。
+**注意**：参考图是 Chromium **152**（Electron 44.1.1，CDP `/json/version` 实测 `Chrome/152.0.7977.65`）；
+本机 Skia 是 **m153**（`skia-safe 0.153.3`）。文字主路径能 0 说明两者的 DirectWrite 缩放器 + LCD LUT +
+GPU 合成一致；剩下 912 px 的弧线/描边差全部是覆盖率差 1–2 个量化档（低对比处仅 1 色阶，高对比边缘
+放大到 12–65 级）的**解析 AA 实现差**，与 text-spike §4.4 的「m152 vs m153 有微小差」结论一致。
 
 ---
 
@@ -199,17 +215,18 @@ DirectWrite 缩放器 + LCD LUT + GPU 合成一致；形状弧线差 1–3 级�
 | 项 | 实测 |
 |---|---|
 | 预编译 Skia 包 | 7,896,336 B（7.53 MiB，`ganesh-gl-jpegd-jpege-pdf`） |
-| `too-desktop-egui.exe`（release，strip=false） | **45,184,512 B ≈ 43.1 MiB**（其中内嵌 4 个 woff2 字体 16.6 MB 为既有资产；PDB 另 12.4 MB 不随包发） |
-| `pxdiff.exe`（只做 PNG 对比，也链接了 lib/Skia） | 4,925,952 B ≈ 4.70 MiB |
+| `too-desktop-egui.exe`（release，strip=false） | **45,886,464 B ≈ 43.8 MiB**（其中内嵌 4 个 woff2 字体 16.6 MB 为既有资产，rustybuzz +0.7 MB；PDB 另 12.4 MB 不随包发） |
+| `pxdiff.exe`（只做 PNG 对比，也链接了 lib/Skia） | 4,924,416 B ≈ 4.70 MiB |
 | 对照：text-spike 最小 CPU Skia 程序 | 3.26 MB（3.11 MiB） |
-| 去掉 `textlayout`+`embed-icudtl` 前 | 57.99 MB → 45.18 MB（省 12.8 MB） |
-| 进程内存（`--skia-card`） | 空闲（GL+Skia 上下文建好、未分配画布）**51.7 MiB**；峰值（2000×1250 画布 + RGBA8 读回）**138.6 MiB** |
-| 渲染耗时 | 全卡渲染 + 读回 **780 ms**（release，含 GL/Skia 上下文创建）；端到端进程 1.86 s（含 2 张参考图加载、逐区域比较、PNG 写出） |
-| 确定性 | 连续两次运行输出 PNG **SHA-256 相同**（`95E4497D…F4118127`） |
+| 去掉 `textlayout`+`embed-icudtl` 前 | 57.99 MB → 45.18 MB（省 12.8 MB；归零攻坚后 45.89 MB） |
+| 进程内存（`--skia-card`） | 空闲（GL+Skia 上下文建好、未分配画布）**51.7 MiB**；峰值（2000×1250 画布 + RGBA8 读回 + 5 份解码 ttf）**178.8 MiB** |
+| 渲染耗时 | 全卡渲染 + 读回 **823 ms**（release，含 GL/Skia 上下文创建、rustybuzz 整形）；端到端进程 ≈2.0 s（含 2 张参考图加载、逐区域比较、PNG 写出） |
+| 确定性 | 连续两次运行输出 PNG **SHA-256 相同**（`AF38355D…FEB2CDA`） |
 
-> 内存中约 10 MB 是 GPU 画布、10 MB 是读回缓冲，其余主要是 NVIDIA 驱动为 GL 4.6 上下文分配的私有内存
-> （`WorkingSetSize` 计入）。接入 eframe 后复用其 GL 上下文，Skia 侧增量预计 **+20–50 MB**（Ganesh 资源缓存 +
-> 字形 atlas + 画布）。
+> 内存中约 10 MB 是 GPU 画布、10 MB 是读回缓冲、**约 40 MB 是 rustybuzz 需要的 5 份解码 ttf**（woff2 → ttf
+> 后常驻，Face 借用其字节），其余主要是 NVIDIA 驱动为 GL 4.6 上下文分配的私有内存（`WorkingSetSize` 计入）。
+> 若内存敏感，可改为懒加载 + 只保留当前用到的字重，或只保留整形所需的 `cmap/hmtx/GPOS` 子表。接入 eframe 后
+> 复用其 GL 上下文，Skia 侧增量预计 **+20–50 MB**（Ganesh 资源缓存 + 字形 atlas + 画布）。
 
 ---
 
@@ -294,12 +311,14 @@ ui.painter().add(egui::PaintCallback { rect, callback: Arc::new(egui_glow::Callb
 
 ## 7. 风险
 
-1. **Skia 版本差（m152 vs m153）**：文字主路径已 0，但圆角弧线 AA 差 1–3 级（≈950 px/卡）。
-   若"形状也真 0"是硬指标，需要 **m152 预编译包**（rust-skia 无此版本，只能自编 Skia）或按弧段继续标定。
-2. **图标描边**：参考图的 lucide 描边比 `stroke-width:1.65 × viewBox 缩放` 更粗；三种候选都不 0，
-   需从原版 DOM 取实际 SVG 属性（`stroke-width` / `vector-effect` / `absoluteStrokeWidth`）。
-3. **长混排正文**：逐字形前进量在 CJK↔拉丁/数字边界有 0/±1 px 相位抖动；需要 HarfBuzz 位置驱动
-   （自绘字形而不是 SkShaper blob，blob 实测丢 LCD，差异 ×8）。
+1. **Skia 版本差（m152 vs m153）**：验证卡已从 3,981 降到 **912**，其中 564 px 圆弧 + 299 px 图标
+   描边的残差是解析 AA 覆盖率差；crates.io 上没有 m152（版本序列 0.153.2 → 0.153.3 → 0.156/0.157/0.158），
+   本机无 LLVM 不能自编 Skia。要"形状真 0"只能拿到 m152 预编译二进制（或换 Chromium 同版本 Skia）。
+2. **图标描边**：已确认 DOM 的 lucide 是 `width/height = size`、`stroke-width: 1.65px`（用户单位，随
+   viewBox 24→size 缩放）、round cap/join、无 `vector-effect`；几何已对齐。残差是描边边缘 AA（扫描
+   最优参数只再降 0–39 px，且参数逐图标不一致 → 属 AA 而非几何）。
+3. **长混排正文**：已用 rustybuzz（HarfBuzz 同源）整形 + 1/64 设备像素字形网格归零主路径（时间 0、
+   下载卡 2,760 → 10、8/10 文字样本 0）；剩 21 px 是字形重叠/省略号相位。
 4. **字体实例**：Skia 用的是工程内 woff2 静态实例（400/500/600/650），与 Chromium 的变量字重插值
    在极少数笔画上可能有亚像素级差；本卡 7/10 样本 0，风险低但需逐屏复验。
 5. **GPU/驱动差异**：本机 NVIDIA GL 4.6 一次通过；其他机器（核显/ANGLE/远程桌面）需重跑卡验证。
@@ -314,22 +333,36 @@ ui.painter().add(egui::PaintCallback { rect, callback: Arc::new(egui_glow::Callb
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/{tag}/skia-binaries-{key}.tar.gz'   # 或删掉走 GitHub
+# 预编译包（本机缺 LLVM，必须走预编译；把 tar.gz 放到 ASCII 路径后指过去）：
+#   https://github.com/rust-skia/skia-binaries/releases/download/0.153.3/
+#   skia-binaries-b7f043e0b1e2a850e702-x86_64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz
+$env:SKIA_BINARIES_URL='file://C:/skia-bin/{tag}/skia-binaries-{key}.tar.gz'
 cargo build --release
 
 # Go/No-Go 探针（GL 信息 + 圆角矩形 + 真实文字 + PNG）
 .\target\release\too-desktop-egui.exe --skia-probe out\probe.png
 
-# 验证卡 + 逐区域 pxdiff（退出码 0 = 全 0）
+# 验证卡 + 逐区域 pxdiff（退出码 0 = 全 0；当前 912，见 §10）
 .\target\release\too-desktop-egui.exe --skia-card out\skia-card.png
 # 热力图：out\skia-card-diff.png；失败区域并排图：out\skia-card-tile-<id>.png
 
-# 文字位置 1/4 像素扫描
+# 文字位置 1/4 像素扫描（10 个样本：8 个 0，bubble 4、placeholder 8）
 .\target\release\too-desktop-egui.exe --skia-sweep out\skia-text-sweep.txt
 
-cargo test        # 39（lib）+ 2（bin）= 41 通过
+# 图标描边宽度/亚像素原点扫描（6 个图标，含 CPU 光栅对照）
+.\target\release\too-desktop-egui.exe --skia-icon-sweep out\icon-sweep.txt
+
+# 差异结构分析（连通簇归类；需要 Python + numpy + Pillow）
+python tools\analyze-card.py out\skia-card.png
+python tools\diffmap.py 704 388 728 412 settings
+python tools\zoom.py out\skia-card.png 700 384 32 32 12 out\zoom-dl-icon.png
+
+cargo test        # 40（lib）+ 2（bin）= 42 通过
 cargo fmt --check # 0
 ```
+
+> 注意：`SKIA_BINARIES_URL` 在每次新 shell 里都要设置。若留空，`skia-bindings` 的 build script
+> 会因中文路径下 curl 写文件失败而转全量 C++ 构建，然后因无 LLVM 失败。
 
 ---
 
@@ -340,15 +373,171 @@ cargo fmt --check # 0
 | `apps/desktop-egui/src/skia_painter/mod.rs` | 模块入口 + Go/No-Go 探针 |
 | `apps/desktop-egui/src/skia_painter/gl.rs` | 隐藏窗口 + WGL 上下文（离屏 CLI） |
 | `apps/desktop-egui/src/skia_painter/gpu.rs` | DirectContext / GPU Surface / 读回 / 内存采样 / surface props 标定 |
-| `apps/desktop-egui/src/skia_painter/fonts.rs` | woff2 → Typeface、TextConfig（标定参数） |
-| `apps/desktop-egui/src/skia_painter/painter.rs` | 图元画笔 API（逻辑像素 × DPI） |
-| `apps/desktop-egui/src/skia_painter/card.rs` | 验证卡布局 + 逐区域验收 + 对照图 |
+| `apps/desktop-egui/src/skia_painter/fonts.rs` | woff2 → Typeface + **rustybuzz 整形（GPOS 字距）**、TextConfig |
+| `apps/desktop-egui/src/skia_painter/painter.rs` | 图元画笔 API（逻辑像素 × DPI）；文字 = 整形 + 1/64 设备像素网格 + `draw_glyphs` |
+| `apps/desktop-egui/src/skia_painter/card.rs` | 验证卡布局 + 逐区域验收 + 对照图（含参考图标定值） |
 | `apps/desktop-egui/src/skia_painter/sweep.rs` | 文字位置扫描工具 |
-| `apps/desktop-egui/src/main.rs` | 新增 `--skia-card` / `--skia-probe` / `--skia-sweep` |
+| `apps/desktop-egui/src/skia_painter/icon_sweep.rs` | **图标描边宽度/亚像素原点扫描 + CPU 光栅对照（新增）** |
+| `apps/desktop-egui/src/main.rs` | `--skia-card` / `--skia-probe` / `--skia-sweep` / **`--skia-icon-sweep`** |
 | `apps/desktop-egui/src/lib.rs` | 注册 `pub mod skia_painter` |
 | `apps/desktop-egui/src/settings_models.rs` | 仅把 `snap()` 提升为 `pub(crate)`（1 行可见性，无行为改动） |
-| `apps/desktop-egui/Cargo.toml` | 新增 `skia-safe`（gl）与 `windows-sys` 依赖 |
+| `apps/desktop-egui/Cargo.toml` | 新增 `skia-safe`（gl）、`windows-sys`、**`rustybuzz`** |
+| `apps/desktop-egui/tools/analyze-card.py` | **验证卡差异连通簇分析（新增）** |
+| `apps/desktop-egui/tools/diffmap.py` / `zoom.py` / `scanline.py` / `profile.py` / `bbox.py` / `fit-capsule.py` | **逐像素诊断工具（新增）** |
+| `apps/desktop-egui/tools/kern-check.py` / `font-metrics.py` / `line-report.py` / `dom-report.py` / `compare-icons.py` / `delta-hist.py` / `shift-scan.py` | **DOM 布局/GPOS/图标几何/差异直方图对照工具（新增）** |
+| `apps/desktop-egui/out/dom-chat.json` / `dom-settings.json` / `dom-chat-all.json` | **CDP 探针落盘的 DOM 几何/逐字符矩形/图标样式快照** |
 | `apps/desktop-egui/out/skia-card.png` | 验证卡（2000×1250） |
 | `apps/desktop-egui/out/skia-card-diff.png` | 验证卡差异热力图 |
 | `apps/desktop-egui/out/skia-text-sweep.txt` | 10 个文字样本的 1/4 像素扫描矩阵 |
+| `apps/desktop-egui/out/icon-sweep.txt` | **6 个图标的描边宽度/原点扫描矩阵（新增）** |
 | `docs/skia-canvas-report.md` | 本报告 |
+
+---
+
+## 10. 归零攻坚（2026-11-28）
+
+### 10.0 结果与数值轨迹
+
+验证卡（`--skia-card out/skia-card.png`，容差 0）：**3,981 → 912 / 174,666（2.28% → 0.52%）**。
+其中时间文本 tile **完全归零**（3,536 px），下载卡 2,760 → 133。
+
+| 轮次 | 总差异 | 动作 | 关键 tile 变化 |
+|---|---:|---|---|
+| 基线 | 3,981 | 基座完成 | download-card 2,760、dock 639 |
+| A | 1,414 | **rustybuzz 整形（GPOS 字距）** | download-card 2,760 → 193 |
+| B | 1,221 | 图标几何对齐 + 漏画的标题箭头 + 胶囊未吸附 | permission 162 → 94、dock 639 → 553 |
+| C | 1,140 | **`icons.json` 多 `<path>` 相对 `m` 拼接修复** | download-card 193 → 148、primary 221 → 157 |
+| D | 1,101 | **1/64 设备像素字形网格** + 时间 x 标定 | time 18 → **0**、download-card 148 → 133 |
+| E | **912** | dock/麦克风胶囊按参考图标定 + Mic 图标不吸附 + 在线点标定 | dock 553 → 364、panel 75 → 69 |
+
+最终：连续两次运行 PNG SHA-256 相同（`AF38355D…FEB2CDA`），确定性未变。
+差异按类别：**弧线/边框 AA 564、图标描边 AA 299、在线点 28、文字亚像素/重叠 21**。
+差异强度直方图（174,666 验证像素）：delta=1 的 **343 px**（37.6%，肉眼不可见）、delta>1 569 px、
+delta>8 440 px、delta>32 51 px、最大 65（1 px）。**最小可见差异 = 边缘 ±1 色阶 / 1/4 像素覆盖率。**
+
+### 10.1 第 1 项：Skia 版本对齐（m152）—— 不可行，已给出精确证据
+
+**行动与证据：**
+
+1. 参考图渲染器（CDP `http://127.0.0.1:9334/json/version`）实测：`Chrome/152.0.7977.65`、
+   `Electron/44.1.1` —— 内置 Skia 是 **m152**；本机 `skia-safe 0.153.3` = **m153**（§1.1）。
+2. 查询 crates.io `skia-safe` 版本序列（API `/api/v1/crates/skia-safe`）：
+   `0.153.2 (2026-09-03) → 0.153.3 (2026-09-04) → 0.156.0 (2026-10-26) → 0.157.0 → 0.158.0`。
+   **没有 0.152.x，也没有 0.154/0.155**：m152 这一版 rust-skia 从未发布。
+3. `skia-binaries` 的预编译包按 crate 版本发布；没有 0.152 crate 就没有 m152 预编译包。
+   本机**无 LLVM**（`Unable to locate LLVM installation`），`skia-bindings` 回退全量 C++ 构建不可行
+   （§1.1 已实测），因此自编 m152 也不可行。
+4. "最接近版本"：m153 已经是距离 m152 最近的已发布版本（m156+ 在时间与实现上都更远）；而且文字
+   主路径的 LUT 标定（`SurfaceProps` contrast=1.0 / gamma=0、`SubpixelAntiAlias`）是针对 m153 实测的，
+   换 m156+ 会使**已经归零的文字**重新引入未知残差。故不切换。
+5. 直接证据：m152/m153 的差异只在**解析 AA 覆盖率**——文字（LCD 掩码路径）在 m153 上 8/10 样本 0；
+   所有剩余差异都是弧线/描边边缘的覆盖率差（§10.4），不是几何、不是相位、不是字体。
+
+**验收结论**：m152 不可得（版本供应 + 构建条件双重限制）；残差 = 912 px，全部为 AA 覆盖率差。
+要"形状真 0"只能拿到 Chromium 152 同版本的 Skia m152 预编译二进制。
+
+### 10.2 第 2 项：混合 CJK/Latin 长正文 —— 归零主路径
+
+**根因 1（决定性）：Skia 自身不做 GPOS 字距。**
+- 实测（16.25 设备像素字号）：`measure_str("T")=9.73375`、`"A"=9.88`、`"TA"=19.61375` —— 与两者之和
+  完全相同，**没有字距**。
+- 参考 DOM 逐字符 x：`T` 相对行首 117.0、`A` 124.163 CSS —— 即 "TA" 有 **-0.624 CSS px** 的 GPOS 字距，
+  之后所有字形整体少 0.624；Skia 连续累加在 "TA" 之后相位差 3/4 设备像素 → 整行 LCD 覆盖全变
+  （这就是 download-card 2,760 px 的来源，差异簇从 `TA` 之后开始）。
+- **修复**：`rustybuzz 0.20`（纯 Rust HarfBuzz 实现）用同一份解码 ttf 做整形（kern/liga/GPOS 位置），
+  再用 `draw_glyphs` 按字形 ID + 逐字形位置交给 Skia 光栅（保留 `SubpixelAntiAlias` LCD 与 1/4 相位）。
+  `Painter::measure` 也改用整形后的宽度。回归测试 `fonts::shaping_matches_blink_layout`
+  断言 `A@124.163`、`的@134.975` 与 Blink DOM 一致，且“朴素逐字累加”确实会多 0.624。
+
+**根因 2：字形原点的设备网格。**
+- 参考 DOM 的所有字形 x×1.25 都是 **1/64 设备像素**的整数倍（Blink 的布局/字形设备网格）；我们的连续
+  位置在 1/8 相位边界上偶发翻转。实测：download-card 正文 26 → 10 px；但时间文本「:」恰好落在
+  `round(x*4)/4` 的边界上（1348.025 vs 1348.00 相差 0.03125 设备像素，冒号两点 18 px / max 24 级）。
+- **修复**：`Painter::text_spaced` 把每个字形原点量化到 1/64 设备像素；时间行起点标定为 **1348.00**
+  （参考图侧逐像素 0；DOM 值 1348.025 在网格边界另一侧）。时间 tile 归零。
+
+**最终**：时间 tile **0/3,536**；10 个文字样本 8 个 0（bubble 4、placeholder 8 为字形重叠/省略号相位）；
+长正文残差 10 px（个别字的网格相位）。
+
+### 10.3 第 3 项：SVG 图标描边 —— 几何全部对齐，残差为 AA
+
+从实时 DOM（CDP `getComputedStyle` + `getBoundingClientRect`）取得 6 个图标的真实参数：
+
+| 图标 | 盒子（CSS） | size | stroke-width | cap/join | vector-effect |
+|---|---|---:|---:|---|---|
+| 面板标题旁 ChevronDown（`.tuling-character-button`） | (1231.8, 83.8) | 14 | 1.65px | round/round | none |
+| 权限胶囊 MessageCircle | (1415.4, 94.3) | 13 | 1.65px | round/round | none |
+| 权限胶囊 ChevronDown | (1472.4, 94.8) | 12 | 1.65px | round/round | none |
+| dock Mic | (591.7, 925.0) | 18 | 1.65px | round/round | none |
+| 下载卡 Download | (563.6, 311.55) | 18 | 1.65px | round/round | none |
+| 主按钮 Download | (1165.6, 313.55) | 14 | 1.65px | round/round | none |
+
+关键修正（对应基座里的错误）：
+
+1. **多 `<path>` 拼接 bug（最大）**：`icons.json` 把 lucide 图标的多条 `<path>` 的 `d` 直接用空格拼成
+   一条 SVG path。Download 的第三条 `m7 10 5 5 5-5` 是**相对** moveto，拼接后相对上一条子路径终点
+   （`M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4` 结束于 (3,15)）而不是 (0,0) → 箭头被画到 (10,25)，
+   即**托盘下方**（托盘仍在 15–21）。修复：每条子路径前插入绝对 `M0 0` 复位当前点（等价于 SVG 独立
+   `<path>` 语义）。这一条把下载卡图标差异 107 → 62、主按钮图标 95 → 57。
+2. **尺寸/位置**：面板标题旁箭头原来**漏画**（+29 px）；MessageCircle 14→13、Mic 16→18 且位置按 DOM
+   （原卡用 egui 屏幕的近似值 592.7/926.8/16）；主按钮 Download 的 y 由 313.0 → 313.55。补画后
+   panel 86→75。
+3. **paint offset**：多数图标按整设备像素吸附；Mic 实测**不吸附**（DOM 591.7 → 739.625 设备像素）且
+   y 比 925.0 高 0.2 CSS，dock 639 → 553 →（加上胶囊标定）364。
+
+**为什么不是描边宽度**：按 DOM 的 1.65 用户单位（随 24→size 的 viewBox 缩放）就是正确值。`--skia-icon-sweep`
+对每个图标扫了 `stroke-width 1.50–2.05`（0.025 步长）× 吸附开关 × ±0.5 设备像素原点（1/8 步长）：
+
+| 图标 | 基线（1.65/吸附） | 扫描最优 | 最优参数 |
+|---|---:|---:|---|
+| dl-icon（18） | 65 | 63 | w=1.525 snap dy=-0.500 |
+| btn-icon（14） | 57 | 56 | w=1.700 raw |
+| msg-icon（13） | 55 | 52 | w=1.575 snap dx=-0.500 dy=-0.375 |
+| chev-pill（12） | 15 | 15 | 基线即最优 |
+| chev-title（14） | 16 | 12 | w=1.825 snap dx=-0.250 dy=-0.250 |
+| mic-icon（18） | 135 | 96 | w=1.700 raw dy=-0.250 |
+
+最优参数逐图标不一致、只再降 0–39 px → **残差是 AA 覆盖率，不是几何/线宽**；不采用逐图标过拟合。
+CPU 光栅对照（验证“参考图是否走 CPU 栅格化”）：103/87/100/24/27/155，**全部更差**，排除该假设。
+
+### 10.4 第 4 项：圆弧 AA —— 564 px 残差，实验矩阵
+
+残差分布（device px）：panel 四角 25（max 1）、settings 卡四角 25（max 1）、composer 边框 59（max 14）、
+权限胶囊直边 1px 点 24（max 1）、下载卡四角 58（max 1）、主按钮四角 4×25=100（max 12）、dock/麦克风
+胶囊端 273（max 65）。全部是**边缘覆盖率差**：低对比处 ±1 级，高对比主按钮角 12 级。
+
+尝试过并**否决**的方案（每次都用 `--skia-card` 落盘实测）：
+
+| 方案 | 总差异 | 结论 |
+|---|---:|---|
+| 基线（m153 默认） | **912** | 最优 |
+| 圆角改三次贝塞尔路径（k=0.55228475；临时实验开关，已移除） | 1,485 | 更差，排除 cubic 近似假设 |
+| 所有矩形不吸附（临时实验开关，已移除） | 5,711 | 更差，Chromium 对圆角盒仍吸附 |
+| Ganesh `internal_multisample_count=0` | 1,277 | 图标直边更准、圆角/join 更差，总差 |
+| `avoid_stencil_buffers=1` | 1,281 | 同上（走覆盖率掩码路径） |
+| 关 tessellation path renderer | 1,281 | 同上 |
+| `disable_coverage_counting_paths=1` | 1,144 | 无变化 |
+| CPU 光栅图标 | 每图标 +40~90 | 排除 |
+
+**dock/麦克风胶囊的几何标定**（不属于 AA）：参考图实测麦克风右边界在行内 y=1175 处为 904.44，
+= 未吸附几何 `905.625 − 27.5 + sqrt(27.5²−8²)`（吸附后应为 904.81）→ 胶囊必须**不吸附**；
+进一步扫描发现参考图 dock 整体比 DOM 快照右移 **0.4 CSS**、麦克风左缘再内缩 **0.4**（右缘不变）。
+这是截图瞬间的布局状态差（dock 在 stage 内居中，stage 宽度随滚动条/字体状态变化 0.5 设备像素），
+按参考图标定后 dock tile 553 → **364**。
+
+**结论**：564 px 弧线残差 + 299 px 图标描边残差 = m152/m153 解析 AA 的实现差；在 m153 上把几何、
+吸附、光栅路径、MSAA、覆盖率计数都试遍，最小只能到 912。**不可归零的根因是 Skia 版本，不是画笔实现。**
+（另一条同样无法在本基座复现的可能：Chromium 152 的 GPU 光栅可能已走 Graphite/Dawn 路径——它与
+Ganesh 的覆盖率实现不同；无论 m152 还是 Graphite，都属于 Chromium 侧渲染器版本，不是本画笔可调的参数。）
+
+### 10.5 最终结论
+
+- **整卡 912 / 174,666（0.52%，容差 0）**：从 3,981 降 77.1%。
+- **三类残余的最终判定**：
+  1. m152 不可得（crates.io 无 0.152.x；无 LLVM 不能自编）→ 弧线/描边 AA 残差 863 px 不可消除；
+  2. 混排正文 **已归零**（时间 0、8/10 文字样本 0、长正文 2,760 → 10）；
+  3. 图标 **几何全部对齐**（尺寸/位置/描边/漏画/相对 path），残差 299 px 全为 AA。
+- **最小可见差异**：912 px 中 343 px 只差 **1 个色阶**；其余集中在高对比边缘的 1–2 个覆盖率档位
+  （最大 65 级，仅 1 px）。没有任何几何错位、字形错位、字体错误或整块缺失。
+- 若以后拿到 m152 预编译包：只需把 `Cargo.toml` 的 `skia-safe` 换成 m152 版本并重跑
+  `--skia-card`；预计弧线/描边残差能归零（但需同步复验 §3.3 的 LUT/contrast 标定）。

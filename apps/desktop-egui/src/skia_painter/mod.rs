@@ -14,6 +14,7 @@ pub mod card;
 pub mod fonts;
 pub mod gl;
 pub mod gpu;
+pub mod icon_sweep;
 pub mod painter;
 pub mod sweep;
 

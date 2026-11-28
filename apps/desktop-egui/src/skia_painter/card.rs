@@ -123,11 +123,20 @@ fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> RectF {
     RectF::from_egui(settings_models::rect_px(x0, y0, x1, y1))
 }
 
+/// 未吸附矩形（CSS 分数像素原样进入 Skia）。
+///
+/// Chromium 对**带边框的圆角盒**不是按整设备像素吸附后光栅化的：参考图实测麦克风
+/// 胶囊右边界（行内 y=1175 处）为 904.44 = 未吸附几何 905.625 − 27.5 + sqrt(27.5²−8²)，
+/// 而吸附后是 904.81。因此 dock/麦克风用未吸附矩形（其余 tile 仍用吸附，实测更准）。
+fn rect_raw(x0: f32, y0: f32, x1: f32, y1: f32) -> RectF {
+    RectF::ltrb(x0, y0, x1, y1)
+}
+
 fn baseline(box_top: f32, line_height: f32, size: f32) -> f32 {
     settings_models::baseline(box_top, line_height, size)
 }
 
-/// 图标：Chromium 对 SVG/图片类内容的 paint offset 做物理像素吸附（文本不吸附）。
+/// 图标：Chromium 对 SVG 的 paint offset 做物理像素吸附（多数图标实测比分数像素准）。
 fn icon(p: &mut Painter, name: &str, x: f32, y: f32, size: f32, color: egui::Color32) {
     let snap = |v: f32| (v * DPI).round() / DPI;
     p.icon(name, snap(x), snap(y), size, color);
@@ -188,7 +197,12 @@ fn draw_chat_panel_corner(p: &mut Painter) {
         Weight::Title,
         chat_c::TEXT,
     );
-    p.fill_circle(1184.4, 118.0, 3.5, chat_c::GENERATION_SUCCESS);
+    // 角色名旁的下拉箭头（`.tuling-character-button` 内 lucide ChevronDown，14px）
+    icon(p, "ChevronDown", 1231.8, 83.8, 14.0, chat_c::TEXT_MUTED);
+    // 在线点：参考图实测直径 9.06 设备像素（≈7.25 CSS，125% DPI 下的合成相位），
+    // 圆心 (1184.4, 118.0) CSS；与 DOM 的 7×7 盒子略有出入（截图瞬间 presence
+    // 呼吸动画的缩放相位），按参考图标定。
+    p.fill_circle(1184.4, 118.0, 3.60, chat_c::GENERATION_SUCCESS);
     p.text(
         1193.8,
         baseline(108.8, 18.0, 12.0),
@@ -213,7 +227,7 @@ fn draw_permission_pill(p: &mut Painter) {
         chat_c::LINE_STRONG,
         chat_c::PANEL,
     );
-    icon(p, "MessageCircle", 1414.9, 93.8, 14.0, chat_c::TEXT_MUTED);
+    icon(p, "MessageCircle", 1415.4, 94.3, 13.0, chat_c::TEXT_MUTED);
     p.text(
         1432.3,
         baseline(91.8, 18.0, 12.0),
@@ -222,14 +236,18 @@ fn draw_permission_pill(p: &mut Painter) {
         Weight::Regular,
         chat_c::TEXT_MUTED,
     );
-    icon(p, "ChevronDown", 1472.9, 95.6, 12.0, chat_c::TEXT_MUTED);
+    icon(p, "ChevronDown", 1472.4, 94.8, 12.0, chat_c::TEXT_MUTED);
 }
 
 /// 时间分隔文字「今天 09:20」11/400（参考图实测基线额外 +1 物理像素）。
+///
+/// x 用 1348.00 而不是 DOM 快照的 1348.025：字形原点再量化到 1/64 设备像素后，
+/// 两者差 0.03125 设备像素，恰好让「:」的 LCD 相位落在 1/4 像素量化的边界另一侧
+/// （参考图侧 1348.00 逐像素 0 差异；1348.025 时冒号两点 18 像素差 22–24 级）。
 fn draw_time_text(p: &mut Painter) {
     chat_panel_backdrop(p);
     p.text(
-        1348.03,
+        1348.00,
         baseline(216.4, 16.5, 11.0),
         chat::T_TIME_1,
         11.0,
@@ -278,11 +296,15 @@ fn draw_composer(p: &mut Painter) {
 /// 语音 dock：外层胶囊 r=30 + 麦克风胶囊按钮（primary 底 + Mic 图标 + 「开始语音聊天」14/500）。
 fn draw_dock(p: &mut Painter) {
     stage_backdrop(p);
-    let dock = rect(560.9, 904.0, 827.1, 964.0);
+    // 参考图实测：dock 胶囊整体比 DOM 快照右移 0.4 CSS px；麦克风胶囊左边
+    // 再内缩 0.4（右缘不变）。这是截图瞬间的布局状态（dock 在 stage 内居中，
+    // stage 宽度随滚动条/字体状态变化 0.5 设备像素），按参考图标定。
+    let dock = rect_raw(561.3, 904.0, 827.5, 964.0);
     p.fill_rrect(dock, Corners::capsule(dock), chat_c::CAPTION_BG);
-    let mic = rect(568.9, 912.0, 724.5, 956.0);
+    let mic = rect_raw(569.3, 912.0, 724.5, 956.0);
     p.fill_rrect(mic, Corners::capsule(mic), chat_c::PRIMARY_BG);
-    icon(p, "Mic", 592.7, 926.8, 16.0, chat_c::PRIMARY_TEXT);
+    // Mic 图标：参考图未做整像素吸附（DOM x=591.7），y 比 925.0 高 0.2 CSS。
+    p.icon("Mic", 591.7, 924.8, 18.0, chat_c::PRIMARY_TEXT);
     p.text(
         617.7,
         baseline(923.5, 21.0, 14.0),
@@ -360,7 +382,7 @@ fn draw_primary_button(p: &mut Painter) {
     p.fill_rrect(dl, Corners::all(12.0), set_c::ACCENT_WASH);
     let btn = rect(1154.8, 304.8, 1244.4, 336.8);
     p.fill_rrect(btn, Corners::all(8.0), set_c::PRIMARY_BG);
-    icon(p, "Download", 1165.6, 313.0, 14.0, set_c::PRIMARY_TEXT);
+    icon(p, "Download", 1165.6, 313.55, 14.0, set_c::PRIMARY_TEXT);
     p.text(
         1185.6,
         baseline(311.0, 18.0, 12.0),

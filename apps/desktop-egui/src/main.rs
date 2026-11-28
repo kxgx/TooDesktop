@@ -25,6 +25,7 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   too-desktop-egui --skia-card <out.png>      Skia GPU 验证卡 + 逐像素验收（容差 0）
   too-desktop-egui --skia-probe <out.png>     Skia GL/Ganesh 最小探针（Go/No-Go）
   too-desktop-egui --skia-sweep <out.txt>     文字位置 1/4 像素标定扫描
+  too-desktop-egui --skia-icon-sweep <out.txt> 图标描边宽度/亚像素原点标定扫描
   too-desktop-egui --list-screens
 
 选项:
@@ -33,6 +34,7 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --skia-card <out.png>  离屏渲染 2000×1250 验证卡，并与 docs/pixel-ref 对应区域逐像素对比
   --skia-probe <out.png> 离屏渲染 Go/No-Go 探针（圆角矩形 + 真实文字）
   --skia-sweep <out.txt> 离屏扫描 10 个文字样本的最佳亚像素位置（标定用）
+  --skia-icon-sweep <out.txt> 离屏扫描 6 个图标的描边宽度/亚像素原点（标定用）
   --theme <path>         指定主题 JSON（缺省查找 docs/theme.json，最终回退内置占位主题）
   --list-screens         列出全部屏幕 id
   --help, -h             显示本帮助";
@@ -47,6 +49,7 @@ struct Cli {
     skia_card: Option<PathBuf>,
     skia_probe: Option<PathBuf>,
     skia_sweep: Option<PathBuf>,
+    skia_icon_sweep: Option<PathBuf>,
 }
 
 fn parse_cli(args: &[String]) -> Result<Cli, String> {
@@ -84,6 +87,12 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                 i += 1;
                 cli.skia_sweep = Some(PathBuf::from(
                     args.get(i).ok_or("--skia-sweep 需要输出 txt 路径")?,
+                ));
+            }
+            "--skia-icon-sweep" => {
+                i += 1;
+                cli.skia_icon_sweep = Some(PathBuf::from(
+                    args.get(i).ok_or("--skia-icon-sweep 需要输出 txt 路径")?,
                 ));
             }
             "--list-screens" => cli.list_screens = true,
@@ -268,6 +277,13 @@ fn main() -> eframe::Result<()> {
     if let Some(out) = &cli.skia_sweep {
         if let Err(e) = too_desktop_egui::skia_painter::sweep::sweep(out) {
             eprintln!("skia-sweep 失败: {e}");
+            std::process::exit(3);
+        }
+        return Ok(());
+    }
+    if let Some(out) = &cli.skia_icon_sweep {
+        if let Err(e) = too_desktop_egui::skia_painter::icon_sweep::sweep(out) {
+            eprintln!("skia-icon-sweep 失败: {e}");
             std::process::exit(3);
         }
         return Ok(());

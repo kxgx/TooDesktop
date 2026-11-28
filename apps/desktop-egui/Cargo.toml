@@ -42,6 +42,11 @@ raw-window-handle = "0.6"
 # woff2 -> ttf 解压（主题字体支持 woff2；woff2 0.3 与新版 bytes 不兼容，用修复分支）
 woff2-patched = "0.4"
 
+# 文字整形（纯 Rust HarfBuzz 实现）：Skia 自身的 measure/draw 不做 GPOS 字距，
+# Chromium 用 HarfBuzz 整形后再交给 Skia 绘制。这里用 rustybuzz 取得与 Blink 相同的
+# 字形 ID + 逐字形位置，再用 Skia 的 draw_glyphs 保持 LCD 亚像素光栅（见 skia_painter/fonts.rs）。
+rustybuzz = "0.20"
+
 # Skia GPU（Ganesh/GL）全画布渲染基座，版本与 native/text-spike 一致（m153）。
 # 只启用 `gl`（Ganesh GL 后端）；不启用 textlayout（用不到 SkParagraph/SkShaper，
 # 且 SkShaper 整行 blob 的光栅与 Chromium 不一致——见 docs/skia-canvas-report.md）。

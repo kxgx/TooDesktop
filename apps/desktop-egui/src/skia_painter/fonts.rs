@@ -2,11 +2,18 @@
 //!
 //! 字体来源与 egui 侧完全一致（`assets/fonts/TooDesktopSans-{400,500,600,650}.woff2`
 //! + `segui-var-wordmark-600.ttf`），保证 Skia 与 Chromium 拿到同一份字形轮廓。
+//!
+//! 文字整形：Skia 的 `measure_str`/`draw_str` **不做 GPOS 字距**（实测 "TA" 的宽度
+//! 等于 T+A 的宽度之和），而 Chromium/Blink 用 HarfBuzz 整形后再把逐字形位置交给 Skia。
+//! 因此这里用纯 Rust 的 HarfBuzz 实现 [`rustybuzz`] 对同一份 ttf 整形，得到与 Blink
+//! 相同的字形 ID 与前进量（含 GPOS kern），再交给 Skia 的 `draw_glyphs` 光栅化——
+//! 既保留 `SubpixelAntiAlias` 的 LCD 3×1 亚像素光栅，也修正了混排正文的相位。
 
 use std::sync::OnceLock;
 
+use rustybuzz::UnicodeBuffer;
 use skia_safe::font::Edging;
-use skia_safe::{Data, Font, FontHinting, FontMgr, Typeface};
+use skia_safe::{Data, Font, FontHinting, FontMgr, GlyphId, Typeface};
 
 const FONT_400: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-400.woff2");
 const FONT_500: &[u8] = include_bytes!("../../assets/fonts/TooDesktopSans-500.woff2");
@@ -46,26 +53,35 @@ impl Weight {
     }
 }
 
+const ALL_WEIGHTS: [Weight; 5] = [
+    Weight::Regular,
+    Weight::Medium,
+    Weight::SemiBold,
+    Weight::Title,
+    Weight::Wordmark,
+];
+
+/// woff2 解码后的 ttf 字节（进程内常驻，`rustybuzz::Face` 借用它）。
+fn ttf(weight: Weight) -> Option<&'static [u8]> {
+    static TTF: OnceLock<[Option<&'static [u8]>; 5]> = OnceLock::new();
+    TTF.get_or_init(|| {
+        ALL_WEIGHTS.map(|w| match crate::theme::decode_font_bytes(w.bytes()) {
+            Ok(bytes) => Some(&*Box::leak(bytes.into_boxed_slice())),
+            Err(e) => {
+                eprintln!("[skia] 字体 {w:?} 解码失败: {e}");
+                None
+            }
+        })
+    })[weight.index()]
+}
+
 fn cache() -> &'static [Option<Typeface>; 5] {
     static CACHE: OnceLock<[Option<Typeface>; 5]> = OnceLock::new();
     CACHE.get_or_init(|| {
         let mgr = FontMgr::new();
-        [
-            Weight::Regular,
-            Weight::Medium,
-            Weight::SemiBold,
-            Weight::Title,
-            Weight::Wordmark,
-        ]
-        .map(|w| {
-            let ttf = match crate::theme::decode_font_bytes(w.bytes()) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("[skia] 字体 {:?} 解码失败: {e}", w);
-                    return None;
-                }
-            };
-            mgr.new_from_data(Data::new_copy(&ttf), None)
+        ALL_WEIGHTS.map(|w| {
+            let bytes = ttf(w)?;
+            mgr.new_from_data(Data::new_copy(bytes), None)
         })
     })
 }
@@ -73,6 +89,77 @@ fn cache() -> &'static [Option<Typeface>; 5] {
 /// 取某字重的 Skia `Typeface`（进程内只解析一次）。
 pub fn typeface(weight: Weight) -> Option<Typeface> {
     cache()[weight.index()].clone()
+}
+
+/// rustybuzz 的整形面（与 Skia `Typeface` 共用同一份 ttf 字节）。
+fn face(weight: Weight) -> Option<&'static rustybuzz::Face<'static>> {
+    static FACES: OnceLock<[Option<rustybuzz::Face<'static>>; 5]> = OnceLock::new();
+    FACES
+        .get_or_init(|| {
+            ALL_WEIGHTS.map(|w| ttf(w).and_then(|bytes| rustybuzz::Face::from_slice(bytes, 0)))
+        })
+        .get(weight.index())
+        .and_then(|f| f.as_ref())
+}
+
+/// 整形后的单个字形：Skia 字形 ID + 相对行首的设备像素位置。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShapedGlyph {
+    pub glyph: GlyphId,
+    /// 相对行首（origin）的 x 偏移（设备像素，含 GPOS 字距与 letter-spacing）。
+    pub x: f32,
+    /// 相对基线的 y 偏移（设备像素；横排为 0）。
+    pub y: f32,
+}
+
+/// 整形结果：逐字形位置 + 整行前进量（设备像素）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapedText {
+    pub glyphs: Vec<ShapedGlyph>,
+    pub width: f32,
+}
+
+/// 用 rustybuzz（HarfBuzz 的纯 Rust 实现）整形一行文本，返回逐字形设备像素位置。
+///
+/// `size_dev` 为设备像素字号；`letter_spacing_dev` 为设备像素字距（CSS
+/// `letter-spacing` 语义：每个字符簇后累加一次，含最后一个字符）。
+pub fn shape(
+    weight: Weight,
+    size_dev: f32,
+    text: &str,
+    letter_spacing_dev: f32,
+) -> Option<ShapedText> {
+    let face = face(weight)?;
+    let upem = face.units_per_em() as f32;
+    let scale = size_dev / upem;
+    let mut buffer = UnicodeBuffer::new();
+    buffer.push_str(text);
+    buffer.guess_segment_properties();
+    let shaped = rustybuzz::shape(face, &[], buffer);
+
+    let mut glyphs = Vec::with_capacity(shaped.len());
+    let mut pen_x = 0.0f32;
+    let mut last_cluster = u32::MAX;
+    let mut cluster_index = -1i32;
+    for (info, pos) in shaped
+        .glyph_infos()
+        .iter()
+        .zip(shaped.glyph_positions().iter())
+    {
+        if info.cluster != last_cluster {
+            last_cluster = info.cluster;
+            cluster_index += 1;
+        }
+        let spacing = cluster_index as f32 * letter_spacing_dev;
+        glyphs.push(ShapedGlyph {
+            glyph: info.glyph_id as GlyphId,
+            x: pen_x + pos.x_offset as f32 * scale + spacing,
+            y: pos.y_offset as f32 * scale,
+        });
+        pen_x += pos.x_advance as f32 * scale;
+    }
+    let width = pen_x + cluster_index as f32 * letter_spacing_dev;
+    Some(ShapedText { glyphs, width })
 }
 
 /// 字形推进量的取整策略（Chromium 的亚像素定位模式标定用）。
@@ -150,4 +237,45 @@ pub fn font(weight: Weight, size_dev: f32, cfg: TextConfig) -> Option<Font> {
     font.set_linear_metrics(cfg.linear_metrics);
     font.set_embedded_bitmaps(true);
     Some(font)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 混排长正文的整形位置必须与 Blink 参考图布局一致（DOM 逐字符 x）：
+    /// 「对话、听懂你说话、TA 的声音…」13px/400，第 10 个字符 A 相对行首
+    /// 124.163 CSS px（T 的 7.787 前进量 + GPOS “TA” 字距 -0.624），
+    /// 第 12 个字（的）相对行首 134.975 CSS px。Skia 自身测量不含字距（+0.624 偏差），
+    /// 这正是 2.2k 像素差异的根因。
+    #[test]
+    fn shaping_matches_blink_layout() {
+        let text = "对话、听懂你说话、TA 的声音、生图 · 共 20.1 GB";
+        let dpi = 1.25;
+        let shaped = shape(Weight::Regular, 13.0 * dpi, text, 0.0).expect("整形失败");
+        let xs: Vec<f32> = shaped.glyphs.iter().map(|g| g.x / dpi).collect();
+        assert!(
+            (xs[10] - 124.163).abs() < 0.01,
+            "A 的位置 {} 与 Blink 不符",
+            xs[10]
+        );
+        assert!(
+            (xs[12] - 134.975).abs() < 0.02,
+            "的 的位置 {} 与 Blink 不符",
+            xs[12]
+        );
+        // 不带字距的朴素累加会多出 0.624 CSS px，这里必须已修正。
+        let naive: f32 = text
+            .chars()
+            .take(10)
+            .map(|c| {
+                font(Weight::Regular, 13.0 * dpi, TextConfig::default())
+                    .unwrap()
+                    .measure_str(c.to_string(), None)
+                    .0
+                    / dpi
+            })
+            .sum();
+        assert!(xs[10] < naive - 0.5, "rustybuzz 整形未应用 GPOS 字距");
+    }
 }

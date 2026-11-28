@@ -77,7 +77,7 @@ const TEXT_SAMPLES: &[TextSample] = &[
         weight: Weight::Regular,
         color: chat_c::TEXT_FAINT,
         bg: chat_c::PANEL,
-        x: 1348.03,
+        x: 1348.00,
         baseline: 229.6,
     },
     TextSample {

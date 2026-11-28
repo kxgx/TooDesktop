@@ -17,7 +17,7 @@
 
 use egui::Color32;
 use skia_safe::{
-    Canvas, ClipOp, Color, Data, ImageInfo, Paint, PaintCap, PaintJoin, PaintStyle, Path,
+    Canvas, ClipOp, Color, Data, GlyphId, ImageInfo, Paint, PaintCap, PaintJoin, PaintStyle, Path,
     PathBuilder, PathDirection, PathFillType, Point, RRect, Rect, Vector,
 };
 
@@ -107,14 +107,19 @@ fn icon_svg(name: &str) -> Option<&'static str> {
                 .expect("icons.json 必须可解析");
         let mut out = std::collections::HashMap::new();
         for (name, paths) in value.as_object().expect("icons.json 顶层为对象") {
-            // 一个图标可能由多条子路径组成；拼成一个 SVG d（每条独立 move_to）。
+            // 一个图标可能由多条子路径组成（lucide 的 `__iconNode` 是多个 <path>）。
+            // 每条 <path> 在 SVG 里都是**独立的当前点 (0,0)**，而 icons.json 把它们的 `d`
+            // 拼成一个字符串交给 Skia `Path::from_svg`（单一当前点）。若某条 `d` 以相对
+            // `m` 开头（如 lucide Download 的 `m7 10 5 5 5-5`），拼接后会相对上一条路径
+            // 的终点偏移——实测箭头被移到托盘下方。这里在每条子路径前插入绝对 `M0 0`
+            // 复位当前点，等价于独立 <path> 语义。
             let d = paths
                 .as_array()
                 .map(|arr| {
                     arr.iter()
                         .filter_map(|p| p["d"].as_str())
                         .collect::<Vec<_>>()
-                        .join(" ")
+                        .join(" M0 0 ")
                 })
                 .unwrap_or_default();
             out.insert(name.clone(), d);
@@ -392,6 +397,22 @@ impl<'a> Painter<'a> {
     /// 与 egui 侧的「折线 + 顶点圆」不同，这里把 SVG `d` 原样解析成 Skia `Path`
     /// 并按 SVG 变换（viewBox 24 → size）描边——与 Chromium 渲染 lucide SVG 的路径完全同源。
     pub fn icon(&mut self, name: &str, x: f32, y: f32, size: f32, color: Color32) {
+        self.icon_stroked(name, x, y, size, 1.65, color);
+    }
+
+    /// 与 [`Painter::icon`] 相同，但可指定 SVG 用户单位的描边宽度（标定用）。
+    ///
+    /// Chromium 对 lucide SVG 的 CSS 计算值是 `stroke-width: 1.65px`（用户单位，
+    /// 随 24→size 的 viewBox 变换缩放）；1.65 是正常绘制值。
+    pub fn icon_stroked(
+        &mut self,
+        name: &str,
+        x: f32,
+        y: f32,
+        size: f32,
+        stroke_width: f32,
+        color: Color32,
+    ) {
         let Some(d) = icon_svg(name) else {
             return;
         };
@@ -400,7 +421,7 @@ impl<'a> Painter<'a> {
         };
         let mut p = self.paint(color, PaintStyle::Stroke);
         // 线宽写在 local（24 单位）坐标系里，随 CTM 一起缩放（SVG stroke-width 语义）。
-        p.set_stroke_width(1.65);
+        p.set_stroke_width(stroke_width);
         p.set_stroke_cap(PaintCap::Round);
         p.set_stroke_join(PaintJoin::Round);
         let scale = size * self.dpi / 24.0;
@@ -454,12 +475,13 @@ impl<'a> Painter<'a> {
         self.paint(color, PaintStyle::Fill)
     }
 
-    /// 单行文字宽度（逻辑像素），与 [`Painter::text`] 的逐字形前进量一致。
+    /// 单行文字宽度（逻辑像素），与 [`Painter::text`] 的整形前进量一致
+    /// （含 GPOS 字距，见 [`super::fonts::shape`]）。
     pub fn measure(&self, s: &str, size: f32, weight: Weight) -> f32 {
-        let Some(font) = self.font(size, weight) else {
-            return 0.0;
-        };
-        font.measure_str(s, None).0 / self.dpi
+        match super::fonts::shape(weight, size * self.dpi, s, 0.0) {
+            Some(shaped) => shaped.width / self.dpi,
+            None => 0.0,
+        }
     }
 
     /// 基线处左对齐绘制单行文本（`x` 为左边界，逻辑像素）。
@@ -477,8 +499,13 @@ impl<'a> Painter<'a> {
 
     /// 带字距（CSS `letter-spacing`，逻辑像素）的基线文本。
     ///
-    /// 逐字形按设计前进量累积定位，x 交给 Skia 亚像素量化到 1/4 相位
-    /// （与 Chromium 在 Windows 上按字形定位的结果一致；实测 7/10 个真实样本 0 差异）。
+    /// 先用 rustybuzz 整形（HarfBuzz 同源的 GPOS 字距/位置），再逐字形交给 Skia
+    /// `draw_glyphs` 光栅化：x 保留分数像素（Skia 量化到 1/4 相位），LCD 边缘不变。
+    /// 与 Chromium 的「HarfBuzz 整形 + Skia 绘制」管线一致；实测混排正文的逐字位置
+    /// 与参考 DOM 完全吻合（`fonts::shaping_matches_blink_layout`）。
+    ///
+    /// `SKIA_TEXT_SNAP` 标定模式（`SnapGlyphX::Origin/Advance`）下退回旧的逐字符
+    /// `draw_str` 路径，保留标定工具（`--skia-sweep`）的历史行为。
     pub fn text_spaced(
         &mut self,
         x: f32,
@@ -495,6 +522,37 @@ impl<'a> Painter<'a> {
         let paint = self.text_paint(color);
         let dpi = self.dpi;
         let y = baseline * dpi;
+        if self.text_cfg.snap_glyph_x == fonts::SnapGlyphX::None {
+            if let Some(shaped) = fonts::shape(weight, size * dpi, s, letter_spacing * dpi) {
+                if shaped.glyphs.is_empty() {
+                    return;
+                }
+                let glyphs: Vec<GlyphId> = shaped.glyphs.iter().map(|g| g.glyph).collect();
+                // Blink 把逐字形原点量化到 1/64 **设备像素**（参考图 DOM 实测：所有
+                // 字符 x×1.25 都是 1/64 的整数倍）。不量化时连续位置会在 1/8 相位
+                // 边界上偶发翻转（时间「:」、长混排个别字）；量化后与 Chromium 同相位。
+                const GRID: f32 = 64.0;
+                let origin_x = x * dpi;
+                let positions: Vec<Point> = shaped
+                    .glyphs
+                    .iter()
+                    .map(|g| {
+                        // 量化到 1/64 设备像素（Blink 布局/字形位置的设备网格）。
+                        let q = ((origin_x + g.x) * GRID).round() / GRID;
+                        Point::new(q - origin_x, g.y)
+                    })
+                    .collect();
+                self.canvas.draw_glyphs_at(
+                    &glyphs,
+                    positions.as_slice(),
+                    (origin_x, y),
+                    &font,
+                    &paint,
+                );
+                return;
+            }
+        }
+        // 兼容路径：逐字符 `draw_str`（只用于 `--skia-sweep` 的取整相位扫描）。
         let mut pen = x * dpi;
         let spacing = letter_spacing * dpi;
         let mut buf = [0u8; 4];
