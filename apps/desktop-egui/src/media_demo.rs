@@ -218,7 +218,7 @@ impl MediaDemoApp {
             });
         });
         ui.label(
-            egui::RichText::new("空格 播放/暂停 · ←/→ ±1s · L 循环 · 拖动滑杆 seek")
+            egui::RichText::new("空格 播放/暂停 · 左/右 ±1s · L 循环 · 拖动滑杆 seek")
                 .size(11.0)
                 .color(egui::Color32::from_gray(140)),
         );

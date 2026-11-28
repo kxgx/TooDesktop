@@ -1,0 +1,18 @@
+回归（2026-11-28，release，apps/desktop-egui/target/release/too-desktop-egui.exe）
+
+--skia-card：差异 912 像素（容差 0；与基线一致，按设计 exit 1）
+  验证像素 174666；渲染 1044.0 ms；工作集 203.17 MiB / 峰值 203.17 MiB（空闲 51.70 MiB）
+
+--skia-screen（离屏 2000x1250，pxdiff 容差 0，单屏基线 0.52%）：
+  chat             5529 / 2500000 = 0.2212% PASS
+  wardrobe         4055 / 2500000 = 0.1622% PASS
+  show-editor     12773 / 2500000 = 0.5109% PASS
+  creation-canvas  9485 / 2500000 = 0.3794% PASS
+  settings-models  4711 / 2500000 = 0.1884% PASS
+  settings-runtime 3943 / 2500000 = 0.1577% PASS
+  wizard           2603 / 2500000 = 0.1041% PASS
+  floating-ball    2095 / 2500000 = 0.0838% PASS
+  rps              4508 / 2500000 = 0.1803% PASS
+  music-mode       4270 / 2500000 = 0.1708% PASS
+
+以上与 media 落地前的同版本基线逐项一致（P2 侧记录：settings-runtime 离屏与改动前 0 差异）。

@@ -165,6 +165,26 @@ fn thumbnail_scales_and_keeps_prores_alpha() {
 
 #[test]
 #[ignore = "会启动真实 ffprobe/ffmpeg 子进程；CI 用 --include-ignored 运行"]
+fn probe_and_thumbnail_latency() {
+    let path = alpha_vp9();
+    let _ = locate_ffmpeg().expect("ffmpeg 工具链");
+    let mut probe_ms = Vec::new();
+    let mut thumb_ms = Vec::new();
+    for _ in 0..3 {
+        let started = Instant::now();
+        let meta = probe(&path).expect("探测 alpha webm");
+        probe_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+        assert!(meta.has_alpha);
+        let started = Instant::now();
+        let frame = thumbnail(&path, 500).expect("缩略图");
+        thumb_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!((frame.width, frame.height), (1280, 720));
+    }
+    eprintln!("latency: probe_ms={probe_ms:?} thumbnail_ms={thumb_ms:?}");
+}
+
+#[test]
+#[ignore = "会启动真实 ffprobe/ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn player_presents_paced_frames_and_loops() {
     let mut player = VideoPlayer::open(
         &tiny(),

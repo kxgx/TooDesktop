@@ -1,0 +1,12 @@
+进程工作集（release demo，3 s 稳定后 PowerShell Get-Process 采样；窗口 1280x800）
+case          app_ws_mib   ffmpeg_child_ws_mib   total_mib
+1080p60       182.5        275.0                 457.5
+1440p30       214.9        461.3                 676.1
+4k30          209.0        991.3                1200.3
+
+注：ffmpeg 为 gyan.dev 9.0-full_build 静态全功能版（体积/内存均非最小化构建）。
+app 自身（不含 ffmpeg 子进程）的 demo JSON 末次快照：1080p60 145.0 MiB / 1440p30 200.9 MiB / 4K30 220.1 MiB；
+差异来自采样时刻（3 s 稳定期 vs 退出前）与峰值统计口径，报告用 3 s 稳定采样。
+
+纯解码 bench 的 app 工作集（不含 ffmpeg 子进程）：9.7 MiB（720p/1080p/1440p）、26.6 MiB（4K）、
+32.5 MiB（VP9 alpha 720p，含 alpha 转换/保留）、33.4 MiB（ProRes 4444）。

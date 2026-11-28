@@ -1,0 +1,4 @@
+{"case":"copy","path":"X:\\media-ffmpeg-test","bytes":6453739,"elapsed_s":0.069,"mbps":88.8}
+{"case":"smb-bench-1080p60","width":1920,"height":1080,"codec":"h264","frames":240,"probe_ms":116.2,"open_ms":27.3,"first_frame_ms":291.9,"decode_ms":2125.4,"decode_fps":112.5,"p50_ms":8.47,"p95_ms":9.81}
+{"case":"smb-demo-1080p60","present_fps":60.09,"dropped":2,"startup_ms":543.6,"app_ws_mib":173.0,"peak_mib":180.9,"position_ms":3008.4}
+{"case":"smb-demo-alpha-vp9-720p","present_fps":30.02,"dropped":4,"startup_ms":516.8,"app_ws_mib":148.1,"peak_mib":152.5,"has_alpha":true}

@@ -216,6 +216,13 @@ egui 没有内建视频解码器。可选路线：
 
 **在决策前，P3 之后的阶段不要把 overlay 相关代码删掉**：`EventCoordinator` 的 OverlayFactory 在 `packages/events/coordinator.ts:12,34-128`，删除会同时破坏演出、猜拳、音乐模式。
 
+> **2026-11-28 已决/已落地：选 B（ffmpeg CLI 子进程），体积不限。** 实现位于
+> `apps/desktop-egui/src/logic/media/`（`probe`/`thumbnail`/`VideoPlayer`）与 `media_demo.rs`；
+> 覆盖 H.264/HEVC/VP9/VP8/ProRes 4444、VP9/VP8/ProRes alpha、SMB 直读、PTS 帧时钟/seek/循环/丢帧。
+> 能力矩阵、性能（1080p60 呈递 60.1 fps、1440p30 30.1 fps、4K30 16.3 fps）、分发体积（官方静态 404.61 MiB；
+> 最小集 187.21 MiB）与遗留（音频/编码导出/硬件解码/4K 实时/HDR 等）见
+> [`docs/media-ffmpeg-report.md`](media-ffmpeg-report.md)。
+
 ### 2.6 IPC 设计
 
 #### 2.6.1 egui ↔ Rust 服务（进程内）

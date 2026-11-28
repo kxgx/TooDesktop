@@ -20,6 +20,31 @@ cargo test
 cargo build --release
 ```
 
+## 媒体层（ffmpeg）
+
+`src/logic/media/` 是独立的媒体层：运行时定位、ffprobe 探测、缩略图、真实播放（真实 PTS 时钟 /
+seek / 暂停 / 循环 / 丢帧），不链接 libav，只启动 `ffmpeg`/`ffprobe` 子进程。完整能力/性能/分发说明见
+[`docs/media-ffmpeg-report.md`](../../docs/media-ffmpeg-report.md)。
+
+```powershell
+# 演示：播放/暂停/seek/循环；状态行显示 fps/分辨率/alpha/丢帧
+.\target\release\too-desktop-egui.exe --media-demo .\tests\fixtures\alpha-vp9-720p.webm
+
+# 自动取证：首帧后 2 s 截整窗并打印统计 JSON
+.\target\release\too-desktop-egui.exe --media-demo .\clip.mp4 --media-exit-secs 2 --media-shot out\demo.png
+
+# 纯解码基准（JSON）
+.\target\release\too-desktop-egui.exe --media-bench .\clip-1080p60.mp4 --media-bench-frames 360
+```
+
+运行时查找顺序：`TOO_FFMPEG_DIR` → 打包态 `resources/ffmpeg/` → `.runtime/ffmpeg/` → `PATH`；
+开发机可设 `$env:TOO_FFMPEG_DIR='C:\ffmpeg\bin'`。默认 `cargo test` **不启动子进程**；启动 ffmpeg/ffprobe 的
+10 个集成用例全部 `#[ignore]`：
+
+```powershell
+cargo test --test media_ffmpeg -- --include-ignored --test-threads=1
+```
+
 ## 截图采集（验收管线第一步）
 
 ```powershell
