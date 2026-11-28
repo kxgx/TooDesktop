@@ -514,6 +514,31 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 | 测试点 | 准备→运行→恢复状态机；取消/超时/崩溃恢复；原生 34 s 守护与 30 s 上限（`architecture.md:135`）；多屏/物理坐标；演出期间输入接管；音乐/猜拳互斥（`application.ts:154-169`） |
 | 退出条件 | 单屏/多屏壁纸、一次完整演出、取消恢复与 Electron 版行为一致；崩溃后桌面恢复 |
 
+> **状态（logic-p4a，2026-11-28）**：P4a（原生运行器客户端、桌面播放状态机、Lively 壁纸后端、
+> `desktop.play/stop/next` 命令接线）✅；P4b（演出覆盖层/`EventCoordinator`/视频面）由并行子任务
+> 收尾。详见 `docs/p4a-native-playback-report.md`。
+
+| P4a 交付 | 状态 |
+|---|---|
+| `logic/native.rs`：`TOO_DESKTOP_RUNTIME` → 打包 → 开发 triple 定位；`CREATE_NO_WINDOW`；stdin/stdout JSON-lines；5 s ready；请求超时 15/130/4 s；`backend_unavailable` 与中文文案逐字；关闭/崩溃事件；`Drop` 2.5 s 级联终止 | ✅（13 用例，含 1 个 `#[ignore]` 真机启动/`probe`/退出，已手工跑通） |
+| `logic/playback.rs`：`Idle→Preparing→Running→Restoring`；壁纸/演出计划；playlist 播放/切段；30 s 上限 + 34 s 守护；取消/恢复；原生崩溃 guardian 恢复；Lively 看门狗 | ✅（15 用例；媒体宿主端口可注入假 Native/Lively/时钟/视频面） |
+| `logic/lively.rs`：CLI 参数数组（setwp/closewp/app/screenshot/setprop）；旧布局清空 + 截图确认；播放列表快照；看门狗；`--shutdown` 退出恢复；后台偏好+备份；缺 Lively 优雅降级 | ✅（11 用例；真实 Lively 留 P4c，本机 `.runtime/lively` 为空） |
+| 命令接线：`desktop.play/stop/next/autoplay` 走 `PlaybackController`（P2 校验/落盘 → 媒体宿主 → 失败回滚）；`Application::open_media` | ✅（+1 命令接线用例；`Application::open` 默认仍 `StateOnlyHost`，P2 行为不变） |
+| 「设置 → 运行方式」壁纸相关显示 | ✅ 无需改：该屏动态字段仅运行方式/权限/六项模型，无壁纸/引擎状态；未改绘制，像素不变 |
+| 测试/像素 | ✅ 默认测试不 spawn；P4a 38 用例全绿；`--skia-card` 912；10 屏离屏数字与 P2/P3 逐项相同（0.52% 基线内 PASS） |
+| 遗留 | ⬜ P4b 视频面/`DisplayProvider` 真实多屏接线/P4c 便携 Lively 与 .NET 检查/`desktop.settings`、`outfit.apply` 媒体重应用（窗口层）；真实 Lively 验收 |
+
+> **状态（logic-p4b，2026-11-28）**：P4b（`EventCoordinator` 时间线/动作执行、透明 alpha 视频覆盖层、
+> 音乐/猜拳接线点、`--overlay-demo`/`--events-demo`）✅。详见 `docs/p4b-events-overlay-report.md`。
+
+| P4b 交付 | 状态 |
+|---|---|
+| `logic/events.rs`：`EventSpec`/`Action` 解析、`timeline-v2` 约束、`TimelineRunner`、`ActionCommand`、`Coordinator::{publish,trigger_revision,trigger_spec,tick,stop}`、`OverlayFactory`/`Overlay`/`DesktopHost`、音乐/猜拳转发、Store `revisions` 只读 | ✅（13 用例） |
+| `overlay.rs`：winit 第二窗口（无边框/不激活/不占任务栏/置顶）、`WS_EX_LAYERED` + `UpdateLayeredWindow` 逐像素 alpha、Skia raster 视频帧、点击穿透、多屏物理坐标/窗口矩形/contain-cover、截图/alpha 统计 | ✅（14 默认 + 1 `#[ignore]` 真实透明窗口实测） |
+| 演示：`--overlay-demo <视频>`（`--overlay-screen/rect/width/margin/anchor/click-through/fit/exit-secs/shot/baseline-shot`）、`--events-demo`（`--events-demo-data-dir/event-revision/exit-secs/shot/control-desktop`） | ✅（实拍证据见 `media-evidence/`） |
+| 测试/像素 | ✅ 默认测试不 spawn；P4b 28 用例（含 1 ignored）；`--skia-card` 912；10 屏离屏与既有基线一致 |
+| 遗留 | ⬜ 原生桌面代理（图标动画/窗口编排/鼠标 SendInput）、WorkerW 宿主、DirectComposition/GPU 零拷贝、音频、片段空档/黑场、RPS 操作面板与显示器变化监听 |
+
 ### P5 — 演出编辑器、作品包与 AI 创作
 
 | 项 | 内容 |

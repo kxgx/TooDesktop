@@ -1,8 +1,9 @@
-//! 桌面播放状态机 + `Application` 命令子集（P2）。
+//! 桌面播放状态机 + `Application` 命令子集（P2），P4a 起 `desktop.play/stop/next`
+//! 由 [`super::playback::PlaybackController`] 接到真实媒体宿主。
 //!
 //! 规范来源：
 //! - `packages/core/desktop-playback.ts`：模式互斥、列表切换、设置轮播、装扮归属
-//!   （**P2 不含媒体播放**：不调用 Lively/EventCoordinator，`play` 只提交状态）。
+//!   （P2 的持久化子集；真实壁纸/演出由 `playback.rs` 在 P4a 接入）。
 //! - `packages/core/application.ts:142-259`：命令分发与错误码/文案；
 //!   `packages/contracts/index.ts:230-301` 的命令字段。
 //!
@@ -11,9 +12,12 @@
 //! 同一组「先校验/归一化 → `BEGIN IMMEDIATE` 提交 → 成功后更新内存状态」边界。
 //!
 //! **与 TS 的差异（P2 边界，全部在 `docs/p2-store-report.md` 记录）**：
-//! - 没有显示器服务：`wallpaperDisplayId`/布局只保存渲染进程给出的值，不校验屏幕是否存在；
+//! - 没有显示器服务：`wallpaperDisplayId`/布局只保存渲染进程给出的值，不校验屏幕是否存在
+//!   （P4a 的 [`super::playback::DisplayProvider`] 默认一块主屏）；
 //! - 没有角色目录：装扮 id 只做长度/格式校验，未知 id 不按 `outfit_missing` 拒绝；
-//! - 没有媒体宿主：`play` 不建立真实桌面，仅持久化 `activeMode`/`current`/`autoPlay`；
+//! - **默认无媒体宿主**：`Application::open` 用 `StateOnlyHost` 只持久化；真实桌面用
+//!   `Application::open_media`（Lively + 原生运行器 + 视频面占位）；
+//! - `desktop.settings` / `desktop.outfit.apply` 的媒体重应用仍在窗口层接线（P4b）；
 //! - 启动恢复沿用 TS 的「不恢复自动播放/不重放互动演出」规则（`desktop-playback.ts:28-40`）。
 
 use std::path::Path;
@@ -23,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::assets::AssetService;
+use super::playback::{MediaRuntime, PlaceholderVideoSurface, PlaybackController, SystemClock};
 use super::store::contracts::CODE_INVALID_REQUEST;
 use super::store::contracts::{
     is_custom_outfit_id, is_uuid, spec_id, trim, CustomOutfit, DesktopItem, DesktopMode,
@@ -225,6 +230,17 @@ impl DesktopPlayback {
         mode: DesktopMode,
         direction: NextDirection,
     ) -> Result<(), StoreError> {
+        let (item, auto_play) = self.next_target(store, mode, direction)?;
+        self.play(store, mode, Some(item), Some(auto_play))
+    }
+
+    /// `desktop.next` 的目标项与自动播放状态（不含媒体；命令层在选完目标后再走完整 `play`）。
+    pub fn next_target(
+        &mut self,
+        store: &Store,
+        mode: DesktopMode,
+        direction: NextDirection,
+    ) -> Result<(DesktopItem, bool), StoreError> {
         self.init(store)?;
         let state = self.require_state()?;
         let profile = state.profiles.get(mode);
@@ -263,7 +279,19 @@ impl DesktopPlayback {
         };
         let item = list.items[target as usize].clone();
         let auto_play = profile.auto_play;
-        self.play(store, mode, Some(item), Some(auto_play))
+        Ok((item, auto_play))
+    }
+
+    /// 用一份已清洗的桌面状态覆盖内存/持久化状态（媒体失败回滚用，TS `rollback`）。
+    pub fn restore_state(&mut self, store: &Store, state: DesktopState) -> Result<(), StoreError> {
+        let saved = store.save_desktop_state(&state)?;
+        self.phase = Some(if saved.active_mode.is_some() {
+            Phase::Running
+        } else {
+            Phase::Idle
+        });
+        self.state = Some(saved);
+        Ok(())
     }
 
     /// `desktop.settings`（`desktop-playback.ts:192-209`）。
@@ -1180,33 +1208,58 @@ impl Reply {
     }
 }
 
-/// P2 应用服务：Store + 桌面播放状态机 + 命令子集。
+/// 应用服务：Store + P2 桌面状态机 + P4 媒体宿主（命令接线）。
 pub struct Application {
     store: Store,
-    playback: DesktopPlayback,
+    playback: PlaybackController,
 }
 
 impl Application {
-    /// 打开数据根（写目标由 `TOO_STORE_WRITE` 决定）。
+    /// 打开数据根（写目标由 `TOO_STORE_WRITE` 决定；无媒体宿主，保持 P2 行为）。
     pub fn open(root: impl AsRef<Path>) -> Result<Self, StoreError> {
         Self::open_with(root, StoreOptions::default())
     }
 
-    /// 按显式选项打开。
+    /// 按显式选项打开（无媒体宿主）。
     pub fn open_with(root: impl AsRef<Path>, options: StoreOptions) -> Result<Self, StoreError> {
         let store = Store::open_with(root, options)?;
         Ok(Self {
             store,
-            playback: DesktopPlayback::new(),
+            playback: PlaybackController::state_only(),
         })
     }
 
-    /// 用现成 Store 构造。
-    pub fn with_store(store: Store) -> Self {
-        Self {
+    /// 打开数据根并接线真实媒体宿主（Lively 壁纸 + 原生运行器；P4a）。
+    pub fn open_media(root: impl AsRef<Path>) -> Result<Self, StoreError> {
+        Self::open_media_with(root, StoreOptions::default())
+    }
+
+    /// 按显式选项打开并接线真实媒体宿主。
+    pub fn open_media_with(
+        root: impl AsRef<Path>,
+        options: StoreOptions,
+    ) -> Result<Self, StoreError> {
+        let store = Store::open_with(root, options)?;
+        let runtime = MediaRuntime::new(
+            Box::new(super::native::NativeClientFactory::discover()),
+            Box::new(super::lively::LivelyBackend::discover(store.root())),
+            Box::new(PlaceholderVideoSurface::default()),
+            std::sync::Arc::new(SystemClock),
+        );
+        Ok(Self::with_playback(
             store,
-            playback: DesktopPlayback::new(),
-        }
+            PlaybackController::new(DesktopPlayback::new(), Box::new(runtime)),
+        ))
+    }
+
+    /// 用现成 Store 构造（无媒体宿主）。
+    pub fn with_store(store: Store) -> Self {
+        Self::with_playback(store, PlaybackController::state_only())
+    }
+
+    /// 用现成 Store + 播放命令层构造（测试注入假宿主）。
+    pub fn with_playback(store: Store, playback: PlaybackController) -> Self {
+        Self { store, playback }
     }
 
     /// Store（测试/诊断）。
@@ -1214,9 +1267,24 @@ impl Application {
         &self.store
     }
 
-    /// 状态机（阶段/当前项）。
+    /// P2 状态机（阶段/当前项）。
     pub fn playback(&self) -> &DesktopPlayback {
+        self.playback.machine()
+    }
+
+    /// P2 状态机（可变；测试/诊断）。
+    pub fn playback_mut(&mut self) -> &mut DesktopPlayback {
+        self.playback.machine_mut()
+    }
+
+    /// 播放命令层（媒体宿主阶段/诊断）。
+    pub fn controller(&self) -> &PlaybackController {
         &self.playback
+    }
+
+    /// 播放命令层（可变）。
+    pub fn controller_mut(&mut self) -> &mut PlaybackController {
+        &mut self.playback
     }
 
     /// 当前阶段（首次命令前为 `None`）。
@@ -1242,7 +1310,7 @@ impl Application {
 
     /// 快照（先按状态机规则清洗桌面状态）。
     pub fn snapshot(&mut self) -> Result<super::store::contracts::Snapshot, StoreError> {
-        self.playback.init(&self.store)?;
+        self.playback.machine_mut().init(&self.store)?;
         self.store.snapshot()
     }
 
@@ -1266,21 +1334,27 @@ impl Application {
             }
             Command::DesktopSettings(args) => {
                 self.playback
+                    .machine_mut()
                     .settings(&self.store, args.mode, &args.patch)?;
                 Ok(Value::Null)
             }
             Command::DesktopPlaylistSave(args) => {
-                self.playback
-                    .playlist_save(&self.store, args.mode, &args.playlist)?;
+                self.playback.machine_mut().playlist_save(
+                    &self.store,
+                    args.mode,
+                    &args.playlist,
+                )?;
                 Ok(Value::Null)
             }
             Command::DesktopPlaylistSelect(args) => {
                 self.playback
+                    .machine_mut()
                     .playlist_select(&self.store, args.mode, &args.id)?;
                 Ok(Value::Null)
             }
             Command::DesktopPlaylistDelete(args) => {
                 self.playback
+                    .machine_mut()
                     .playlist_delete(&self.store, args.mode, &args.id)?;
                 Ok(Value::Null)
             }
@@ -1290,12 +1364,15 @@ impl Application {
                 Ok(Value::Null)
             }
             Command::DesktopOutfitFavorite(args) => {
-                self.playback
-                    .outfit_favorite(&self.store, &args.outfit_id, args.favorite)?;
+                self.playback.machine_mut().outfit_favorite(
+                    &self.store,
+                    &args.outfit_id,
+                    args.favorite,
+                )?;
                 Ok(Value::Null)
             }
             Command::DesktopOutfitCustomSave(args) => {
-                self.playback.outfit_custom_save(
+                self.playback.machine_mut().outfit_custom_save(
                     &self.store,
                     args.outfit_id.as_deref(),
                     &args.name,
@@ -1306,21 +1383,30 @@ impl Application {
             }
             Command::DesktopOutfitCustomRemove(args) => {
                 self.playback
+                    .machine_mut()
                     .outfit_custom_remove(&self.store, &args.outfit_id)?;
                 Ok(Value::Null)
             }
             Command::DesktopOutfitSelect(args) => {
-                self.playback.outfit_select(&self.store, &args.outfit_id)?;
+                self.playback
+                    .machine_mut()
+                    .outfit_select(&self.store, &args.outfit_id)?;
                 Ok(Value::Null)
             }
             Command::DesktopOutfitApply(args) => {
-                self.playback
-                    .outfit_apply(&self.store, &args.outfit_id, &args.target)?;
+                self.playback.machine_mut().outfit_apply(
+                    &self.store,
+                    &args.outfit_id,
+                    &args.target,
+                )?;
                 Ok(Value::Null)
             }
             Command::DesktopOutfitAssign(args) => {
-                self.playback
-                    .outfit_assign(&self.store, &args.item, args.outfit_id.as_deref())?;
+                self.playback.machine_mut().outfit_assign(
+                    &self.store,
+                    &args.item,
+                    args.outfit_id.as_deref(),
+                )?;
                 Ok(Value::Null)
             }
             Command::AssetsUsage(args) => {
@@ -2031,6 +2117,107 @@ mod tests {
             "id": "123e4567-e89b-42d3-a456-426614174000"
         }));
         assert_eq!(reply.code.as_deref(), Some("asset_missing"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// P4a 命令接线：`desktop.play/stop/next` 必须走到媒体宿主。
+    struct HostProbe {
+        calls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+        phase: crate::logic::playback::Phase,
+    }
+
+    impl crate::logic::playback::PlaybackHost for HostProbe {
+        fn phase(&self) -> crate::logic::playback::Phase {
+            self.phase
+        }
+
+        fn apply(
+            &mut self,
+            _store: &Store,
+            mode: DesktopMode,
+            _state: &DesktopState,
+            item: &DesktopItem,
+            _revision: Option<&crate::logic::store::contracts::PublishedEvent>,
+            auto_play: bool,
+        ) -> Result<(), StoreError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("apply:{mode:?}:{}:{auto_play}", item.id));
+            self.phase = crate::logic::playback::Phase::Running;
+            Ok(())
+        }
+
+        fn stop(&mut self) -> Result<(), StoreError> {
+            self.calls.lock().unwrap().push("stop".to_string());
+            self.phase = crate::logic::playback::Phase::Idle;
+            Ok(())
+        }
+
+        fn tick(&mut self) -> Vec<crate::logic::playback::RuntimeEvent> {
+            Vec::new()
+        }
+
+        fn close(&mut self) {
+            self.phase = crate::logic::playback::Phase::Idle;
+        }
+    }
+
+    #[test]
+    fn desktop_commands_route_through_the_media_host() {
+        use crate::logic::playback::PlaybackController;
+        let root = temp_dir("command-wiring");
+        let store = Store::open_with(&root, StoreOptions::primary()).unwrap();
+        seed_asset(&store, &image_id(), "a.png", "image", None);
+        seed_asset(&store, &second_image_id(), "b.png", "image", None);
+        let mut state = store.desktop_state().unwrap();
+        state.profiles.wallpaper.playlists[0].items = vec![
+            DesktopItem::asset(image_id()),
+            DesktopItem::asset(second_image_id()),
+        ];
+        state.profiles.wallpaper.playlists[0].timing = PlaylistTiming::Interval;
+        state.profiles.wallpaper.playlists[0].interval_seconds = 300;
+        store.save_desktop_state(&state).unwrap();
+        let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let host = HostProbe {
+            calls: calls.clone(),
+            phase: crate::logic::playback::Phase::Idle,
+        };
+        let mut app = Application::with_playback(
+            store,
+            PlaybackController::new(DesktopPlayback::new(), Box::new(host)),
+        );
+        ok(app.handle_json(&json!({
+            "type": "desktop.play",
+            "mode": "wallpaper",
+            "item": {"kind": "asset", "id": image_id()},
+            "autoPlay": true
+        })));
+        assert_eq!(app.phase(), Some(Phase::Running));
+        ok(app.handle_json(&json!({"type":"desktop.next","mode":"wallpaper","direction":"next"})));
+        assert_eq!(
+            app.store()
+                .desktop_state()
+                .unwrap()
+                .profiles
+                .wallpaper
+                .current,
+            Some(DesktopItem::asset(second_image_id())),
+            "next 走状态机选目标"
+        );
+        ok(app.handle_json(&json!({"type": "desktop.stop"})));
+        assert_eq!(app.phase(), Some(Phase::Idle));
+        assert_eq!(app.store().desktop_state().unwrap().active_mode, None);
+        let calls = calls.lock().unwrap();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|call| call.starts_with("apply:"))
+                .count(),
+            2
+        );
+        assert!(calls.iter().any(|call| call == "stop"));
+        drop(calls);
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -2641,6 +2641,7 @@ dependencies = [
  "skia-safe",
  "uuid",
  "windows-sys 0.59.0",
+ "winit",
  "woff2-patched",
 ]
 

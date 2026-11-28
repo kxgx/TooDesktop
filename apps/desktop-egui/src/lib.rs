@@ -8,12 +8,15 @@ pub mod capture;
 pub mod chat;
 pub mod creation_canvas;
 pub mod egui_pen;
+pub mod events_demo;
 pub mod floating_ball;
 #[cfg(test)]
 mod galley_debug;
 pub mod logic;
 pub mod media_demo;
 pub mod music_mode;
+pub mod overlay;
+pub mod overlay_demo;
 pub mod pixels;
 pub mod pxdiff;
 pub mod rps;

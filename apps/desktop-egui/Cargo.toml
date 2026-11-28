@@ -26,6 +26,11 @@ path = "src/bin/pxdiff.rs"
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "clipboard", "links"] }
 egui = "0.37"
 
+# 透明覆盖层第二窗口（P4b）：eframe 不转出 winit，这里直接依赖同一版本
+# （Cargo.lock 已有 0.30.13，与 eframe 共享编译产物）。窗口本身用 Win32 分层合成
+# （UpdateLayeredWindow，逐像素 alpha），winit 负责窗口创建/事件循环/显示器枚举。
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+
 # 主题引擎解析
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

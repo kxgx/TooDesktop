@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
-use too_desktop_egui::{capture, screens, theme};
+use too_desktop_egui::{capture, events_demo, overlay_demo, screens, theme};
 
 /// 品牌图标（窗口 / 任务栏），原版 PNG 直引仓库 resources/branding/。
 mod icon;
@@ -36,6 +36,8 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   too-desktop-egui --skia-icon-sweep <out.txt> 图标描边宽度/亚像素原点标定扫描
   too-desktop-egui --media-demo <文件>        播放视频（egui 窗口 + fps/分辨率/alpha 状态行）
   too-desktop-egui --media-bench <文件>       无窗口解码基准（JSON 输出）
+  too-desktop-egui --overlay-demo <视频>      透明覆盖窗口播放 alpha 视频（桌面合成）
+  too-desktop-egui --events-demo              从 Store revisions 读一场已发布演出并跑完整时间线
   too-desktop-egui --list-screens
 
 选项:
@@ -52,6 +54,23 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --media-shot <png>     演示自动退出前截整窗 PNG；未指定 exit-secs 时默认 3 秒
   --media-bench <文件>   纯解码基准：输出 probe/open/首帧/解码 fps/p50/p95 JSON
   --media-bench-frames <n> 基准最多解码 n 帧（缺省整段）
+  --overlay-demo <视频>  透明覆盖窗口演示：播放 VP9/VP8/ProRes alpha 视频，点击穿透/置顶
+  --overlay-screen <n>   覆盖层目标显示器序号（--overlay-demo 与 --events-demo 共用）
+  --overlay-rect <x,y,w,h> 覆盖层显式物理像素矩形（含负数副屏坐标）
+  --overlay-width <px>   浮动覆盖窗口宽度（缺省工作区 1/3）
+  --overlay-margin <px>  浮动窗口边距（缺省 24）
+  --overlay-anchor <位置> center/top-left/top-right/bottom-right/bottom-left（缺省 top-right）
+  --overlay-click-through <on|off> 点击穿透（缺省 on）
+  --overlay-fit <contain|cover> 视频缩放（缺省 contain）
+  --overlay-exit-secs <秒> 覆盖层自动退出（缺省一直播放）
+  --overlay-shot <png>   退出前截桌面合成图
+  --overlay-baseline-shot <png> 打开覆盖窗口前先截同区域（验证透明合成）
+  --events-demo          从 Store 的 revisions 只读取一场已发布演出，跑完整时间线
+  --events-demo-data-dir <目录> 数据根（缺省 logic::models::data_dir()）
+  --event-revision <id>  指定 revisions.id（缺省最新发布）
+  --events-demo-exit-secs <秒> 事件演示上限（缺省演出时长 + 0.5 s）
+  --events-demo-shot <png> 运行中途截桌面合成图
+  --events-demo-control-desktop 真正最小化/恢复其它应用窗口（缺省只记录）
   --list-screens         列出全部屏幕 id
   --help, -h             显示本帮助
 
@@ -78,6 +97,23 @@ struct Cli {
     media_shot: Option<PathBuf>,
     media_bench: Option<PathBuf>,
     media_bench_frames: Option<u64>,
+    overlay_demo: Option<PathBuf>,
+    overlay_screen: Option<usize>,
+    overlay_rect: Option<String>,
+    overlay_width: Option<u32>,
+    overlay_margin: Option<i32>,
+    overlay_anchor: Option<String>,
+    overlay_click_through: Option<bool>,
+    overlay_fit: Option<String>,
+    overlay_exit_secs: Option<f64>,
+    overlay_shot: Option<PathBuf>,
+    overlay_baseline_shot: Option<PathBuf>,
+    events_demo: bool,
+    events_demo_data_dir: Option<PathBuf>,
+    event_revision: Option<String>,
+    events_demo_exit_secs: Option<f64>,
+    events_demo_shot: Option<PathBuf>,
+    events_demo_control_desktop: bool,
 }
 
 fn parse_cli(args: &[String]) -> Result<Cli, String> {
@@ -169,6 +205,128 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                 }
                 cli.media_bench_frames = Some(frames);
             }
+            "--overlay-demo" => {
+                i += 1;
+                cli.overlay_demo = Some(PathBuf::from(
+                    args.get(i).ok_or("--overlay-demo 需要视频文件路径")?,
+                ));
+            }
+            "--overlay-screen" => {
+                i += 1;
+                let text = args.get(i).ok_or("--overlay-screen 需要显示器序号")?;
+                cli.overlay_screen = Some(
+                    text.parse()
+                        .map_err(|_| format!("--overlay-screen 需要非负整数: {text}"))?,
+                );
+            }
+            "--overlay-rect" => {
+                i += 1;
+                cli.overlay_rect = Some(args.get(i).ok_or("--overlay-rect 需要 x,y,w,h")?.clone());
+            }
+            "--overlay-width" => {
+                i += 1;
+                let text = args.get(i).ok_or("--overlay-width 需要像素宽度")?;
+                let width: u32 = text
+                    .parse()
+                    .map_err(|_| format!("--overlay-width 需要正整数: {text}"))?;
+                if width < 16 {
+                    return Err(format!("--overlay-width 需要不小于 16: {text}"));
+                }
+                cli.overlay_width = Some(width);
+            }
+            "--overlay-margin" => {
+                i += 1;
+                let text = args.get(i).ok_or("--overlay-margin 需要像素边距")?;
+                let margin: i32 = text
+                    .parse()
+                    .map_err(|_| format!("--overlay-margin 需要整数: {text}"))?;
+                if margin < 0 {
+                    return Err(format!("--overlay-margin 需要非负整数: {text}"));
+                }
+                cli.overlay_margin = Some(margin);
+            }
+            "--overlay-anchor" => {
+                i += 1;
+                cli.overlay_anchor = Some(
+                    args.get(i)
+                        .ok_or("--overlay-anchor 需要 center/top-left/...")?
+                        .clone(),
+                );
+            }
+            "--overlay-click-through" => {
+                i += 1;
+                let text = args.get(i).ok_or("--overlay-click-through 需要 on/off")?;
+                cli.overlay_click_through = Some(match text.as_str() {
+                    "on" | "true" | "1" => true,
+                    "off" | "false" | "0" => false,
+                    other => return Err(format!("--overlay-click-through 需要 on/off: {other}")),
+                });
+            }
+            "--overlay-fit" => {
+                i += 1;
+                cli.overlay_fit = Some(
+                    args.get(i)
+                        .ok_or("--overlay-fit 需要 contain/cover")?
+                        .clone(),
+                );
+            }
+            "--overlay-exit-secs" => {
+                i += 1;
+                let text = args.get(i).ok_or("--overlay-exit-secs 需要秒数")?;
+                let seconds: f64 = text
+                    .parse()
+                    .map_err(|_| format!("--overlay-exit-secs 需要非负数字: {text}"))?;
+                if !seconds.is_finite() || seconds <= 0.0 {
+                    return Err(format!("--overlay-exit-secs 需要正数: {text}"));
+                }
+                cli.overlay_exit_secs = Some(seconds);
+            }
+            "--overlay-shot" => {
+                i += 1;
+                cli.overlay_shot = Some(PathBuf::from(
+                    args.get(i).ok_or("--overlay-shot 需要输出 PNG 路径")?,
+                ));
+            }
+            "--overlay-baseline-shot" => {
+                i += 1;
+                cli.overlay_baseline_shot = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or("--overlay-baseline-shot 需要输出 PNG 路径")?,
+                ));
+            }
+            "--events-demo" => cli.events_demo = true,
+            "--events-demo-data-dir" => {
+                i += 1;
+                cli.events_demo_data_dir = Some(PathBuf::from(
+                    args.get(i).ok_or("--events-demo-data-dir 需要目录")?,
+                ));
+            }
+            "--event-revision" => {
+                i += 1;
+                cli.event_revision = Some(
+                    args.get(i)
+                        .ok_or("--event-revision 需要 revisions.id")?
+                        .clone(),
+                );
+            }
+            "--events-demo-exit-secs" => {
+                i += 1;
+                let text = args.get(i).ok_or("--events-demo-exit-secs 需要秒数")?;
+                let seconds: f64 = text
+                    .parse()
+                    .map_err(|_| format!("--events-demo-exit-secs 需要非负数字: {text}"))?;
+                if !seconds.is_finite() || seconds <= 0.0 {
+                    return Err(format!("--events-demo-exit-secs 需要正数: {text}"));
+                }
+                cli.events_demo_exit_secs = Some(seconds);
+            }
+            "--events-demo-shot" => {
+                i += 1;
+                cli.events_demo_shot = Some(PathBuf::from(
+                    args.get(i).ok_or("--events-demo-shot 需要输出 PNG 路径")?,
+                ));
+            }
+            "--events-demo-control-desktop" => cli.events_demo_control_desktop = true,
             "--list-screens" => cli.list_screens = true,
             "--help" | "-h" => cli.help = true,
             other => return Err(format!("未知参数: {other}\n{USAGE}")),
@@ -188,6 +346,66 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
     }
     if cli.media_bench.is_none() && cli.media_bench_frames.is_some() {
         return Err("--media-bench-frames 只能与 --media-bench 一起使用".into());
+    }
+    if cli.overlay_demo.is_some() && cli.events_demo {
+        return Err("--overlay-demo 与 --events-demo 不能同时使用".into());
+    }
+    if cli.overlay_demo.is_some() && (cli.media_demo.is_some() || cli.media_bench.is_some()) {
+        return Err("--overlay-demo 不能与媒体演示/基准同时使用".into());
+    }
+    if cli.events_demo && (cli.media_demo.is_some() || cli.media_bench.is_some()) {
+        return Err("--events-demo 不能与媒体演示/基准同时使用".into());
+    }
+    let overlay_demo_used = cli.overlay_demo.is_some() || cli.events_demo;
+    for (present, flag) in [
+        (cli.overlay_screen.is_some(), "--overlay-screen"),
+        (cli.overlay_rect.is_some(), "--overlay-rect"),
+        (cli.overlay_width.is_some(), "--overlay-width"),
+        (cli.overlay_margin.is_some(), "--overlay-margin"),
+        (cli.overlay_anchor.is_some(), "--overlay-anchor"),
+        (
+            cli.overlay_click_through.is_some(),
+            "--overlay-click-through",
+        ),
+        (cli.overlay_fit.is_some(), "--overlay-fit"),
+    ] {
+        if present && !overlay_demo_used {
+            return Err(format!(
+                "{flag} 只能与 --overlay-demo / --events-demo 一起使用"
+            ));
+        }
+    }
+    for (present, flag) in [
+        (cli.overlay_exit_secs.is_some(), "--overlay-exit-secs"),
+        (cli.overlay_shot.is_some(), "--overlay-shot"),
+        (
+            cli.overlay_baseline_shot.is_some(),
+            "--overlay-baseline-shot",
+        ),
+    ] {
+        if present && cli.overlay_demo.is_none() {
+            return Err(format!("{flag} 只能与 --overlay-demo 一起使用"));
+        }
+    }
+    if cli.overlay_rect.is_some() && (cli.overlay_width.is_some() || cli.overlay_margin.is_some()) {
+        return Err("--overlay-rect 不能与 --overlay-width/--overlay-margin 同时使用".into());
+    }
+    for (present, flag) in [
+        (cli.events_demo_data_dir.is_some(), "--events-demo-data-dir"),
+        (cli.event_revision.is_some(), "--event-revision"),
+        (
+            cli.events_demo_exit_secs.is_some(),
+            "--events-demo-exit-secs",
+        ),
+        (cli.events_demo_shot.is_some(), "--events-demo-shot"),
+        (
+            cli.events_demo_control_desktop,
+            "--events-demo-control-desktop",
+        ),
+    ] {
+        if present && !cli.events_demo {
+            return Err(format!("{flag} 只能与 --events-demo 一起使用"));
+        }
     }
     Ok(cli)
 }
@@ -488,6 +706,76 @@ fn main() -> eframe::Result<()> {
             println!("{:<18} {}  — {}", def.id, def.label, def.note);
         }
         return Ok(());
+    }
+
+    // P4b：透明覆盖层演示（winit 第二窗口，不进入 eframe 主循环）。
+    if let Some(path) = &cli.overlay_demo {
+        let mut options = overlay_demo::OverlayDemoOptions::new(path.clone());
+        options.monitor = cli.overlay_screen;
+        options.rect = match cli.overlay_rect.as_deref() {
+            Some(text) => match overlay_demo::parse_rect(text) {
+                Ok(rect) => Some(rect),
+                Err(error) => {
+                    eprintln!("{error}");
+                    std::process::exit(2);
+                }
+            },
+            None => None,
+        };
+        options.width = cli.overlay_width;
+        options.margin = cli.overlay_margin.unwrap_or(24);
+        options.anchor = match cli.overlay_anchor.as_deref() {
+            Some(text) => match overlay_demo::parse_anchor(text) {
+                Ok(anchor) => anchor,
+                Err(error) => {
+                    eprintln!("{error}");
+                    std::process::exit(2);
+                }
+            },
+            None => too_desktop_egui::overlay::Anchor::TopRight,
+        };
+        options.click_through = cli.overlay_click_through.unwrap_or(true);
+        options.fit = match cli.overlay_fit.as_deref() {
+            Some(text) => match overlay_demo::parse_fit(text) {
+                Ok(fit) => fit,
+                Err(error) => {
+                    eprintln!("{error}");
+                    std::process::exit(2);
+                }
+            },
+            None => too_desktop_egui::overlay::Fit::Contain,
+        };
+        options.exit_secs = cli.overlay_exit_secs;
+        options.shot = cli.overlay_shot.clone();
+        options.baseline_shot = cli.overlay_baseline_shot.clone();
+        match overlay_demo::run(options) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                eprintln!("overlay-demo 失败: {error}");
+                std::process::exit(3);
+            }
+        }
+    }
+
+    // P4b：从 Store revisions 读一场已发布演出并跑完整时间线。
+    if cli.events_demo {
+        let mut options = events_demo::EventsDemoOptions::default();
+        if let Some(dir) = &cli.events_demo_data_dir {
+            options.data_dir = dir.clone();
+        }
+        options.revision_id = cli.event_revision.clone();
+        options.exit_secs = cli.events_demo_exit_secs;
+        options.screenshot = cli.events_demo_shot.clone();
+        options.click_through = cli.overlay_click_through.unwrap_or(true);
+        options.control_desktop = cli.events_demo_control_desktop;
+        options.monitor = cli.overlay_screen;
+        match events_demo::run(options) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                eprintln!("events-demo 失败: {error}");
+                std::process::exit(3);
+            }
+        }
     }
 
     // 媒体层入口（不创建 Skia 屏幕），先于 skia-* 模式处理。
