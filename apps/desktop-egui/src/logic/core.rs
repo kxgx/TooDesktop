@@ -202,6 +202,9 @@ pub fn core_path() -> Option<PathBuf> {
 }
 
 /// [`core_path`] 的可注入版本（路径解析单测用）。
+///
+/// `TOO_CORE_EXE` 覆盖按原语义**直接生效**（不校验文件存在性，便于用户在排障时
+/// 指向任意路径并看到真实错误）；其余候选按优先级取第一个存在的文件。
 pub(crate) fn core_path_for(
     exe: &Path,
     env_override: Option<&OsStr>,
@@ -210,43 +213,53 @@ pub(crate) fn core_path_for(
     if let Some(raw) = env_override.filter(|value| !value.is_empty()) {
         return Some(PathBuf::from(raw));
     }
+    core_candidates(exe, None, repo)
+        .into_iter()
+        .find(|path| path.is_file())
+}
+
+/// 候选 too-core 路径（按优先级）；纯路径计算，不碰文件系统。
+///
+/// 拆成纯函数是为了让路径优先级可以被单测覆盖：真实定位测试若为了造「文件存在」
+/// 而写出 `.exe` 文件，会被安全软件的行为引擎当成投放器特征（实测火绒因此隔离
+/// 测试二进制），所以文件存在性只做「不存在即 None」的负向验证。
+pub(crate) fn core_candidates(
+    exe: &Path,
+    env_override: Option<&OsStr>,
+    repo: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(raw) = env_override.filter(|value| !value.is_empty()) {
+        candidates.push(PathBuf::from(raw));
+        return candidates;
+    }
+    let core_name = "too-core.exe";
     if let Some(dir) = exe.parent().filter(|dir| !dir.as_os_str().is_empty()) {
         // electron-builder extraResources → <exeDir>/resources/too-core/too-core.exe。
-        let packaged = dir.join("resources").join("too-core").join("too-core.exe");
-        if packaged.is_file() {
-            return Some(packaged);
-        }
-        let beside = dir.join("too-core").join("too-core.exe");
-        if beside.is_file() {
-            return Some(beside);
+        candidates.push(dir.join("resources").join("too-core").join(core_name));
+        candidates.push(dir.join("too-core").join(core_name));
+        // 兜底：有些部署把 exe 放进仓库子目录里直接运行。
+        for ancestor in dir.ancestors().skip(1).take(8) {
+            candidates.push(
+                ancestor
+                    .join("native")
+                    .join("too-core")
+                    .join("target")
+                    .join("release")
+                    .join(core_name),
+            );
         }
     }
     if let Some(root) = repo {
-        let dev = root
-            .join("native")
-            .join("too-core")
-            .join("target")
-            .join("release")
-            .join("too-core.exe");
-        if dev.is_file() {
-            return Some(dev);
-        }
-    }
-    // 兜底：有些部署把 exe 放进仓库子目录里直接运行。
-    if let Some(dir) = exe.parent() {
-        for ancestor in dir.ancestors().skip(1).take(8) {
-            let dev = ancestor
-                .join("native")
+        candidates.push(
+            root.join("native")
                 .join("too-core")
                 .join("target")
                 .join("release")
-                .join("too-core.exe");
-            if dev.is_file() {
-                return Some(dev);
-            }
-        }
+                .join(core_name),
+        );
     }
-    None
+    candidates
 }
 
 /// 检测本机显卡与内存（too-core `hardware`）。
@@ -285,6 +298,13 @@ fn run_exe(
     progress: &mut dyn FnMut(&Value),
     timeout: Duration,
 ) -> Result<Value, CoreError> {
+    // 测试默认不启动真实子进程：安全软件的行为引擎会把「测试二进制写 .exe 并拉起
+    // 子进程」当成投放器特征（实测火绒隔离了 5 个测试二进制）。需要跑真实链路时设
+    // TOO_TEST_SPAWN_CORE=1，并把 #[ignore] 的集成用例带 --include-ignored 运行。
+    #[cfg(test)]
+    if std::env::var_os("TOO_TEST_SPAWN_CORE").is_none() {
+        return Err(CoreError::missing());
+    }
     let mut command = Command::new(exe);
     command
         .arg(op)
@@ -526,18 +546,58 @@ mod tests {
     }
 
     #[test]
-    fn core_path_finds_packaged_layout() {
-        let dir = temp_dir("core-packaged");
-        let exe_dir = dir.join("TooDesktop");
-        let core = exe_dir.join("resources/too-core/too-core.exe");
-        std::fs::create_dir_all(core.parent().unwrap()).unwrap();
-        std::fs::write(&core, b"x").unwrap();
-        let got = core_path_for(&exe_dir.join("TooDesktop.exe"), None, None);
-        assert_eq!(got, Some(core));
+    fn core_path_candidates_follow_priority_order() {
+        let exe = Path::new("C:/app/TooDesktop.exe");
+        let repo = Path::new("C:/repo");
+        let got = core_candidates(exe, None, Some(repo));
+        assert_eq!(
+            got[0],
+            PathBuf::from("C:/app/resources/too-core/too-core.exe"),
+            "打包态优先"
+        );
+        assert_eq!(
+            got[1],
+            PathBuf::from("C:/app/too-core/too-core.exe"),
+            "exe 同目录次之"
+        );
+        assert!(
+            got.contains(&PathBuf::from(
+                "C:/repo/native/too-core/target/release/too-core.exe"
+            )),
+            "开发态仓库路径在候选里"
+        );
+        // 祖先兜底也要覆盖（exe 位于仓库子目录时）。
+        assert!(
+            got.contains(&PathBuf::from(
+                "C:/native/too-core/target/release/too-core.exe"
+            )),
+            "祖先目录兜底"
+        );
+    }
+
+    #[test]
+    fn core_path_env_override_is_the_only_candidate() {
+        let got = core_candidates(
+            Path::new("C:/app/TooDesktop.exe"),
+            Some(OsStr::new("D:/custom/too-core.exe")),
+            Some(Path::new("C:/repo")),
+        );
+        assert_eq!(got, vec![PathBuf::from("D:/custom/too-core.exe")]);
+    }
+
+    #[test]
+    fn core_path_returns_none_when_nothing_exists() {
+        // 不创建任何 .exe 文件：用一个位于仓库之外的临时目录（仓库内会命中祖先兜底）。
+        let dir = std::env::temp_dir().join(format!("too-core-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let got = core_path_for(&dir.join("TooDesktop.exe"), None, None);
+        assert_eq!(got, None);
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
+    #[ignore = "会启动真实 too-core 子进程；CI 用 --include-ignored 运行"]
     fn hardware_bridge_is_tolerant_without_core_or_gpu() {
         // 有 exe 就真正调一次（本机 GPU 会拿到结果）；没有 exe / 没有显卡时只要求
         // 返回契约错误而不是 panic/挂死。

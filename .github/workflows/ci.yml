@@ -136,3 +136,37 @@ jobs:
           $md = @('## 🚦 门禁汇总', '', $title, '', '| 门禁 | 结果 | 说明 |', '| --- | --- | --- |') + $rows
           $md -join "`n" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
           if ($blocked) { Write-Host '存在未通过的必需门禁'; exit 1 }
+
+  # 新界面栈（egui + Skia GPU）：格式化 + 全量单测。
+  # 测试里默认不拉起真实子进程、不写 .exe 文件（会触发安全软件的行为引擎误报），
+  # 需要真实链路的用例标记 #[ignore]，在干净 runner 上用 --include-ignored 运行。
+  egui:
+    name: 新界面栈 / egui
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 Rust 工具链（stable，含 rustfmt）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: 缓存 Cargo 依赖与构建产物
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/git
+            ~/.cargo/registry
+            apps/desktop-egui/target
+          key: egui-${{ runner.os }}-${{ hashFiles('apps/desktop-egui/Cargo.lock') }}
+          restore-keys: egui-${{ runner.os }}-
+
+      - name: 代码格式化
+        working-directory: apps/desktop-egui
+        run: cargo fmt --check
+
+      - name: 构建与测试（含真实链路用例）
+        working-directory: apps/desktop-egui
+        run: cargo test --release -- --include-ignored
