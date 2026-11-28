@@ -1,6 +1,6 @@
 {
   "name": "too-desktop",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "productName": "TooDesktop",
   "author": "TooDesktop",
   "private": true,
@@ -99,5 +99,6 @@
     "yaml": "2.9.0"
   }
 }
+
 
 

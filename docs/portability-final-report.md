@@ -6,7 +6,7 @@
 
 1. **新栈把「Windows 专属」边界收缩到了桌面集成层**：界面渲染、文字排版、媒体播放、模型/下载/素材、聊天与角色数据、助手侧车协议、诊断、本机 API 均已跨平台可编译/可移植；旧栈的 Chromium 沙箱、MSBuild 原生模块矩阵等问题随栈消失。
 2. **「像素级一致」只对 Windows 成立**。参考基线由 Windows 的 DirectWrite + Skia m152（ClearType 亚像素）决定；macOS 自 Mojave 起系统关闭亚像素抗锯齿，Linux 由 FreeType/fontconfig 决定覆盖率模型——**跨平台逐像素相等原理上不可达**。承诺范围见 §4。
-3. **Windows ARM64 已实测打通**：`too-core`、`too-desktop-runtime`、`too-launcher`、`too-desktop-egui`（含 arm64 Skia 预编译）四组件在 x64 主机上交叉构建成功（`docs/arm64-verification.md`），无需 ARM64 硬件即可产出发布物；真机运行仍待设备验证。
+3. **Windows ARM64 打包链已复验（2026-11-29，HEAD `1f0bc88`）**：`too-core`、`too-desktop-runtime`、`too-launcher`、`too-desktop-egui`（含 arm64 Skia 预编译，新增 tray-icon/muda/rfd/windows-sys 依赖）四组件再次在 x64 主机交叉构建成功（0 warning、0 error，`docs/arm64-verification.md` §2），无需 ARM64 硬件即可产出发布物；**ARM64 真机运行仍待设备验证**。SMB 网络盘直接部署已用 x64 便携包实测（`docs/smb-deployment-report.md`）。
 4. **最重的三个阻碍全部在旧栈的桌面集成层**：Windows 桌面层级（WorkerW/Progman + SetParent）、Lively 壁纸引擎、Shell COM 桌面图标探测。三者都是产品差异化能力，且 macOS 无公开等价 API、Linux 仅 X11 可争取。
 5. 现实可达范围：**通用产品功能（界面/模型/聊天/下载/助手/媒体）三平台 x64+arm64 可做**；**桌面魔法（壁纸/桌面覆盖/图标演出）仅 Windows**。
 
@@ -53,25 +53,30 @@
 
 发布门（建议）：Windows 像素门用 A（现基线 ≤0.52% 且无位移）；mac/Linux 用 C + 平台内 A（有参考图时）。
 
-## 5. Windows ARM64 打包链验证结论
+## 5. Windows ARM64 打包链结论
 
-实测（x64 主机交叉构建，全部 exit=0）：
+**2026-11-29 复验（HEAD `1f0bc88`，版本 0.1.4；x64 主机交叉构建，全部 exit=0、0 warning）**：
 
-| 组件 | 产物 | 大小 | 备注 |
-|---|---|---|---|
-| `too-desktop-egui`（含 Skia GPU） | `too-desktop-egui.exe` | 30.64 MB | arm64 Skia 预编译包已存在（`skia-binaries-…-aarch64-pc-windows-msvc-ganesh-gl-…`） |
-| `too-core` | `too-core.exe` | 3.68 MB | 纯 msvc 通道，零运行时 DLL |
-| `too-desktop-runtime` | `too-desktop-runtime.exe` | 1.12 MB | 证明可不走 gnullvm/libunwind |
-| `too-launcher` | `too-launcher.exe` | 0.22 MB | 纯 windows crate |
+| 组件 | 产物 | 真实大小 | 耗时 | 备注 |
+|---|---|---|---|---|
+| `too-desktop-egui`（含 Skia GPU） | `too-desktop-egui.exe` | 38,683,136 B（36.89 MiB） | 1m55s | arm64 Skia 预编译包复用（key `…-aarch64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf`，本地 7,005,454 B） |
+| `too-core` | `too-core.exe` | 3,856,896 B（3.68 MiB） | 35s | 纯 msvc 通道；导入表需 `VCRUNTIME140.dll`（非静态 CRT） |
+| `too-desktop-runtime` | `too-desktop-runtime.exe` | 1,170,944 B（1.12 MiB） | 30s | 证明可不走 gnullvm/libunwind；同样需 `VCRUNTIME140.dll` |
+| `too-launcher` | `too-launcher.exe` | 226,304 B（0.22 MiB） | 11s | 纯 windows crate；`+crt-static`，无 VCRUNTIME 依赖 |
+| （附带）`pxdiff` | `pxdiff.exe` | 6,041,600 B（5.76 MiB） | 同 egui | PE 机器码实测 `0xAA64` |
 
-工具链：`rustup target add aarch64-pc-windows-msvc` + LLVM（clang，用于 ring）+ VS ARM64 库。
-已知坑：中文长路径使 clang 临时文件失败 → 短路径 `CARGO_TARGET_DIR`；Skia arm64 预编译需按目标三元组缓存。
-**真机运行（骁龙 X 等）未验证**——需设备上跑启动/截图/媒体冒烟。
+工具链：`rustc 1.100.0` + `aarch64-pc-windows-msvc` + LLVM 23.1.6（clang/libclang）+ VS2022 MSVC ARM64 库；构建目录 `C:\tdarm`。
+新增依赖（tray-icon 0.25.1 / muda 0.20.0 / rfd 0.15.4 / windows-sys 0.59.0、0.61.2）全部一次交叉构建通过。
+已知前提：中文长路径使 clang 临时文件失败 → 短路径 `CARGO_TARGET_DIR`；Skia arm64 预编译需按目标三元组缓存（`SKIA_BINARIES_URL=file://…/{key}`）；`LLVM_HOME`/`LIBCLANG_PATH` 必须显式指向 LLVM 23.1.6（本机 `LLVM_HOME` 为空、进程 `LIBCLANG_PATH` 曾被 esp-clang 占用）。
+**真机运行（骁龙 X 等）未验证**——需设备上跑启动/截图/媒体冒烟；随包 ffmpeg 目前仍是 x64，发布 arm64 包需另换 arm64 ffmpeg。
+**运行时依赖**：arm64 四件中 launcher 为 `+crt-static`，其余三件导入 `VCRUNTIME140.dll`，egui 另导入 `MSVCP140.dll`（arm64 Skia 预编译包）——arm64 发布包必须随附 arm64 VC++ 运行时（或改全静态），详见 `docs/arm64-verification.md` §4.1。
+SMB 网络盘直接部署（x64 包）已实测：启动、单实例、数据目录、退出均正常，启动约 1.3–1.4 s（本地基线 0.54 s），见 `docs/smb-deployment-report.md`。
 
 ## 6. 平台绑定 API 清单（摘要）
 
 - 旧栈完整清单：`docs/portability-inventory.md`（134 条；其中不可行 26 条集中在 Lively/桌面层/图标/.lnk/Windows 验收脚本）。
 - 新栈新增绑定：Windows 命名管道 IPC（sidecar）、DACL 收窄（token 文件）、DXGI（too-core 硬件检测）、Win32 分层窗口（overlay `WS_EX_LAYERED`）、`CreateFileMappingW`（字体 mmap）、GUI 子系统（PE 头）、图标资源嵌入（rc.exe）。
+- 新栈 0.1.3/0.1.4 批新增（本轮复验）：`tray-icon` 0.25.1 + `muda` 0.20.0（通知区域与菜单）、`rfd` 0.15.4（文件选择器）、`windows-sys` 0.59.0（egui 应用，14 个文件/81 处 `/Win32::` 引用，覆盖 Foundation/System/UI/Graphics/Security/Storage；`desktop-runtime` 另用 0.61.2）。依赖声明在 `apps/desktop-egui/Cargo.toml` 的 `[target.'cfg(windows)'.dependencies]` 下。
 - 结论：新栈绑定集中在**平台适配层**（约 6 个模块），业务层无平台 API。
 
 ## 7. 改造成本分级（若要移植到 mac/Linux）
@@ -85,6 +90,9 @@
 | 透明覆盖层窗口（mac/Linux） | 中（1 周） | 逐平台窗口合成 |
 | 媒体（ffmpeg）三平台 | 小（2-3 天） | 分发各自静态构建 |
 | 打包/更新（Mach-O/ELF） | 中（1 周） | PE 解析分支 + 各平台安装器 |
+| 系统托盘与菜单（tray-icon/muda） | 小（1–2 天） | Windows Shell_NotifyIcon 已实现并冒烟；macOS 需 NSStatusItem、Linux 需 StatusNotifier/AppIndicator。当前 `default-features=false`（Windows 路径），换平台须启用对应 feature 并重测菜单/图标/DPI |
+| 文件选择器（rfd） | 小（1–2 天） | Windows `IFileOpenDialog` 已用；macOS NSOpenPanel；Linux 需 GTK3 或 XDG portal feature（当前未启用），并处理目录权限/中文路径 |
+| Win32 直接绑定（windows-sys，81 处/14 文件） | 中（1–2 周） | 单实例互斥体、窗口枚举/置前、托盘、文件对话框、Job Object、命名管道、DPI、Skia WGL 上下文。`cfg(windows)` 已隔离依赖；非 Windows 需平台等价物（Job→pgid/pidfd、管道→Unix socket、WGL→Metal/EGL） |
 | 桌面层级/壁纸/图标演出 | **极大/不可行** | macOS 无公开 API；Linux 仅 X11 且需自研壁纸宿主 |
 
 ## 8. 待验证问题（关键项）
@@ -98,15 +106,19 @@
 —— 本报告随 `docs/portability-inventory.md`（旧栈）、`docs/portability-egui-draft.md`（新栈）、`docs/arm64-verification.md`（ARM64 实测）共同构成可移植性交付物。
 
 
-## 本轮增补：新能力的可移植性（0.1.3/0.1.4 批次）
+## 本轮增补：新能力的可移植性（0.1.3/0.1.4 批次；2026-11-29 复验）
+
+> ARM64 一列均指「x64 主机交叉构建通过」，**不含真机运行**；本轮四组件在 HEAD `1f0bc88` 复验仍全部通过（`docs/arm64-verification.md`）。
 
 | 能力 | Windows x64 | Windows ARM64 | macOS | Linux | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| 系统托盘 | ✅ 已实现并冒烟 | ⚠️ 交叉构建通过、真机未验证 | 需平台后端（NSStatusItem，`tray-icon` 支持） | 需平台后端（StatusNotifier/AppIndicator） | Windows 走 Shell_NotifyIcon；低完整性/无 Shell 环境自动降级 |
+| 系统托盘 | ✅ 已实现并冒烟 | ⚠️ 交叉构建复验通过、真机未验证 | 需平台后端（NSStatusItem，`tray-icon` 支持） | 需平台后端（StatusNotifier/AppIndicator） | Windows 走 Shell_NotifyIcon；低完整性/无 Shell 环境自动降级 |
 | 单实例/关闭到托盘/窗口记忆 | ✅ 已实现并冒烟 | ⚠️ 交叉构建 | 需平台后端（窗口枚举/激活改用 NSRunningApplication） | 需平台后端（X11/Wayland 枚举与激活） | 当前实现为 Win32 API（EnumWindows/GetWindowThreadProcessId/SetForegroundWindow） |
 | 桌面悬浮球独立窗口 | ✅ 已实现并冒烟（离屏像素 0 差异） | ⚠️ 交叉构建 | 需重写（NSWindow 分层透明） | 需重写（X11 override-redirect/Wayland layer-shell） | 当前用 Win32 分层窗口 + UpdateLayeredWindow |
 | 模型下载/导入 | ✅（too-core 全平台） | ✅ 交叉构建 | ✅ 可移植（纯 Rust + HTTP） | ✅ 可移植 | 仅路径/可执行位差异 |
 | 语音引擎桥 | ✅ 引擎需 .NET（Windows-only） | ❌ 引擎为 Windows 构建 | 不可行（引擎 .NET Windows） | 不可行 | 需替换引擎实现才能跨平台；桥协议本身可移植 |
 | 助手执行电脑操作 | ✅ 侧车链路（Node + Job + IPC；**开发态/源码可用，便携包未随附 agent-host 与 Node**） | ⚠️ node 交叉可用、Job/管道 API 需平台后端 | 需平台后端（子进程/管道语义不同） | 需平台后端 | 工具分发中桌面类工具依赖 Windows 原生运行器 |
 | 窗口/任务栏图标 | ✅ 与原版一致 | ⚠️ 交叉构建 | 需平台后端 | 需平台后端 | exe 图标为 PE 资源；他平台需各自资源格式 |
+| SMB 网络盘直接部署（便携包） | ✅ 实测（启动/单实例/数据目录/退出） | ❌ 未验证（无 arm64 包与硬件） | 未验证 | 未验证 | 实测细节见 `docs/smb-deployment-report.md`；SMB 启动约比本地慢 0.8 s |
+
 
