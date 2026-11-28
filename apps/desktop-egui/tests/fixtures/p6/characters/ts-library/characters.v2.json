@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "active": "tuling",
+  "characters": [
+    {
+      "id": "char-480c9e95-c892-4178-b3f2-faec394603e3",
+      "name": "小满",
+      "createdAt": "2026-11-28T12:58:38.688Z",
+      "source": {
+        "imageAssetId": "55555555-5555-4555-8555-000000000001",
+        "description": "一个爱笑的女孩"
+      },
+      "card": {
+        "persona": "你是小满，喜欢猫。",
+        "greeting": "你来啦。",
+        "examples": [
+          {
+            "user": "在吗",
+            "reply": "在呀。"
+          }
+        ]
+      },
+      "portraitAssetId": "55555555-5555-4555-8555-000000000001",
+      "avatarAssetId": "55555555-5555-4555-8555-000000000002",
+      "clips": {
+        "idle": [],
+        "actions": []
+      },
+      "expressions": [
+        {
+          "mood": "happy"
+        }
+      ],
+      "voice": {
+        "referenceAssetId": "55555555-5555-4555-8555-000000000005"
+      },
+      "disclaimerAccepted": true,
+      "status": "ready",
+      "sources": [
+        {
+          "title": "角色设定",
+          "site": "本地"
+        }
+      ]
+    }
+  ],
+  "prefs": {
+    "char-480c9e95-c892-4178-b3f2-faec394603e3": {
+      "useWake": true,
+      "wakeWords": [
+        "小满",
+        "你好小满"
+      ],
+      "wakeCustom": false,
+      "speak": true,
+      "permission": "confirm",
+      "userName": "",
+      "userProfile": "",
+      "greetings": true,
+      "persona": "gentle",
+      "customPersona": "",
+      "customActions": []
+    }
+  },
+  "defaultOutfits": {},
+  "defaultOutfitsDone": [
+    "char-480c9e95-c892-4178-b3f2-faec394603e3"
+  ],
+  "outfitLooks": {},
+  "candidates": {},
+  "clipJobs": []
+}

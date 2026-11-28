@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "items": [
+    {
+      "id": "c202fcb9-2d42-45dd-a0f7-18860a7406dc",
+      "kind": "profile",
+      "text": "用户喜欢冰咖啡",
+      "importance": 3,
+      "createdAt": "2026-11-28T10:00:00.000Z",
+      "updatedAt": "2026-11-28T10:00:00.000Z",
+      "via": "chat"
+    },
+    {
+      "id": "0fab151f-c5b8-45aa-b316-633b6af452c8",
+      "kind": "promise",
+      "text": "用户和TA约好周末看电影",
+      "importance": 2,
+      "createdAt": "2026-11-28T10:00:00.000Z",
+      "updatedAt": "2026-11-28T10:00:00.000Z",
+      "due": "2026-11-29",
+      "via": "chat"
+    },
+    {
+      "id": "e6a2630f-e3f4-40e8-bf7a-b15d27c3d018",
+      "kind": "diary",
+      "text": "用户和TA聊了周末的计划",
+      "importance": 2,
+      "createdAt": "2026-11-28T11:00:00.000Z",
+      "updatedAt": "2026-11-28T11:00:00.000Z",
+      "via": "chat"
+    }
+  ],
+  "pending": 0,
+  "greetings": {},
+  "enabled": true,
+  "receipts": true,
+  "introduced": false,
+  "notes": [
+    {
+      "id": "8becdc59-ff4f-4d28-9b3f-020701b4c8e4",
+      "at": 1795860000000,
+      "via": "chat",
+      "added": [
+        {
+          "id": "c202fcb9-2d42-45dd-a0f7-18860a7406dc",
+          "kind": "profile",
+          "text": "用户喜欢冰咖啡",
+          "importance": 3,
+          "createdAt": "2026-11-28T10:00:00.000Z",
+          "updatedAt": "2026-11-28T10:00:00.000Z",
+          "via": "chat"
+        },
+        {
+          "id": "0fab151f-c5b8-45aa-b316-633b6af452c8",
+          "kind": "promise",
+          "text": "用户和TA约好周末看电影",
+          "importance": 2,
+          "createdAt": "2026-11-28T10:00:00.000Z",
+          "updatedAt": "2026-11-28T10:00:00.000Z",
+          "due": "2026-11-29",
+          "via": "chat"
+        }
+      ],
+      "updated": [],
+      "removed": []
+    }
+  ],
+  "diaryUpTo": 1795863600000,
+  "relationship": "",
+  "tidiedOn": ""
+}

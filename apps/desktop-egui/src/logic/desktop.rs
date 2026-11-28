@@ -27,8 +27,25 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::assets::AssetService;
+use super::characters::{
+    BuiltinInfo, CharacterAppearanceArgs, CharacterDialogPort, CharacterDraftArgs,
+    CharacterEnsureDefaultsArgs, CharacterGenerationArgs, CharacterIdArgs, CharacterImageArgs,
+    CharacterImageUseArgs, CharacterImportArgs, CharacterLibrary, CharacterOutfitLookArgs,
+    CharacterPrefsArgs, CharacterSaveArgs, CharacterVoiceSaveArgs, DesktopOutfits, LibraryAssets,
+    NoCharacterDialog, MSG_REMOTE_UNAVAILABLE,
+};
+use super::chat::{
+    self as chat_logic, ChatSessionAppendArgs, ChatSessionAttachArgs, ChatSessionCharacterArgs,
+    ChatSessionListArgs, ChatSessionMessagesArgs,
+};
 use super::generation::{
     DefaultOutputImport, GenerationEvent, GenerationJob, GenerationProject, GenerationRuntime,
+};
+use super::memory::{
+    self as memory_logic, MemoryAddArgs, MemoryApplyArgs, MemoryCharacterArgs, MemoryDiaryArgs,
+    MemoryEditArgs, MemoryIdArgs, MemoryListArgs, MemoryOptionsArgs, MemoryOverviewArgs,
+    MemoryPinArgs, MemoryRelationshipArgs, MemoryRestoreArgs, MemorySearchArgs, MemoryStore,
+    MemoryTidyArgs, MemoryUndoArgs, MemoryUsedArgs, MemoryVectorsArgs, MemoryVectorsSaveArgs,
 };
 use super::playback::{MediaRuntime, PlaceholderVideoSurface, PlaybackController, SystemClock};
 use super::store::contracts::CODE_INVALID_REQUEST;
@@ -144,6 +161,37 @@ impl DesktopPlayback {
         let saved = store.save_desktop_state(&state)?;
         self.state = Some(saved.clone());
         Ok(saved)
+    }
+
+    /// 在桌面状态上读一次（首次调用先加载；不落盘）。
+    ///
+    /// 角色库（P6）的装扮端口用它与播放命令共享同一份缓存状态。
+    pub fn read_state<R>(
+        &mut self,
+        store: &Store,
+        read: impl FnOnce(&DesktopState) -> R,
+    ) -> Result<R, StoreError> {
+        self.init(store)?;
+        let state = self
+            .state
+            .as_ref()
+            .ok_or_else(|| StoreError::new(CODE_INVALID_REQUEST, "桌面状态尚未初始化"))?;
+        Ok(read(state))
+    }
+
+    /// 在桌面状态上改一次并提交（成功才落盘；返回归一化后的状态值）。
+    ///
+    /// 角色库（P6）的装扮增删走这里，避免与播放状态机的内存缓存分叉。
+    pub fn with_state<R>(
+        &mut self,
+        store: &Store,
+        change: impl FnOnce(&mut DesktopState) -> Result<R, StoreError>,
+    ) -> Result<R, StoreError> {
+        self.init(store)?;
+        let mut state = self.require_state()?;
+        let outcome = change(&mut state)?;
+        self.commit(store, state)?;
+        Ok(outcome)
     }
 
     /// `desktop.play`（`desktop-playback.ts:107-154`；不含媒体）：
@@ -1255,6 +1303,132 @@ pub enum Command {
     /// 取消生成任务。
     #[serde(rename = "generation.cancel")]
     GenerationCancel(GenerationCancelArgs),
+    /// 角色页状态（P6；Rust 侧补充，字段同 `CharactersState`）。
+    #[serde(rename = "character.snapshot")]
+    CharacterSnapshot,
+    /// 保存角色（P6）。
+    #[serde(rename = "character.save")]
+    CharacterSave(CharacterSaveArgs),
+    /// 删除角色（P6）。
+    #[serde(rename = "character.remove")]
+    CharacterRemove(CharacterIdArgs),
+    /// 切换当前角色（P6）。
+    #[serde(rename = "character.activate")]
+    CharacterActivate(CharacterIdArgs),
+    /// 导出 `.toochar`（P6）。
+    #[serde(rename = "character.export")]
+    CharacterExport(CharacterIdArgs),
+    /// 导入 `.toochar`（P6）。
+    #[serde(rename = "character.import")]
+    CharacterImport(CharacterImportArgs),
+    /// 改一个非当前角色的设置（P6）。
+    #[serde(rename = "character.prefs")]
+    CharacterPrefs(CharacterPrefsArgs),
+    /// 一套装扮的聊天形象（P6）。
+    #[serde(rename = "character.outfit.look")]
+    CharacterOutfitLook(CharacterOutfitLookArgs),
+    /// 保存声音参考录音（P6）。
+    #[serde(rename = "character.voice.save")]
+    CharacterVoiceSave(CharacterVoiceSaveArgs),
+    /// 使用一张生成图片（P6）。
+    #[serde(rename = "character.image.use")]
+    CharacterImageUse(CharacterImageUseArgs),
+    /// 给旧角色补默认装扮（P6，Rust 侧维护命令）。
+    #[serde(rename = "character.ensureDefaults")]
+    CharacterEnsureDefaults(CharacterEnsureDefaultsArgs),
+    /// 写人设（需要 LLM；P7 接线）。
+    #[serde(rename = "character.draft")]
+    CharacterDraft(CharacterDraftArgs),
+    /// 写外观（需要 LLM；P7 接线）。
+    #[serde(rename = "character.appearance")]
+    CharacterAppearance(CharacterAppearanceArgs),
+    /// 生成图片（需要本地生图；P7 接线）。
+    #[serde(rename = "character.image")]
+    CharacterImage(CharacterImageArgs),
+    /// 提交角色视频工程（需要 AI 创作；P7 接线）。
+    #[serde(rename = "character.generation")]
+    CharacterGeneration(CharacterGenerationArgs),
+    /// 最近会话（P6）。
+    #[serde(rename = "chat.session.list")]
+    ChatSessionList(ChatSessionListArgs),
+    /// 当前会话与最近一页（P6）。
+    #[serde(rename = "chat.session.get")]
+    ChatSessionGet(ChatSessionCharacterArgs),
+    /// 会话消息分页（P6）。
+    #[serde(rename = "chat.session.messages")]
+    ChatSessionMessages(ChatSessionMessagesArgs),
+    /// 追加本机显示层消息（P6）。
+    #[serde(rename = "chat.session.append")]
+    ChatSessionAppend(ChatSessionAppendArgs),
+    /// 回写 Pi 会话指针（P6）。
+    #[serde(rename = "chat.session.attach")]
+    ChatSessionAttach(ChatSessionAttachArgs),
+    /// 清空会话指针（P6）。
+    #[serde(rename = "chat.session.clear")]
+    ChatSessionClear(ChatSessionCharacterArgs),
+    /// 删除一个角色的会话文件（P6；角色删除时调用）。
+    #[serde(rename = "chat.session.forget")]
+    ChatSessionForget(ChatSessionCharacterArgs),
+    /// 记忆列表（P6）。
+    #[serde(rename = "memory.list")]
+    MemoryList(MemoryListArgs),
+    /// 聊天记忆状态（P6）。
+    #[serde(rename = "memory.overview")]
+    MemoryOverview(MemoryOverviewArgs),
+    /// 用户自己写一条（P6）。
+    #[serde(rename = "memory.add")]
+    MemoryAdd(MemoryAddArgs),
+    /// 改一条（P6）。
+    #[serde(rename = "memory.edit")]
+    MemoryEdit(MemoryEditArgs),
+    /// 删一条（P6）。
+    #[serde(rename = "memory.remove")]
+    MemoryRemove(MemoryIdArgs),
+    /// 放回刚删的一条（P6）。
+    #[serde(rename = "memory.restore")]
+    MemoryRestore(MemoryRestoreArgs),
+    /// 一定记住（P6）。
+    #[serde(rename = "memory.pin")]
+    MemoryPin(MemoryPinArgs),
+    /// 撤销一次「TA 记住了…」（P6）。
+    #[serde(rename = "memory.undo")]
+    MemoryUndo(MemoryUndoArgs),
+    /// 清空全部记忆（P6）。
+    #[serde(rename = "memory.clear")]
+    MemoryClear(MemoryCharacterArgs),
+    /// 删除角色的记忆文件（P6）。
+    #[serde(rename = "memory.forget")]
+    MemoryForget(MemoryCharacterArgs),
+    /// 记忆开关（P6）。
+    #[serde(rename = "memory.options")]
+    MemoryOptions(MemoryOptionsArgs),
+    /// TA 眼中的你（P6）。
+    #[serde(rename = "memory.relationship")]
+    MemoryRelationship(MemoryRelationshipArgs),
+    /// 应用侧车回顾结果（P6）。
+    #[serde(rename = "memory.apply")]
+    MemoryApply(MemoryApplyArgs),
+    /// 写一段日记 / 推进标记（P6）。
+    #[serde(rename = "memory.diary")]
+    MemoryDiary(MemoryDiaryArgs),
+    /// 应用每日整理（P6）。
+    #[serde(rename = "memory.tidy")]
+    MemoryTidy(MemoryTidyArgs),
+    /// 又一条用户消息（P6）。
+    #[serde(rename = "memory.counted")]
+    MemoryCounted(MemoryCharacterArgs),
+    /// 检索记忆（P6）。
+    #[serde(rename = "memory.search")]
+    MemorySearch(MemorySearchArgs),
+    /// 读向量缓存（P6）。
+    #[serde(rename = "memory.vectors")]
+    MemoryVectors(MemoryVectorsArgs),
+    /// 写向量缓存（P6）。
+    #[serde(rename = "memory.vectors.save")]
+    MemoryVectorsSave(MemoryVectorsSaveArgs),
+    /// 记下这次召回用到的记忆（P6）。
+    #[serde(rename = "memory.used")]
+    MemoryUsed(MemoryUsedArgs),
 }
 
 impl Command {
@@ -1343,6 +1517,71 @@ impl Command {
                 Ok(Command::GenerationGenerate(args!(GenerationStartArgs)))
             }
             "generation.cancel" => Ok(Command::GenerationCancel(args!(GenerationCancelArgs))),
+            "character.snapshot" => {
+                require_no_extra(&map, "character.snapshot")?;
+                Ok(Command::CharacterSnapshot)
+            }
+            "character.save" => Ok(Command::CharacterSave(args!(CharacterSaveArgs))),
+            "character.remove" => Ok(Command::CharacterRemove(args!(CharacterIdArgs))),
+            "character.activate" => Ok(Command::CharacterActivate(args!(CharacterIdArgs))),
+            "character.export" => Ok(Command::CharacterExport(args!(CharacterIdArgs))),
+            "character.import" => Ok(Command::CharacterImport(args!(CharacterImportArgs))),
+            "character.prefs" => Ok(Command::CharacterPrefs(args!(CharacterPrefsArgs))),
+            "character.outfit.look" => {
+                Ok(Command::CharacterOutfitLook(args!(CharacterOutfitLookArgs)))
+            }
+            "character.voice.save" => {
+                Ok(Command::CharacterVoiceSave(args!(CharacterVoiceSaveArgs)))
+            }
+            "character.image.use" => Ok(Command::CharacterImageUse(args!(CharacterImageUseArgs))),
+            "character.ensureDefaults" => {
+                require_no_extra(&map, "character.ensureDefaults")?;
+                Ok(Command::CharacterEnsureDefaults(
+                    CharacterEnsureDefaultsArgs {},
+                ))
+            }
+            "character.draft" => Ok(Command::CharacterDraft(args!(CharacterDraftArgs))),
+            "character.appearance" => {
+                Ok(Command::CharacterAppearance(args!(CharacterAppearanceArgs)))
+            }
+            "character.image" => Ok(Command::CharacterImage(args!(CharacterImageArgs))),
+            "character.generation" => {
+                Ok(Command::CharacterGeneration(args!(CharacterGenerationArgs)))
+            }
+            "chat.session.list" => {
+                require_no_extra(&map, "chat.session.list")?;
+                Ok(Command::ChatSessionList(ChatSessionListArgs {}))
+            }
+            "chat.session.get" => Ok(Command::ChatSessionGet(args!(ChatSessionCharacterArgs))),
+            "chat.session.messages" => {
+                Ok(Command::ChatSessionMessages(args!(ChatSessionMessagesArgs)))
+            }
+            "chat.session.append" => Ok(Command::ChatSessionAppend(args!(ChatSessionAppendArgs))),
+            "chat.session.attach" => Ok(Command::ChatSessionAttach(args!(ChatSessionAttachArgs))),
+            "chat.session.clear" => Ok(Command::ChatSessionClear(args!(ChatSessionCharacterArgs))),
+            "chat.session.forget" => {
+                Ok(Command::ChatSessionForget(args!(ChatSessionCharacterArgs)))
+            }
+            "memory.list" => Ok(Command::MemoryList(args!(MemoryListArgs))),
+            "memory.overview" => Ok(Command::MemoryOverview(args!(MemoryOverviewArgs))),
+            "memory.add" => Ok(Command::MemoryAdd(args!(MemoryAddArgs))),
+            "memory.edit" => Ok(Command::MemoryEdit(args!(MemoryEditArgs))),
+            "memory.remove" => Ok(Command::MemoryRemove(args!(MemoryIdArgs))),
+            "memory.restore" => Ok(Command::MemoryRestore(args!(MemoryRestoreArgs))),
+            "memory.pin" => Ok(Command::MemoryPin(args!(MemoryPinArgs))),
+            "memory.undo" => Ok(Command::MemoryUndo(args!(MemoryUndoArgs))),
+            "memory.clear" => Ok(Command::MemoryClear(args!(MemoryCharacterArgs))),
+            "memory.forget" => Ok(Command::MemoryForget(args!(MemoryCharacterArgs))),
+            "memory.options" => Ok(Command::MemoryOptions(args!(MemoryOptionsArgs))),
+            "memory.relationship" => Ok(Command::MemoryRelationship(args!(MemoryRelationshipArgs))),
+            "memory.apply" => Ok(Command::MemoryApply(args!(MemoryApplyArgs))),
+            "memory.diary" => Ok(Command::MemoryDiary(args!(MemoryDiaryArgs))),
+            "memory.tidy" => Ok(Command::MemoryTidy(args!(MemoryTidyArgs))),
+            "memory.counted" => Ok(Command::MemoryCounted(args!(MemoryCharacterArgs))),
+            "memory.search" => Ok(Command::MemorySearch(args!(MemorySearchArgs))),
+            "memory.vectors" => Ok(Command::MemoryVectors(args!(MemoryVectorsArgs))),
+            "memory.vectors.save" => Ok(Command::MemoryVectorsSave(args!(MemoryVectorsSaveArgs))),
+            "memory.used" => Ok(Command::MemoryUsed(args!(MemoryUsedArgs))),
             other => Err(invalid_request(&format!("不支持的命令 {other}"))),
         }
     }
@@ -1414,6 +1653,14 @@ pub struct Application {
     package_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// 同一时间只允许一个作品包操作。
     package_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// 用户角色库（P6）。
+    characters: CharacterLibrary,
+    /// 角色长期记忆（P6，`<data>/tuling/memory`）。
+    memory: MemoryStore,
+    /// 聊天会话根（P6，`<data>/tuling`；Pi 正文在 `agent/sessions`）。
+    chat_root: std::path::PathBuf,
+    /// 角色包文件对话框端口（窗口层实现，默认不弹）。
+    character_dialog: std::sync::Arc<dyn CharacterDialogPort>,
 }
 
 impl Application {
@@ -1425,15 +1672,7 @@ impl Application {
     /// 按显式选项打开（无媒体宿主）。
     pub fn open_with(root: impl AsRef<Path>, options: StoreOptions) -> Result<Self, StoreError> {
         let store = Store::open_with(root, options)?;
-        let generation = GenerationRuntime::for_data_dir(store.root());
-        Ok(Self {
-            store,
-            playback: PlaybackController::state_only(),
-            generation,
-            package_port: std::sync::Arc::new(NoDialogPackagePort),
-            package_cancel: Default::default(),
-            package_busy: Default::default(),
-        })
+        Ok(Self::with_playback(store, PlaybackController::state_only()))
     }
 
     /// 打开数据根并接线真实媒体宿主（Lively 壁纸 + 原生运行器；P4a）。
@@ -1467,6 +1706,9 @@ impl Application {
     /// 用现成 Store + 播放命令层构造（测试注入假宿主）。
     pub fn with_playback(store: Store, playback: PlaybackController) -> Self {
         let generation = GenerationRuntime::for_data_dir(store.root());
+        let characters = CharacterLibrary::new(store.root().join("characters"));
+        let memory = MemoryStore::new(store.root().join("tuling").join("memory"));
+        let chat_root = store.root().join("tuling");
         Self {
             store,
             playback,
@@ -1474,7 +1716,88 @@ impl Application {
             package_port: std::sync::Arc::new(NoDialogPackagePort),
             package_cancel: Default::default(),
             package_busy: Default::default(),
+            characters,
+            memory,
+            chat_root,
+            character_dialog: std::sync::Arc::new(NoCharacterDialog),
         }
+    }
+
+    /// 注入角色包文件对话框端口（窗口层 / 测试假端口）。
+    pub fn with_character_dialog(mut self, port: std::sync::Arc<dyn CharacterDialogPort>) -> Self {
+        self.character_dialog = port;
+        self
+    }
+
+    /// 替换角色包文件对话框端口。
+    pub fn set_character_dialog(&mut self, port: std::sync::Arc<dyn CharacterDialogPort>) {
+        self.character_dialog = port;
+    }
+
+    /// 角色库（测试/诊断）。
+    pub fn characters(&self) -> &CharacterLibrary {
+        &self.characters
+    }
+
+    /// 角色记忆（测试/诊断）。
+    pub fn memory(&self) -> &MemoryStore {
+        &self.memory
+    }
+
+    /// 聊天会话根（`<data>/tuling`）。
+    pub fn chat_root(&self) -> &Path {
+        &self.chat_root
+    }
+
+    /// 命令里可省略的角色 id → 实际角色（缺省 = 当前角色，图零零兜底）。
+    fn resolve_character(&self, argument: Option<&str>) -> Result<String, StoreError> {
+        if let Some(id) = argument {
+            super::characters::require_character_id(id)?;
+            return Ok(id.to_string());
+        }
+        Ok(self
+            .characters
+            .active()?
+            .map(|character| character.id)
+            .unwrap_or_else(|| super::characters::BUILTIN_CHARACTER.to_string()))
+    }
+
+    /// 角色页状态（`character.snapshot`）。
+    fn character_snapshot(&mut self) -> Result<super::characters::CharactersState, StoreError> {
+        let backup = super::characters::BackupSpec {
+            files: vec![self.store.root().join("tuling").join("settings.json")],
+            states: vec![(
+                "desktop".to_string(),
+                serde_json::to_value(self.store.desktop_state()?)
+                    .map_err(StoreError::invalid_data)?,
+            )],
+        };
+        let Application {
+            store,
+            playback,
+            characters,
+            ..
+        } = self;
+        let data = characters.load_with_backup(&backup)?;
+        let assets = LibraryAssets::new(store);
+        let mut outfits = DesktopOutfits {
+            store,
+            playback: playback.machine_mut(),
+        };
+        characters.snapshot(&data, &assets, &mut outfits, &BuiltinInfo::visible())
+    }
+
+    /// 角色名表（最近会话标题用）。
+    fn character_names(&self) -> Result<std::collections::BTreeMap<String, String>, StoreError> {
+        let mut names = std::collections::BTreeMap::new();
+        names.insert(
+            super::characters::BUILTIN_CHARACTER.to_string(),
+            "图零零".to_string(),
+        );
+        for character in self.characters.load()?.characters {
+            names.insert(character.id, character.name);
+        }
+        Ok(names)
     }
 
     /// 注入生成服务（测试用假后端）。
@@ -1699,6 +2022,27 @@ impl Application {
             }
             Command::AssetsDelete(args) => {
                 require_uuid(&args.id, "id")?;
+                // P6：角色/聊天形象还在用的素材不能删（与 `application.ts:204` 同文案）。
+                let character_names = {
+                    let Application {
+                        store,
+                        playback,
+                        characters,
+                        ..
+                    } = self;
+                    let data = characters.load()?;
+                    let mut outfits = DesktopOutfits {
+                        store,
+                        playback: playback.machine_mut(),
+                    };
+                    characters.used_by(&data, &mut outfits, &args.id)?
+                };
+                if let Some(name) = character_names.first() {
+                    return Err(StoreError::new(
+                        "asset_in_use",
+                        format!("角色“{name}”正在使用这个素材，请先在角色页更换"),
+                    ));
+                }
                 AssetService::new(&self.store).delete(&args.id)?;
                 Ok(Value::Null)
             }
@@ -1746,6 +2090,423 @@ impl Application {
                 require_uuid(&args.job_id, "jobId")?;
                 let job = self.generation.cancel(&self.store, &args.job_id)?;
                 Ok(serde_json::to_value(job).map_err(StoreError::invalid_data)?)
+            }
+            Command::CharacterSnapshot => Ok(serde_json::to_value(self.character_snapshot()?)
+                .map_err(StoreError::invalid_data)?),
+            Command::CharacterSave(args) => {
+                let character = self.characters.save(&args.character, &self.store)?;
+                Ok(serde_json::json!({ "id": character.id }))
+            }
+            Command::CharacterRemove(args) => {
+                let Application {
+                    store,
+                    playback,
+                    characters,
+                    chat_root,
+                    memory,
+                    ..
+                } = self;
+                let removed = {
+                    let mut outfits = DesktopOutfits {
+                        store,
+                        playback: playback.machine_mut(),
+                    };
+                    characters.remove(store, &mut outfits, &args.id)?
+                };
+                if let Some(removed) = removed {
+                    chat_logic::forget_character(chat_root, &removed.character.id)?;
+                    memory.forget(&removed.character.id)?;
+                }
+                Ok(Value::Null)
+            }
+            Command::CharacterActivate(args) => {
+                self.characters.activate(&args.id)?;
+                Ok(Value::Null)
+            }
+            Command::CharacterExport(args) => {
+                let Application {
+                    store,
+                    playback,
+                    characters,
+                    character_dialog,
+                    ..
+                } = self;
+                let outcome = {
+                    let mut outfits = DesktopOutfits {
+                        store,
+                        playback: playback.machine_mut(),
+                    };
+                    super::characters::export_character(
+                        characters,
+                        store,
+                        &mut outfits,
+                        character_dialog.as_ref(),
+                        &args.id,
+                    )?
+                };
+                Ok(outcome.to_json())
+            }
+            Command::CharacterImport(args) => {
+                if let Some(paths) = &args.paths {
+                    if paths.len() > 10 {
+                        return Err(invalid_request("最多一次导入 10 个角色包"));
+                    }
+                    for path in paths {
+                        let length = path.chars().count();
+                        if !(3..=1024).contains(&length) {
+                            return Err(invalid_request("角色包路径长度需在 3–1024 之间"));
+                        }
+                    }
+                }
+                let Application {
+                    store,
+                    playback,
+                    characters,
+                    character_dialog,
+                    ..
+                } = self;
+                let added = {
+                    let mut outfits = DesktopOutfits {
+                        store,
+                        playback: playback.machine_mut(),
+                    };
+                    super::characters::import_characters(
+                        characters,
+                        store,
+                        &mut outfits,
+                        character_dialog.as_ref(),
+                        args.paths.as_deref(),
+                    )?
+                };
+                Ok(serde_json::json!({ "added": added }))
+            }
+            Command::CharacterPrefs(args) => {
+                self.characters.update_prefs(&args.id, &args.prefs)?;
+                Ok(Value::Null)
+            }
+            Command::CharacterOutfitLook(args) => {
+                let Application {
+                    store,
+                    playback,
+                    characters,
+                    ..
+                } = self;
+                let assets = LibraryAssets::new(store);
+                let mut outfits = DesktopOutfits {
+                    store,
+                    playback: playback.machine_mut(),
+                };
+                characters.outfit_look(
+                    &args.id,
+                    &args.outfit_id,
+                    &args.look,
+                    &mut outfits,
+                    &BuiltinInfo::visible(),
+                    &assets,
+                )?;
+                Ok(Value::Null)
+            }
+            Command::CharacterVoiceSave(args) => {
+                if !args.consent {
+                    return Err(invalid_request(
+                        "请先确认这是你的声音，或已获得说话人的同意",
+                    ));
+                }
+                let name = trim(&args.name);
+                if name.is_empty() || name.chars().count() > 60 {
+                    return Err(invalid_request("录音名需为 1–60 个字符"));
+                }
+                if args.wav.chars().count() < 100 || args.wav.chars().count() > 4_000_000 {
+                    return Err(invalid_request("录音数据需为 100 B–4 MB 的 base64"));
+                }
+                let wav = super::characters::decode_base64(&args.wav)
+                    .ok_or_else(|| invalid_request("录音数据不正确"))?;
+                let result = self
+                    .characters
+                    .voice_save(&self.store, &args.id, &wav, name)?;
+                Ok(serde_json::json!({
+                    "assetId": result.asset_id,
+                    "seconds": result.seconds,
+                }))
+            }
+            Command::CharacterImageUse(args) => {
+                let Application {
+                    store,
+                    playback,
+                    characters,
+                    ..
+                } = self;
+                let mut outfits = DesktopOutfits {
+                    store,
+                    playback: playback.machine_mut(),
+                };
+                characters.image_use(
+                    store,
+                    &mut outfits,
+                    &args.id,
+                    args.kind.as_str(),
+                    &args.asset_id,
+                )?;
+                Ok(Value::Null)
+            }
+            Command::CharacterEnsureDefaults(_) => {
+                let Application {
+                    store,
+                    playback,
+                    characters,
+                    ..
+                } = self;
+                let made = {
+                    let mut outfits = DesktopOutfits {
+                        store,
+                        playback: playback.machine_mut(),
+                    };
+                    characters.ensure_default_outfits(store, &mut outfits)?
+                };
+                Ok(serde_json::json!({ "made": made }))
+            }
+            Command::CharacterDraft(_)
+            | Command::CharacterAppearance(_)
+            | Command::CharacterImage(_)
+            | Command::CharacterGeneration(_) => {
+                Err(super::characters::unavailable(MSG_REMOTE_UNAVAILABLE))
+            }
+            Command::ChatSessionList(_) => {
+                let names = self.character_names()?;
+                Ok(
+                    serde_json::to_value(chat_logic::recent_sessions(&self.chat_root, &names)?)
+                        .map_err(StoreError::invalid_data)?,
+                )
+            }
+            Command::ChatSessionGet(args) => {
+                let character = self.resolve_character(args.character_id.as_deref())?;
+                let session = chat_logic::read_session_id(&self.chat_root, Some(&character))?;
+                Ok(serde_json::to_value(chat_logic::session_state(
+                    &self.chat_root,
+                    Some(&character),
+                    session,
+                    chat_logic::DEFAULT_PAGE_LIMIT,
+                )?)
+                .map_err(StoreError::invalid_data)?)
+            }
+            Command::ChatSessionMessages(args) => {
+                let character = self.resolve_character(args.character_id.as_deref())?;
+                let session = match &args.session_id {
+                    Some(session) => {
+                        chat_logic::validate_session_id(session)?;
+                        Some(session.clone())
+                    }
+                    None => chat_logic::read_session_id(&self.chat_root, Some(&character))?,
+                };
+                let messages =
+                    chat_logic::history(&self.chat_root, Some(&character), session.as_deref())?;
+                let offset = args.offset.unwrap_or(0);
+                let limit = args.limit.unwrap_or(chat_logic::DEFAULT_PAGE_LIMIT);
+                Ok(
+                    serde_json::to_value(chat_logic::page(&messages, offset, limit))
+                        .map_err(StoreError::invalid_data)?,
+                )
+            }
+            Command::ChatSessionAppend(args) => {
+                let character = self.resolve_character(args.character_id.as_deref())?;
+                let message = chat_logic::message_from_input(&args.message);
+                let stored = chat_logic::append_message(
+                    &self.chat_root,
+                    &chat_logic::character_key(Some(&character)),
+                    &message,
+                )?;
+                Ok(serde_json::to_value(stored).map_err(StoreError::invalid_data)?)
+            }
+            Command::ChatSessionAttach(args) => {
+                let character = self.resolve_character(args.character_id.as_deref())?;
+                chat_logic::write_session_id(&self.chat_root, Some(&character), &args.session_id)?;
+                Ok(Value::Null)
+            }
+            Command::ChatSessionClear(args) => {
+                let character = self.resolve_character(args.character_id.as_deref())?;
+                chat_logic::clear_session(&self.chat_root, Some(&character))?;
+                Ok(Value::Null)
+            }
+            Command::ChatSessionForget(args) => {
+                let character = self.resolve_character(args.character_id.as_deref())?;
+                if character == super::characters::BUILTIN_CHARACTER {
+                    return Err(invalid_request("内置角色不能删除"));
+                }
+                chat_logic::forget_character(&self.chat_root, &character)?;
+                Ok(Value::Null)
+            }
+            Command::MemoryList(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let mut items = self.memory.list(&character)?;
+                items.sort_by(|left, right| right.updated_at.cmp(&left.updated_at));
+                let memories: Vec<memory_logic::TulingMemory> =
+                    items.iter().map(memory_logic::memory_view).collect();
+                let relationship = memory_logic::for_user(&self.memory.relationship(&character)?);
+                Ok(serde_json::json!({
+                    "memories": memories,
+                    "relationship": relationship,
+                }))
+            }
+            Command::MemoryOverview(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let overview = self.memory.overview(&character, args.since)?;
+                let notes = memory_logic::notes_view(&overview);
+                Ok(serde_json::json!({
+                    "count": overview.count,
+                    "enabled": overview.enabled,
+                    "receipts": overview.receipts,
+                    "introduced": overview.introduced,
+                    "intro": overview.enabled && !overview.introduced,
+                    "notes": notes,
+                }))
+            }
+            Command::MemoryAdd(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let now = memory_logic::Moment::now();
+                let added = self.memory.add(&character, &args.text, &now)?;
+                Ok(match added {
+                    Some(memory) => serde_json::to_value(memory_logic::memory_view(&memory))
+                        .map_err(StoreError::invalid_data)?,
+                    None => Value::Null,
+                })
+            }
+            Command::MemoryEdit(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let changed = self.memory.edit(&character, &args.id, &args.text)?;
+                Ok(serde_json::json!({ "changed": changed }))
+            }
+            Command::MemoryRemove(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                require_uuid(&args.id, "id")?;
+                let removed = self.memory.remove(&character, &args.id)?;
+                Ok(serde_json::json!({ "memory": removed }))
+            }
+            Command::MemoryRestore(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                self.memory.restore(&character, &args.memory)?;
+                Ok(Value::Null)
+            }
+            Command::MemoryPin(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                require_uuid(&args.id, "id")?;
+                let changed = self.memory.pin(&character, &args.id, args.pinned)?;
+                Ok(serde_json::json!({ "changed": changed }))
+            }
+            Command::MemoryUndo(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                require_uuid(&args.note, "note")?;
+                let changed = self.memory.undo(&character, &args.note)?;
+                Ok(serde_json::json!({ "changed": changed }))
+            }
+            Command::MemoryClear(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                self.memory.clear(&character)?;
+                Ok(Value::Null)
+            }
+            Command::MemoryForget(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                self.memory.forget(&character)?;
+                Ok(Value::Null)
+            }
+            Command::MemoryOptions(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                if args.introduced == Some(false) {
+                    return Err(invalid_request("introduced 只接受 true"));
+                }
+                self.memory.configure(
+                    &character,
+                    &memory_logic::MemoryOptions {
+                        enabled: args.enabled,
+                        receipts: args.receipts,
+                        introduced: args.introduced,
+                    },
+                )?;
+                Ok(serde_json::to_value(self.memory.options(&character)?)
+                    .map_err(StoreError::invalid_data)?)
+            }
+            Command::MemoryRelationship(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let stored = memory_logic::from_user(args.text.trim());
+                self.memory.set_relationship(&character, &stored)?;
+                Ok(serde_json::json!({
+                    "relationship": memory_logic::for_user(&self.memory.relationship(&character)?),
+                }))
+            }
+            Command::MemoryApply(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let mut ops = args.ops.clone();
+                memory_logic::normalize_ops(&mut ops)?;
+                let via = args.via.unwrap_or(memory_logic::MemoryVia::Chat);
+                let now = match args.at {
+                    Some(millis) => memory_logic::Moment::from_millis(millis),
+                    None => memory_logic::Moment::now(),
+                };
+                let note = self
+                    .memory
+                    .apply(&character, &ops, &args.refs, via, &now, args.quiet)?;
+                Ok(serde_json::json!({ "note": note }))
+            }
+            Command::MemoryDiary(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                self.memory
+                    .add_diary(&character, args.text.as_deref(), args.until)?;
+                Ok(serde_json::json!({
+                    "diaryUpTo": self.memory.diary_up_to(&character)?,
+                }))
+            }
+            Command::MemoryTidy(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let mut ops = args.ops.clone();
+                memory_logic::normalize_ops(&mut ops)?;
+                let today = args.today.clone().unwrap_or_else(memory_logic::day_of);
+                let changed =
+                    self.memory
+                        .tidy(&character, &ops, &args.refs, &args.relationship, &today)?;
+                Ok(serde_json::json!({ "changed": changed }))
+            }
+            Command::MemoryCounted(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let due = self.memory.counted(&character)?;
+                Ok(serde_json::json!({ "due": due }))
+            }
+            Command::MemorySearch(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let items = self.memory.list(&character)?;
+                let query = memory_logic::MemoryQuery {
+                    kinds: args.kinds.clone(),
+                    via: args.via,
+                    pinned: args.pinned,
+                    query: args.query.clone(),
+                    limit: args.limit,
+                };
+                let found: Vec<memory_logic::TulingMemory> = memory_logic::search(&items, &query)
+                    .iter()
+                    .map(memory_logic::memory_view)
+                    .collect();
+                Ok(serde_json::to_value(found).map_err(StoreError::invalid_data)?)
+            }
+            Command::MemoryVectors(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                let items = self.memory.vectors(&character, &args.model)?;
+                Ok(serde_json::json!({ "model": args.model, "items": items }))
+            }
+            Command::MemoryVectorsSave(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                self.memory
+                    .save_vectors(&character, &args.model, &args.items)?;
+                Ok(Value::Null)
+            }
+            Command::MemoryUsed(args) => {
+                let character = self.resolve_character(args.character.as_deref())?;
+                for id in &args.ids {
+                    require_uuid(id, "ids")?;
+                }
+                self.memory.used(
+                    &character,
+                    &args.ids,
+                    &memory_logic::iso_from_millis(memory_logic::now_ms()),
+                )?;
+                Ok(Value::Null)
             }
         }
     }

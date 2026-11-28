@@ -1,0 +1,99 @@
+{
+  "generatedBy": "node --experimental-transform-types tools/p6-fixtures.mjs（character-prompt.ts）",
+  "builtinSession": "123e4567-e89b-42d3-a456-426614174000",
+  "characterSession": "223e4567-e89b-42d3-a456-426614174000",
+  "characterId": "char-323e4567-e89b-42d3-a456-426614174000",
+  "builtin": {
+    "messages": [
+      {
+        "role": "user",
+        "text": "你好呀",
+        "at": 1795860001000
+      },
+      {
+        "role": "assistant",
+        "text": "你好！",
+        "at": 1795860002000
+      },
+      {
+        "role": "user",
+        "text": "再说说",
+        "at": 1795860003000
+      },
+      {
+        "role": "assistant",
+        "text": "好啊。",
+        "at": 1795860004000
+      }
+    ],
+    "merged": [
+      {
+        "role": "user",
+        "text": "你好呀",
+        "at": 1795860001000
+      },
+      {
+        "role": "assistant",
+        "text": "你好！",
+        "at": 1795860002000
+      },
+      {
+        "role": "user",
+        "text": "再说说",
+        "at": 1795860003000
+      },
+      {
+        "role": "assistant",
+        "text": "好啊。",
+        "at": 1795860004000
+      },
+      {
+        "id": "32323232-3232-4232-8232-323232323232",
+        "role": "assistant",
+        "text": "这是本机回执",
+        "at": 1795860004500
+      }
+    ],
+    "page": {
+      "offset": 1,
+      "limit": 2,
+      "texts": [
+        "你好！",
+        "再说说"
+      ]
+    },
+    "recentLastTexts": [
+      "你好呀",
+      "你好！",
+      "再说说",
+      "好啊。",
+      "这是本机回执"
+    ]
+  },
+  "character": {
+    "messages": [
+      {
+        "role": "user",
+        "text": "第二段对话开始",
+        "at": 1795863601000
+      }
+    ],
+    "appended": [
+      {
+        "role": "user",
+        "text": "角色自己的一条",
+        "at": 1795863602000
+      }
+    ]
+  },
+  "helpers": {
+    "timeStamp": "[现在 2026年11月28日 周六 18:00] ",
+    "withoutTimeStamp": "你好",
+    "withoutExpressionTags": "你好",
+    "withoutPartialTag": "你好",
+    "sentenceExpression": {
+      "mood": "angry",
+      "text": "别这样"
+    }
+  }
+}

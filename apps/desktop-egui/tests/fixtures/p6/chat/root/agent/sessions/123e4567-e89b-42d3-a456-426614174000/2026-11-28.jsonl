@@ -1,0 +1,7 @@
+{"type":"session","version":3,"timestamp":"2026-11-28T10:00:00.000Z","id":"123e4567-e89b-42d3-a456-426614174000","cwd":"C:/"}
+{"type":"message","id":"e1","parentId":null,"timestamp":"2026-11-28T10:00:01.000Z","message":{"role":"user","content":"[现在 2026年11月28日 周六 18:00] 你好呀","timestamp":1795860001000}}
+{"type":"message","id":"e2","parentId":"e1","timestamp":"2026-11-28T10:00:02.000Z","message":{"role":"assistant","content":"【开心】你好！","timestamp":1795860002000}}
+{"type":"message","id":"e3","parentId":"e2","timestamp":"2026-11-28T10:00:03.000Z","message":{"role":"user","content":"[相关经历：用户喜欢猫] [上一段对话：聊了猫] 再说说","timestamp":1795860003000}}
+{"type":"message","id":"e4","parentId":"e3","timestamp":"2026-11-28T10:00:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"【思考】好啊。"},{"type":"toolCall","name":"x"}],"timestamp":1795860004000}}
+{"type":"model_change","id":"e5","parentId":"e4","timestamp":"2026-11-28T10:00:05.000Z"}
+not json

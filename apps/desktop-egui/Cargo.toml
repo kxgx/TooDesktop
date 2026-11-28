@@ -36,6 +36,10 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
+# P6 角色/记忆/聊天：与 TS 正则逐条对齐（Unicode `\p{P}`/`\p{S}` 二字符词、
+# `\p{Script=Han}` 唤醒词、时间戳/表情标记剥离）。regex 已在依赖图里，不引入新版本。
+regex = "1"
+
 # 核心 Store（P2）：rusqlite `bundled` 静态链入 SQLite（无额外 DLL），
 # 文件格式与 Electron `node:sqlite` 完全一致（同一 too-desktop.sqlite）。
 rusqlite = { version = "0.32.1", features = ["bundled"] }

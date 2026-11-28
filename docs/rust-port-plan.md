@@ -581,6 +581,23 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 
 ### P6 — 角色、记忆与聊天域（Pi 仍留 Node）
 
+> **状态（logic-p6，2026-11-28）**：P6 的**数据与状态层**（角色库/记忆/聊天持久化/命令接线）
+> ✅；对话回合、AI 写人设/生图/视频工程仍在 Node 侧车（P7）。详见
+> `docs/p6-characters-chat-report.md`。
+
+| P6 交付 | 状态 |
+|---|---|
+| `logic/characters.rs`：`characters.v2.json` 严格 schema/默认值/上限、CRUD、每角色设置、聊天形象、默认装扮、素材/声音校验、v1→v2 迁移 + `backup-r027`、坏文件改名 | ✅（6 单测 + 3 集成用例） |
+| `logic/characters/package.rs`：`.toochar` ZIP 导入/导出（v1/v2 清单、deflate/stored 同 yazl、4 GiB/条目、500 条目、50 装扮、400 媒体、流式写盘、id 重映射、同名「（导入）」） | ✅（导出/导入往返 + TS 真实导出包导入） |
+| 头像/立绘关联 `assets` 表；`assets.delete` 角色占用拒绝（文案同 `application.ts:204`） | ✅（种类/时长校验 + `asset_in_use`） |
+| `logic/memory.rs`：`memory/<character>.json` v1/v2 迁移、300 条裁剪、notes 7 天/20 条、pending、日记标记、开关/来源过滤、向量缓存；提示词/解析/召回与 TS 逐字/逐值一致 | ✅（16 单测 + 4 集成；黄金 fixture 由 TS 生成） |
+| `logic/chat.rs`：`session*.json` 指针、Pi 正文只读解析（时间戳/表情标记剥离）、显示层消息追加、合并去重、分页、最近会话、清空/删除 | ✅（6 单测 + 3 集成；Pi 正文不双写） |
+| 命令：`character.*`、`chat.session.*`、`memory.*` 进入 `Application`；LLM/生图四个命令返回明确 `unavailable` | ✅（strict 参数 + 全链路命令用例） |
+| 互读证据：zod 校验 16 例、真实库只读副本、TS 写出的 `characters.v2.json`/记忆文件逐字节回写、TS `.toochar` 导入、Pi 正文/剥离规则 fixture | ✅（`tools/p6-fixtures.mjs` 直接 import 真 TS 模块；测试不 spawn） |
+| 测试/格式 | ✅ 默认测试不 spawn；P6 新增 38 用例；`cargo fmt --check` 0 diff；全树 `cargo test` 全绿 |
+| 像素 | ✅ `--skia-card` 912；10 屏离屏与既有基线逐项相同（见报告 §6.3） |
+| 未做 | Node 侧车的 `character.draft/appearance/image/generation`、`tuling/settings.json` 迁移与 DPAPI、`character-prompt`/`tuling-persona` 生成侧、完整角色目录/衣橱、TulingChat 回合编排、Pi 元数据会话列表、非 WAV 音频探测、`Snapshot`/UI 接线 |
+
 | 项 | 内容 |
 |---|---|
 | 服务 | `CharacterLibrary`（含 `.toochar` ZIP）、`CharacterMemory`、`CharacterPrefs/Prompt`、角色目录、图零零 settings；聊天回合由 Node 侧车（Pi + 语音）执行，Rust 做状态/持久化/UI |

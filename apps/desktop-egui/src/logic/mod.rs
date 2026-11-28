@@ -12,6 +12,8 @@
 
 pub mod archive;
 pub mod assets;
+pub mod characters;
+pub mod chat;
 pub mod core;
 pub mod desktop;
 pub mod editing;
@@ -19,6 +21,7 @@ pub mod events;
 pub mod generation;
 pub mod lively;
 pub mod media;
+pub mod memory;
 pub mod models;
 pub mod native;
 pub mod playback;

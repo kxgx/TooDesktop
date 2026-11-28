@@ -2713,6 +2713,7 @@ dependencies = [
  "embed-resource",
  "image",
  "raw-window-handle",
+ "regex",
  "rusqlite",
  "rustybuzz",
  "serde",

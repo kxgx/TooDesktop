@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "active": "tuling",
+  "characters": [],
+  "prefs": {
+    "tuling": {
+      "useWake": true,
+      "wakeWords": [
+        "图零零",
+        "你好图零零"
+      ],
+      "wakeCustom": false,
+      "speak": true,
+      "permission": "confirm",
+      "userName": "",
+      "userProfile": "",
+      "greetings": true,
+      "persona": "tuling",
+      "customPersona": "",
+      "customActions": []
+    }
+  },
+  "defaultOutfits": {},
+  "defaultOutfitsDone": [],
+  "outfitLooks": {},
+  "candidates": {},
+  "clipJobs": []
+}
