@@ -23,7 +23,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
-use too_desktop_egui::{capture, events_demo, mem_profile, overlay_demo, screens, theme};
+use too_desktop_egui::{capture, events_demo, mem_profile, overlay_demo, screens, theme, tray};
 
 /// 品牌图标（窗口 / 任务栏），原版 PNG 直引仓库 resources/branding/。
 mod icon;
@@ -41,6 +41,7 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   too-desktop-egui --media-bench <文件>       无窗口解码基准（JSON 输出）
   too-desktop-egui --overlay-demo <视频>      透明覆盖窗口播放 alpha 视频（桌面合成）
   too-desktop-egui --events-demo              从 Store revisions 读一场已发布演出并跑完整时间线
+  too-desktop-egui --tray-icon-parity <out.txt> 托盘图标一致性数值（LoadImageW/ExtractIconExW → pxdiff）
   too-desktop-egui --list-screens
 
 选项:
@@ -74,6 +75,7 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --events-demo-exit-secs <秒> 事件演示上限（缺省演出时长 + 0.5 s）
   --events-demo-shot <png> 运行中途截桌面合成图
   --events-demo-control-desktop 真正最小化/恢复其它应用窗口（缺省只记录）
+  --tray-icon-parity <out.txt> 从 TooDesktop.ico 提取 16/32 帧与品牌 PNG 做 pxdiff，写数值报告
   --list-screens         列出全部屏幕 id
   --help, -h             显示本帮助
 
@@ -117,6 +119,7 @@ struct Cli {
     events_demo_exit_secs: Option<f64>,
     events_demo_shot: Option<PathBuf>,
     events_demo_control_desktop: bool,
+    tray_icon_parity: Option<PathBuf>,
 }
 
 fn parse_cli(args: &[String]) -> Result<Cli, String> {
@@ -330,6 +333,12 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                 ));
             }
             "--events-demo-control-desktop" => cli.events_demo_control_desktop = true,
+            "--tray-icon-parity" => {
+                i += 1;
+                cli.tray_icon_parity = Some(PathBuf::from(
+                    args.get(i).ok_or("--tray-icon-parity 需要输出 txt 路径")?,
+                ));
+            }
             "--list-screens" => cli.list_screens = true,
             "--help" | "-h" => cli.help = true,
             other => return Err(format!("未知参数: {other}\n{USAGE}")),
@@ -445,6 +454,16 @@ struct ShellApp {
     theme_base_dir: Option<PathBuf>,
     /// 主题字体是否已加载（默认 false：开发面板打开前不加载 16.5 MiB 的全量 CJK 字体）。
     theme_fonts_loaded: bool,
+    /// 系统托盘（仅交互模式；截图模式 / 创建失败为 None）。
+    tray: Option<tray::Tray>,
+    /// 交互模式下首帧再创建托盘：eframe 的创建回调发生在窗口初始化期间，而
+    /// tray-icon 文档要求 winit 在 `StartCause::Init` 之后创建；首帧时事件循环
+    /// 已在跑、消息泵可用，事件处理器能拿到点击/菜单事件。
+    tray_pending: bool,
+    /// 托盘创建约 500ms 后自检一次通知区域注册状态（失败时给出可诊断的告警）。
+    tray_check_at: Option<std::time::Instant>,
+    /// 退出状态已保存（托盘「退出」与窗口关闭共用，幂等）。
+    exit_state_saved: bool,
 }
 
 impl ShellApp {
@@ -517,9 +536,68 @@ impl ShellApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
             }
             ShellHit::Window(WindowControl::Close) => {
+                // 顶栏关闭键与 Esc 一样是「应用内请求关闭」：先走保存点再关窗，
+                // 不依赖 eframe 是否会为 close_requested 再跑一帧。
+                self.save_required_state();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
+    }
+
+    /// 取出托盘命令并执行（`logic` 每帧调用；窗口最小化/隐藏时 eframe 只跑
+    /// `logic` 不跑 `ui`，在这里处理才能保证「左键恢复」生效）。
+    fn drain_tray(&mut self, ctx: &egui::Context) {
+        let Some(tray) = &self.tray else {
+            return;
+        };
+        let actions = tray.drain();
+        for action in actions {
+            self.apply_tray_action(ctx, action);
+        }
+    }
+
+    /// 执行一条托盘命令。
+    fn apply_tray_action(&mut self, ctx: &egui::Context, action: tray::TrayAction) {
+        match action {
+            tray::TrayAction::OpenMainWindow => {
+                // 原版 `main.show()`；egui 0.37 的 `Focus` 对最小化/不可见窗口无效，
+                // 因此先取消最小化再置前（任务要求的「取消最小化 + Focus」）。
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                self.status = "托盘：显示并置前主窗口".to_string();
+            }
+            tray::TrayAction::CancelShow => {
+                // 原版 `core.events.cancel()`（index.ts:589）；egui 外壳当前没有
+                // 演出运行时，先只回执状态（见 docs/tray-capability-report.md 遗留）。
+                self.status = "托盘「结束当前演出」：当前没有运行中的演出".to_string();
+                ctx.request_repaint();
+            }
+            tray::TrayAction::Quit => {
+                self.save_required_state();
+                // 走 eframe 正常关闭：on_exit 在 GL 上下文销毁前释放 Skia 会话。
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+
+    /// 退出前的「保存必需状态」钩子（幂等）。
+    ///
+    /// 原版 `before-quit`（index.ts:282）先关服务/运行时，再 `tray?.destroy()`，
+    /// 最后 `app.exit()`。egui 外壳目前没有自有持久状态：屏幕/主题是启动参数，
+    /// 屏幕数据只读，也没有 SQLite 连接。因此这里不写文件，只记录「状态已保存」；
+    /// 真正必需的清理是 Skia GPU 会话，由 `on_exit` 调 `skia.shutdown()` 完成
+    /// （GL 上下文仍存活时）。保留单一入口：P2 Store 接进外壳后在此落盘即可，
+    /// 托盘侧无需改动。
+    fn save_required_state(&mut self) {
+        if self.exit_state_saved {
+            return;
+        }
+        self.exit_state_saved = true;
+        // 对应原版 `tray?.destroy()`：在消息循环仍在运行时移除图标。
+        self.tray = None;
+        eprintln!("[tray] 退出：保存必需状态（当前外壳无自有持久状态）→ 关闭窗口");
+        self.status = "托盘退出：已保存必需状态，正在退出".to_string();
     }
 
     /// 侧栏切屏：命中表里的目标屏直接重绘目标屏；未迁移项只回执，不改当前屏。
@@ -635,6 +713,50 @@ impl ShellApp {
 }
 
 impl eframe::App for ShellApp {
+    /// 窗口最小化/隐藏时 eframe 只跑 `logic`（不跑 `ui`）：托盘命令必须在这里
+    /// 取出执行，才能把最小化的主窗口恢复出来。
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.tray_pending {
+            self.tray_pending = false;
+            match tray::Tray::install(ctx.clone()) {
+                Ok(tray) => {
+                    eprintln!(
+                        "[tray] 系统托盘已创建：图标=icon-32.png tooltip={} 菜单项={}",
+                        tray::TRAY_TOOLTIP,
+                        tray::TRAY_MENU.len()
+                    );
+                    self.tray = Some(tray);
+                    // 约 500ms 后核对一次：图标确实进了通知区域吗？
+                    self.tray_check_at =
+                        Some(std::time::Instant::now() + Duration::from_millis(500));
+                }
+                Err(error) => {
+                    eprintln!("[tray] 系统托盘创建失败（主窗口继续运行）: {error}");
+                }
+            }
+        }
+        if let Some(at) = self.tray_check_at {
+            let now = std::time::Instant::now();
+            if now >= at {
+                self.tray_check_at = None;
+                match self.tray.as_ref().map(|tray| tray.rect()) {
+                    Some(Some(_)) => eprintln!("[tray] 托盘图标已注册到通知区域"),
+                    Some(None) => eprintln!(
+                        "[tray] 警告：托盘图标未出现在通知区域（进程完整性级别低于 Explorer 或系统策略禁止；主窗口仍可正常使用）"
+                    ),
+                    None => {}
+                }
+            } else {
+                ctx.request_repaint_after(at - now);
+            }
+        }
+        self.drain_tray(ctx);
+        // 原生关闭（X / Esc）也走同一保存点；与托盘「退出」共用幂等标志。
+        if ctx.input(|input| input.viewport().close_requested()) {
+            self.save_required_state();
+        }
+    }
+
     /// egui 0.37：App 收到根 Ui；面板对同一根 Ui 依次 show。
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // eframe 每帧可能用 PNG 的 Lanczos3 缩略图重设窗口图标；这里保持在
@@ -658,6 +780,7 @@ impl eframe::App for ShellApp {
         // 截图模式不接键盘，避免干扰采集（采集期间也没有用户输入）。
         if !screenshot_mode {
             if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+                self.save_required_state();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             if ctx.input(|input| input.key_pressed(egui::Key::F1)) {
@@ -702,11 +825,16 @@ impl eframe::App for ShellApp {
         }
     }
 
-    /// eframe 在 GL 上下文销毁**之前**调用：显式销毁 Skia 会话。
+    /// eframe 在 GL 上下文销毁**之前**调用：先移除托盘图标（原版 `tray?.destroy()`
+    /// → `app.exit()` 的顺序），再显式销毁 Skia 会话。
+    ///
+    /// 正常退出时 `save_required_state` 已把托盘移除（幂等）；这里再置空一次兜底
+    /// （例如直接走 `run_native` 返回路径）。
     ///
     /// Ganesh 释放纹理要调用 GL，`DirectContext` 必须先于 WGL 上下文析构，
     /// 否则进程会在退出时挂死（见 `docs/skia-canvas-report.md` §1.2 要点 5）。
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.tray = None;
         self.skia.shutdown();
     }
 }
@@ -732,6 +860,20 @@ fn main() -> eframe::Result<()> {
             println!("{:<18} {}  — {}", def.id, def.label, def.note);
         }
         return Ok(());
+    }
+
+    // 托盘图标一致性（只做 PNG/ICO 解码与 pxdiff，不建窗口、不建托盘）。
+    if let Some(out) = &cli.tray_icon_parity {
+        match tray::icon_parity::write_report(out) {
+            Ok(()) => {
+                println!("tray-icon-parity: 数值报告已写入 {}", out.display());
+                return Ok(());
+            }
+            Err(error) => {
+                eprintln!("tray-icon-parity 失败: {error}");
+                std::process::exit(3);
+            }
+        }
     }
 
     // P4b：透明覆盖层演示（winit 第二窗口，不进入 eframe 主循环）。
@@ -1007,7 +1149,7 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(ShellApp {
                 theme: theme_tokens,
                 current_screen: current,
-                screenshot,
+                screenshot: screenshot.clone(),
                 frame_count: 0,
                 captured: false,
                 status,
@@ -1018,6 +1160,10 @@ fn main() -> eframe::Result<()> {
                 dev_panel_open: false,
                 theme_base_dir: base_dir,
                 theme_fonts_loaded: false,
+                tray: None,
+                tray_pending: screenshot.is_none(),
+                tray_check_at: None,
+                exit_state_saved: false,
             }))
         }),
     )

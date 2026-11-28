@@ -20,10 +20,12 @@
 //! 图标为 lucide（`tools/extract-icons.mjs` 抽出的 SVG 路径，stroke-width 1.65，圆头圆角）；
 //! Skia 侧用 `Path::from_svg` 原样解析（与 Chromium 的 SVG 渲染同语义）。
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use egui::Color32;
 
+use crate::logic::download::{self, DownloadPhase, RowPhase};
 use crate::logic::{core, models};
 use crate::pixels::{baseline, rect_px, snap, HAIR};
 use crate::skia_painter::fonts::Weight;
@@ -119,6 +121,36 @@ pub const T_RECHECK: &str = "重新检测";
 
 /// 一键下载卡：`一键下载本地模型`。
 pub const T_DOWNLOAD: &str = "一键下载本地模型";
+/// 下载中标题（ui-spec §3.2）。
+pub const T_RUNNING: &str = "正在下载";
+/// 暂停标题。
+pub const T_PAUSED: &str = "已暂停";
+/// 有失败项标题。
+pub const T_FAILED: &str = "有几项没下好";
+/// 全部完成标题。
+pub const T_DONE: &str = "本地模型都装好了";
+/// 无速度时的运行中说明（上游 `正在连接…`）。
+pub const T_CONNECTING: &str = "正在连接…";
+/// 主按钮：暂停。
+pub const T_PAUSE: &str = "暂停";
+/// 主按钮：继续下载。
+pub const T_CONTINUE: &str = "继续下载";
+/// 主按钮：失败后重试。
+pub const T_RETRY: &str = "重试";
+/// 主按钮：计划计算中。
+pub const T_PREPARING: &str = "准备中…";
+/// 暂停态的说明行。
+pub const T_CONTINUE_HINT: &str = "点「继续下载」接着下";
+/// 下载失败兜底文案（与 `downloadFailure` 的通用分支一致）。
+pub const T_NETWORK_FAILED: &str = "网络断了或太慢，已下的部分会保留，点「重试」接着下";
+/// 手动导入：选择文件对话框标题。
+pub const T_PICK_MODEL_FILE: &str = "选择下载好的模型文件";
+/// 手动导入：文件选择中。
+pub const T_PICKING: &str = "正在选择文件…";
+/// 手动导入：开始放入。
+pub const T_PUTTING: &str = "正在放入模型…";
+/// 下载进行中不允许同时导入（避免两边写同一个 models/）。
+pub const T_IMPORT_BUSY: &str = "正在下载模型，先暂停下载再导入";
 /// 一键下载行（原样两行，拼接后逐字等于 ui-spec 模板实参）。
 pub const DOWNLOAD_LINE: &[&str] = &[
     "对话、听懂你说话、TA 的声音、生图 · 共 20.1 GB · 约 34 分钟 · 存到模型文件夹 · 生图模",
@@ -134,7 +166,7 @@ pub const T_DIR: &str = "模型文件夹：软件数据 / models";
 pub const T_MORE: &str = "更多：本地视频生成 · MiniMax H3";
 
 // ---------------------------------------------------------------------------
-// 真实数据（P1）：too-core 硬件 + 模型目录扫描 + 下载占位
+// 真实数据（P1）：too-core 硬件 + 模型目录扫描 + 下载/导入状态
 // ---------------------------------------------------------------------------
 
 /// 硬件行视图：有 GPU 时 `本机：{gpu} · {vram} GB 显存 · {ram} GB 内存`，
@@ -188,17 +220,11 @@ impl HardwareView {
     }
 }
 
-/// 一键下载卡的占位状态。完整下载/暂停/续传在 P1b；P1 只触发并显示准备占位。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DownloadView {
-    /// 参考图默认态。
-    Idle,
-    /// 已触发一键下载：显示进度条占位与「准备中…」。
-    Preparing {
-        /// 计划里还要下载的字节数。
-        remaining_bytes: u64,
-    },
-}
+/// 一键下载的实时状态（逻辑层 [`download::DownloadState`] 的别名）。
+///
+/// 空闲态与参考图逐像素一致（不画进度条、按钮仍是「开始下载」）；只有真正开始
+/// 下载/暂停/失败/完成后才改变标题、说明行、按钮与进度条。
+pub type DownloadView = download::DownloadState;
 
 /// 「设置 → 模型」一帧所需的真实数据。
 #[derive(Debug, Clone, PartialEq)]
@@ -209,11 +235,11 @@ pub struct ModelScreenData {
     pub ready: usize,
     /// 清单总项数（参考机 7）。
     pub total: usize,
-    /// 逐项状态（模型清单；参考图折叠态不显示，P1b 展开后使用）。
+    /// 逐项状态（模型清单；参考图折叠态不显示，展开后使用）。
     pub models: Vec<models::ModelStatus>,
     /// 当前在用的对话模型文件名。
     pub chat_model: Option<String>,
-    /// 一键下载占位状态。
+    /// 一键下载状态（`draw` 每帧从 [`download::downloads`] 取实时值）。
     pub download: DownloadView,
 }
 
@@ -231,7 +257,7 @@ impl ModelScreenData {
             total: inventory.total,
             models: inventory.models,
             chat_model: inventory.chat_model,
-            download: DownloadView::Idle,
+            download: DownloadView::idle(),
         }
     }
 
@@ -258,7 +284,7 @@ impl ModelScreenData {
             total: 7,
             models: Vec::new(),
             chat_model: None,
-            download: DownloadView::Idle,
+            download: DownloadView::idle(),
         }
     }
 }
@@ -278,6 +304,37 @@ fn lock_data() -> std::sync::MutexGuard<'static, ModelScreenData> {
 /// 当前真实数据快照（诊断/测试用）。
 pub fn current_data() -> ModelScreenData {
     lock_data().clone()
+}
+
+/// 手动导入区的瞬时状态（文件选择中 / 导入进度 / 结果或错误）。
+///
+/// 与 [`ModelScreenData`] 分开存放：导入是用户动作的一次性反馈，不参与模型扫描，
+/// 空闲时为空 → 绘制路径与参考图逐像素一致。
+#[derive(Debug, Clone, Default, PartialEq)]
+struct ImportView {
+    /// 是否正在选择/导入。
+    busy: bool,
+    /// too-core 的阶段文案（「正在解压：…」「正在放入：…」）。
+    stage: String,
+    /// 当前文件名。
+    name: String,
+    /// 0..1。
+    progress: f64,
+    /// 结果摘要（`已导入：…` / `未导入 …：…`）或错误文案。
+    message: Option<String>,
+    /// `message` 是否为错误（红色）。
+    error: bool,
+}
+
+fn import_view() -> &'static Mutex<ImportView> {
+    static VIEW: OnceLock<Mutex<ImportView>> = OnceLock::new();
+    VIEW.get_or_init(|| Mutex::new(ImportView::default()))
+}
+
+fn lock_import() -> std::sync::MutexGuard<'static, ImportView> {
+    import_view()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
 }
 
 /// GB 文案：保留一位小数，整数不带 `.0`（`15.7`、`59.8`、`8`）。
@@ -412,16 +469,24 @@ fn triangle(p: &mut Painter, x: f32, y0: f32, x_tip: f32, y1: f32, color: Color3
 /// 渲染「设置 → 模型」整屏（1600×1000 CSS 点 → 2000×1250 设备像素）。
 ///
 /// 数据来自本机真实逻辑（首次调用读 too-core `hardware` + 扫描 `models/**`，之后
-/// 「重新检测」/「开始下载」原地更新）；布局与像素和参考快照完全同一条绘制代码。
+/// 「重新检测」/「开始下载」原地更新）；一键下载状态每帧从 [`download::downloads`] 取
+/// 实时值，因此后台线程推进时本屏只负责重绘。空闲态与参考图逐像素一致。
 /// 由 `skia_painter::live::SkiaHost` 在 eframe 的 `PaintCallback` 里调用；
 /// 离屏验收入口是 `too-desktop-egui --skia-screen <out.png> --screen settings-models`。
 pub fn draw(p: &mut Painter) {
-    let data = lock_data().clone();
-    draw_with(p, &data);
+    let mut data = lock_data().clone();
+    data.download = download::downloads().state();
+    let import = lock_import().clone();
+    draw_with_import(p, &data, &import);
 }
 
-/// 用给定数据绘制整屏（真实数据与测试夹具共用，保证像素路径唯一）。
+/// 用给定数据绘制整屏（测试夹具用；导入区按空闲态绘制）。
 pub fn draw_with(p: &mut Painter, data: &ModelScreenData) {
+    draw_with_import(p, data, &ImportView::default());
+}
+
+/// 真实数据 + 导入瞬时状态绘制（[`draw`] 与测试共用的唯一像素路径）。
+fn draw_with_import(p: &mut Painter, data: &ModelScreenData, import: &ImportView) {
     // ---- 背景 ----
     p.fill_rect(rect(0.0, 0.0, 1600.0, 1000.0), c::CANVAS);
     p.fill_rect(rect(0.0, 0.0, 1600.0, 44.0), c::SHELL);
@@ -435,7 +500,7 @@ pub fn draw_with(p: &mut Painter, data: &ModelScreenData) {
     draw_appbar(p);
     draw_sidebar(p);
     draw_settings_nav(p);
-    draw_content(p, data);
+    draw_content(p, data, import);
 }
 
 /// 顶栏：wordmark + 面包屑 + 右侧工具组（问号/主题/运行状态）。
@@ -578,14 +643,148 @@ fn draw_settings_nav(p: &mut Painter) {
 const BTN_OPEN: (f32, f32, f32, f32) = (1034.0, 204.8, 126.6, 32.0);
 /// 头部「重新检测」按钮几何。
 const BTN_RECHECK: (f32, f32, f32, f32) = (1170.6, 204.8, 90.6, 32.0);
-/// 一键下载卡主按钮「开始下载」几何。
+/// 一键下载卡主按钮（开始下载 / 暂停 / 继续下载 / 重试）几何。
 const BTN_START: (f32, f32, f32, f32) = (1154.8, 304.8, 89.6, 32.0);
+/// 手动区 summary 行命中区（不新增绘制：点它打开文件选择器导入模型）。
+const BTN_IMPORT: (f32, f32, f32, f32) = (524.0, 380.0, 760.0, 28.0);
+/// 导入状态/结果行（summary 与底注之间）的行盒顶边。
+const IMPORT_LINE_TOP: f32 = 408.6;
+
+/// 整体阶段 → 一键下载卡标题。
+fn download_title(phase: DownloadPhase) -> &'static str {
+    match phase {
+        DownloadPhase::Idle => T_DOWNLOAD,
+        DownloadPhase::Planning | DownloadPhase::Running => T_RUNNING,
+        DownloadPhase::Paused => T_PAUSED,
+        DownloadPhase::Failed => T_FAILED,
+        DownloadPhase::Done => T_DONE,
+    }
+}
+
+/// 主按钮文案；`None` 表示全部装好（上游完成态不显示按钮）。
+fn download_button(phase: DownloadPhase) -> Option<&'static str> {
+    match phase {
+        DownloadPhase::Idle => Some(T_START),
+        DownloadPhase::Planning => Some(T_PREPARING),
+        DownloadPhase::Running => Some(T_PAUSE),
+        DownloadPhase::Paused => Some(T_CONTINUE),
+        DownloadPhase::Failed => Some(T_RETRY),
+        DownloadPhase::Done => None,
+    }
+}
+
+/// 是否画进度条：参考图空闲态与完成态都不画（空闲态保持既有像素）。
+fn shows_download_progress(phase: DownloadPhase) -> bool {
+    !matches!(phase, DownloadPhase::Idle | DownloadPhase::Done)
+}
+
+/// 说明行（两行 + 第一行颜色）：逐条沿用上游 `OneClickDownload` 的文案。
+fn download_lines(data: &ModelScreenData) -> (String, String, Color32) {
+    let state = &data.download;
+    let done = download::format_size(state.completed_bytes);
+    let total = download::format_size(state.total_bytes);
+    match state.phase {
+        DownloadPhase::Idle => (
+            DOWNLOAD_LINE[0].to_string(),
+            DOWNLOAD_LINE[1].to_string(),
+            c::TEXT_SECONDARY,
+        ),
+        DownloadPhase::Planning => {
+            let summary = if state.rows.is_empty() {
+                "正在准备下载…".to_string()
+            } else {
+                format!(
+                    "{} · 共 {}",
+                    download::kinds_summary(&state.rows),
+                    download::format_size(state.total_bytes)
+                )
+            };
+            (
+                format!("准备中 {} / {}", state.prepared_files, state.planned_files),
+                summary,
+                c::TEXT_SECONDARY,
+            )
+        }
+        DownloadPhase::Running => {
+            let row = state.current_row();
+            match row.map(|row| row.phase) {
+                Some(RowPhase::Verifying) => {
+                    let kind = row.map(|row| row.kind);
+                    (
+                        format!(
+                            "正在检查{}模型",
+                            kind.map(download::short_name).unwrap_or("")
+                        ),
+                        format!("{done} / {total}"),
+                        c::TEXT_SECONDARY,
+                    )
+                }
+                Some(RowPhase::Installing) => {
+                    let (kind, stage) = row
+                        .map(|row| (row.kind, row.stage.clone()))
+                        .unwrap_or((models::ModelKind::Llm, None));
+                    (
+                        format!("正在装好{}模型", download::short_name(kind)),
+                        stage.unwrap_or_else(|| format!("{done} / {total}")),
+                        c::TEXT_SECONDARY,
+                    )
+                }
+                _ if state.bytes_per_second > 0 => {
+                    let left = state.total_bytes.saturating_sub(state.completed_bytes);
+                    (
+                        format!("已下载 {done} / {total}"),
+                        format!(
+                            "速度 {} · 还要{}",
+                            download::format_speed(state.bytes_per_second),
+                            download::format_duration(left as f64 / state.bytes_per_second as f64)
+                        ),
+                        c::TEXT_SECONDARY,
+                    )
+                }
+                _ => (
+                    T_CONNECTING.to_string(),
+                    format!(
+                        "{} · 共 {}",
+                        download::kinds_summary(&state.rows),
+                        download::format_size(state.total_bytes)
+                    ),
+                    c::TEXT_SECONDARY,
+                ),
+            }
+        }
+        DownloadPhase::Paused => (
+            format!("已下载 {done} / {total}"),
+            T_CONTINUE_HINT.to_string(),
+            c::TEXT_SECONDARY,
+        ),
+        DownloadPhase::Failed => (
+            ellipsize(state.error.as_deref().unwrap_or(T_NETWORK_FAILED), 46),
+            format!("已下载 {done} / {total}"),
+            c::WARNING,
+        ),
+        DownloadPhase::Done => (
+            format!("{} / {} 已就绪", data.ready, data.total),
+            String::new(),
+            c::TEXT_SECONDARY,
+        ),
+    }
+}
+
+/// 单行省略（Painter 不做自动换行；CJK 每字约 1em，按字符数截断）。
+fn ellipsize(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
 
 /// 右侧内容：页头 + 模型卡 + H3 折叠卡。
 ///
 /// 模型条目清单在 `<details>` 折叠内容里（参考图折叠态），本屏保持折叠；
-/// 真实逐项状态由 [`ModelScreenData::models`] 提供，P1b 接展开/滚动/导入后再绘制。
-fn draw_content(p: &mut Painter, data: &ModelScreenData) {
+/// 真实逐项状态由 [`ModelScreenData::models`] 提供。
+fn draw_content(p: &mut Painter, data: &ModelScreenData, import: &ImportView) {
     let ready_line = data.ready_line();
     let hardware_line = data.hardware_line();
     // 页头
@@ -652,7 +851,9 @@ fn draw_content(p: &mut Painter, data: &ModelScreenData) {
     );
     hair_h(p, 546.8, 1261.2, 260.7, c::LINE); // 头下边框
 
-    // 一键下载卡
+    // 一键下载卡：标题/说明/按钮/进度随真实 DownloadState 切换；
+    // Idle 分支与参考图逐像素一致（不画进度条，说明行原文案、按钮「开始下载」）。
+    let phase = data.download.phase;
     let dl = rect(546.8, 273.5, 1261.2, 367.6);
     card(
         p,
@@ -666,68 +867,107 @@ fn draw_content(p: &mut Painter, data: &ModelScreenData) {
     p.text(
         593.6,
         baseline(288.3, 22.5, 15.0),
-        T_DOWNLOAD,
+        download_title(phase),
         15.0,
         Weight::Medium,
         c::TEXT,
     );
+    let (line1, line2, line1_color) = download_lines(data);
     p.text(
         593.6,
         baseline(313.8, 19.5, 13.0),
-        DOWNLOAD_LINE[0],
+        &line1,
         13.0,
         Weight::Regular,
-        c::TEXT_SECONDARY,
+        line1_color,
     );
-    p.text(
-        593.6,
-        baseline(333.3, 19.5, 13.0),
-        DOWNLOAD_LINE[1],
-        13.0,
-        Weight::Regular,
-        c::TEXT_SECONDARY,
-    );
-    // 主按钮「开始下载」（内容纵向位置实测对齐：比常规按钮内容高 1 物理像素）
-    let btn = rect(
-        BTN_START.0,
-        BTN_START.1,
-        BTN_START.0 + BTN_START.2,
-        BTN_START.1 + BTN_START.3,
-    );
-    p.fill_rrect(btn, Corners::all(8.0), c::PRIMARY_BG);
-    icon(p, "Download", 1165.6, 313.55, 14.0, c::PRIMARY_TEXT);
-    let start_label = match &data.download {
-        DownloadView::Idle => T_START,
-        DownloadView::Preparing { .. } => "准备中…",
-    };
-    p.text(
-        1185.6,
-        baseline(311.0, 18.0, 12.0),
-        start_label,
-        12.0,
-        Weight::Medium,
-        c::PRIMARY_TEXT,
-    );
-    // 下载占位：参考图默认态不画；触发后显示进度条底轨 + 起点（完整下载流在 P1b）。
-    if let DownloadView::Preparing { remaining_bytes } = &data.download {
-        let _ = remaining_bytes;
+    if !line2.is_empty() {
+        p.text(
+            593.6,
+            baseline(333.3, 19.5, 13.0),
+            &line2,
+            13.0,
+            Weight::Regular,
+            c::TEXT_SECONDARY,
+        );
+    }
+    // 主按钮（内容纵向位置实测对齐：比常规按钮内容高 1 物理像素）
+    if let Some(label) = download_button(phase) {
+        let btn = rect(
+            BTN_START.0,
+            BTN_START.1,
+            BTN_START.0 + BTN_START.2,
+            BTN_START.1 + BTN_START.3,
+        );
+        p.fill_rrect(btn, Corners::all(8.0), c::PRIMARY_BG);
+        icon(p, "Download", 1165.6, 313.55, 14.0, c::PRIMARY_TEXT);
+        p.text(
+            1185.6,
+            baseline(311.0, 18.0, 12.0),
+            label,
+            12.0,
+            Weight::Medium,
+            c::PRIMARY_TEXT,
+        );
+    }
+    // 进度条：参考图空闲态不画；运行/暂停/失败显示底轨 + 真实汇总进度。
+    if shows_download_progress(phase) {
         let track = rect(593.6, 345.6, 1244.4, 349.6);
         p.fill_rrect(track, Corners::all(2.0), c::LINE);
-        let start = rect(593.6, 345.6, 641.6, 349.6);
-        p.fill_rrect(start, Corners::all(2.0), c::ACCENT_TEXT);
+        let ratio = f64::from(data.download.ratio());
+        if ratio > 0.0 {
+            let filled = rect(593.6, 345.6, 593.6 + 650.8 * ratio as f32, 349.6);
+            p.fill_rrect(filled, Corners::all(2.0), c::ACCENT_TEXT);
+        }
     }
 
-    // 手动区 summary（折叠）+ 三角标记
+    // 手动区 summary（折叠）+ 三角标记；导入中把 summary 换成真实阶段文案。
     triangle(p, 546.8, 392.24, 554.16, 400.8, c::TEXT_SECONDARY);
+    let manual = if import.busy && !import.stage.is_empty() {
+        ellipsize(&import.stage, 44)
+    } else {
+        T_MANUAL.to_string()
+    };
     // 文本 x 实测对齐参考图（Chromium summary 文本略偏左）
     p.text(
         559.55,
         baseline(385.6, 19.5, 13.0),
-        T_MANUAL,
+        &manual,
         13.0,
         Weight::Regular,
         c::TEXT_SECONDARY,
     );
+    // 导入进度/结果（无导入时不画 → 空闲态像素不变）。
+    if import.busy {
+        if !import.name.is_empty() {
+            let line = format!(
+                "{}（{:.0}%）",
+                ellipsize(&import.name, 40),
+                import.progress * 100.0
+            );
+            p.text(
+                546.8,
+                baseline(IMPORT_LINE_TOP, 18.0, 12.0),
+                &line,
+                12.0,
+                Weight::Regular,
+                c::TEXT_MUTED,
+            );
+        }
+    } else if let Some(message) = &import.message {
+        p.text(
+            546.8,
+            baseline(IMPORT_LINE_TOP, 18.0, 12.0),
+            &ellipsize(message, 58),
+            12.0,
+            Weight::Regular,
+            if import.error {
+                c::WARNING
+            } else {
+                c::TEXT_MUTED
+            },
+        );
+    }
 
     // 底注
     p.text(
@@ -769,13 +1009,32 @@ fn button(p: &mut Painter, x: f32, y: f32, w: f32, icon_name: &str, icon_size: f
 }
 
 // ---------------------------------------------------------------------------
-// 交互（三个按钮；仅供桌面壳调用）
+// 交互（四个命中区；仅供桌面壳调用）
 // ---------------------------------------------------------------------------
 
-/// 三个按钮的命中测试与动作：打开模型文件夹 / 重新检测 / 开始下载。
+/// 主按钮点击后的动作（把阶段映射拆成纯函数，便于单测）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartAction {
+    /// 暂停（当前项子进程会被终止，断点保留）。
+    Pause,
+    /// 生成新计划并启动（开始 / 继续 / 重试）。
+    Start,
+    /// 计划中或已全部完成：忽略点击。
+    Ignore,
+}
+
+fn start_action(phase: DownloadPhase) -> StartAction {
+    match phase {
+        DownloadPhase::Running => StartAction::Pause,
+        DownloadPhase::Planning | DownloadPhase::Done => StartAction::Ignore,
+        DownloadPhase::Idle | DownloadPhase::Paused | DownloadPhase::Failed => StartAction::Start,
+    }
+}
+
+/// 命中测试与动作：打开模型文件夹 / 重新检测 / 开始（暂停/继续/重试）下载 / 手动导入。
 ///
 /// 只在交互模式由 `main.rs` 调用；截图模式没有点击事件。命中区域与 [`draw_content`]
-/// 的按钮几何共用常量，不额外绘制任何东西（参考图像素不受影响）。
+/// 的几何共用常量，不额外绘制任何东西（空闲态参考图像素不受影响）。
 pub fn interact(ui: &mut egui::Ui, screen_id: &str) {
     if screen_id != "settings-models" {
         return;
@@ -800,15 +1059,28 @@ pub fn interact(ui: &mut egui::Ui, screen_id: &str) {
         ui.ctx().request_repaint();
     }
     if clicked(ui, BTN_START, "settings-models-start") {
-        start_download_placeholder();
+        match start_action(download::downloads().state().phase) {
+            StartAction::Pause => download::downloads().pause(),
+            StartAction::Start => start_download(ui.ctx().clone()),
+            StartAction::Ignore => {}
+        }
+        ui.ctx().request_repaint();
+    }
+    if clicked(ui, BTN_IMPORT, "settings-models-import") {
+        start_import(ui.ctx().clone());
         ui.ctx().request_repaint();
     }
 }
 
-/// 开始下载的 P1 占位：用真实推荐/磁盘计划算总量，只切到「准备中」+ 进度条起点。
-///
-/// 真正的 `too-core download` 流（断点/暂停/校验/导入）在 P1b；这里不发起网络请求。
-fn start_download_placeholder() {
+/// `开始下载` / `继续下载` / `重试`：用屏幕快照的真实硬件+就绪状态生成计划并启动后台下载。
+/// 完成后（`finished`）重新扫描 `models/**` 并重绘，头部 `0 / 7` 会变成真实的 `N / 7`。
+fn start_download(ctx: egui::Context) {
+    if lock_import().busy {
+        // 与上游 `model-download` 的导入互斥提示一致：红色错误行进下载卡。
+        download::downloads().note_error(T_IMPORT_BUSY);
+        ctx.request_repaint();
+        return;
+    }
     let snapshot = lock_data().clone();
     let vram = snapshot.hardware.vram_gb.unwrap_or(0.0);
     let ready: Vec<models::ModelKind> = snapshot
@@ -817,15 +1089,100 @@ fn start_download_placeholder() {
         .filter(|model| model.ready)
         .map(|model| model.kind)
         .collect();
-    let items = models::recommended_items(vram, &ready, models::catalog());
-    let plan = models::plan_downloads(&models::models_dir(), &items);
-    if plan.rows.is_empty() {
-        return;
+    let seed = download::plan_seed(&models::models_dir(), vram, &ready);
+    let notify_ctx = ctx.clone();
+    let notify: download::Notify = Arc::new(move || notify_ctx.request_repaint());
+    let finished_ctx = ctx.clone();
+    let finished: download::Notify = Arc::new(move || {
+        // 下载/安装改动了 models/**：完成后自动重扫（0/7 → N/7）。
+        let loaded = ModelScreenData::load();
+        *lock_data() = loaded;
+        finished_ctx.request_repaint();
+    });
+    if let Err(error) = download::downloads().start(seed, notify, finished) {
+        eprintln!("[settings-models] {error}");
     }
-    lock_data().download = DownloadView::Preparing {
-        remaining_bytes: plan.remaining_bytes,
-    };
+    ctx.request_repaint();
 }
+
+/// `导入模型包…`：后台线程弹 rfd 文件选择器，再用 too-core `import` 放进 `models/`。
+///
+/// 取消（关掉对话框）保持安静（上游 `paths.length === 0` 直接返回）；失败显示核心的
+/// 中文文案；结果按上游格式显示「已导入：…」「未导入 …：…」。
+fn start_import(ctx: egui::Context) {
+    {
+        let mut view = lock_import();
+        if view.busy {
+            return;
+        }
+        if download::downloads().state().phase.is_active() {
+            view.message = Some(T_IMPORT_BUSY.to_string());
+            view.error = true;
+            drop(view);
+            ctx.request_repaint();
+            return;
+        }
+        *view = ImportView {
+            busy: true,
+            stage: T_PICKING.to_string(),
+            ..ImportView::default()
+        };
+    }
+    ctx.request_repaint();
+    std::thread::spawn(move || {
+        let Some(paths) = download::pick_model_files().filter(|paths| !paths.is_empty()) else {
+            *lock_import() = ImportView::default();
+            ctx.request_repaint();
+            return;
+        };
+        {
+            let mut view = lock_import();
+            view.stage = T_PUTTING.to_string();
+            view.name.clear();
+            view.message = None;
+        }
+        ctx.request_repaint();
+        let models_dir = models::models_dir();
+        let progress_ctx = ctx.clone();
+        let result = download::import_files(
+            &paths,
+            &models_dir,
+            move |progress| {
+                let mut view = lock_import();
+                view.stage = progress.stage;
+                view.name = progress.name;
+                view.progress = progress.progress;
+                drop(view);
+                progress_ctx.request_repaint();
+            },
+            IMPORT_TIMEOUT,
+        );
+        // 先刷新模型状态（data 锁），再写导入视图（import 锁）：与 draw 的加锁顺序一致。
+        let loaded = ModelScreenData::load();
+        *lock_data() = loaded;
+        {
+            let mut view = lock_import();
+            view.busy = false;
+            view.stage.clear();
+            view.name.clear();
+            view.progress = 0.0;
+            match result {
+                Ok(result) => {
+                    view.message = download::import_summary(&result);
+                    view.error = false;
+                }
+                Err(error) => {
+                    view.message = Some(error.message);
+                    view.error = true;
+                }
+            }
+        }
+        ctx.request_repaint();
+    });
+}
+
+/// 手动导入的超时上限（大压缩包在慢盘上解压可能很久；不做更细的看护）。
+const IMPORT_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 
 // ---------------------------------------------------------------------------
 // 测试
@@ -834,6 +1191,7 @@ fn start_download_placeholder() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn palette_matches_theme_json() {
@@ -893,6 +1251,17 @@ mod tests {
         assert_eq!(T_DIR, "模型文件夹：软件数据 / models");
         assert_eq!(T_H1, "设置");
         assert_eq!(T_H2, "模型");
+        // 一键下载各阶段文案（`docs/ui-spec.md` §3.2）。
+        assert_eq!(T_DOWNLOAD, "一键下载本地模型");
+        assert_eq!(T_RUNNING, "正在下载");
+        assert_eq!(T_PAUSED, "已暂停");
+        assert_eq!(T_FAILED, "有几项没下好");
+        assert_eq!(T_DONE, "本地模型都装好了");
+        assert_eq!(T_START, "开始下载");
+        assert_eq!(T_PAUSE, "暂停");
+        assert_eq!(T_CONTINUE, "继续下载");
+        assert_eq!(T_RETRY, "重试");
+        assert_eq!(T_CONNECTING, "正在连接…");
     }
 
     #[test]
@@ -985,7 +1354,7 @@ mod tests {
             total: 7,
             models: Vec::new(),
             chat_model: None,
-            download: DownloadView::Idle,
+            download: DownloadView::idle(),
         };
         assert_eq!(data.ready_line(), "0 / 7 已就绪");
     }
@@ -1013,16 +1382,165 @@ mod tests {
         }
     }
 
-    /// 「开始下载」占位只切换按钮文案/进度条，仍走同一条绘制路径（不 panic）。
+    /// 主按钮在各阶段的行为：运行中暂停、暂停/失败/空闲开始、计划中与完成态忽略。
     #[test]
-    fn preparing_download_state_draws_placeholder() {
-        let mut data = ModelScreenData::reference_fixture();
-        data.download = DownloadView::Preparing {
-            remaining_bytes: 21_545_024_048,
+    fn start_button_action_follows_phase() {
+        assert_eq!(start_action(DownloadPhase::Idle), StartAction::Start);
+        assert_eq!(start_action(DownloadPhase::Planning), StartAction::Ignore);
+        assert_eq!(start_action(DownloadPhase::Running), StartAction::Pause);
+        assert_eq!(start_action(DownloadPhase::Paused), StartAction::Start);
+        assert_eq!(start_action(DownloadPhase::Failed), StartAction::Start);
+        assert_eq!(start_action(DownloadPhase::Done), StartAction::Ignore);
+        for (phase, label) in [
+            (DownloadPhase::Idle, Some(T_START)),
+            (DownloadPhase::Planning, Some(T_PREPARING)),
+            (DownloadPhase::Running, Some(T_PAUSE)),
+            (DownloadPhase::Paused, Some(T_CONTINUE)),
+            (DownloadPhase::Failed, Some(T_RETRY)),
+            (DownloadPhase::Done, None),
+        ] {
+            assert_eq!(download_button(phase), label);
+        }
+    }
+
+    /// 一键下载进度态（准备中/下载中/暂停/失败/完成）都走同一条绘制路径，不 panic。
+    #[test]
+    fn download_states_draw_without_panicking() {
+        let item = models::LocalModelItem {
+            id: "llm-9b".to_string(),
+            kind: models::ModelKind::Llm,
+            file: "Qwen3.5-9B-Q4_K_M.gguf".to_string(),
+            bytes: 21_545_024_048,
+            sha256: "a".repeat(64),
+            license: "Apache-2.0".to_string(),
+            urls: vec!["https://modelscope.cn/models/x/files".to_string()],
+            archive: false,
+            min_vram_gb: Some(8.0),
         };
-        let mut surface = skia_safe::surfaces::raster_n32_premul((2000, 1250)).expect("CPU 画布");
-        let canvas = surface.canvas();
-        let mut p = Painter::new(canvas, 1.25);
-        draw_with(&mut p, &data);
+        let plan = models::DownloadPlan {
+            rows: vec![models::DownloadRow {
+                id: item.id.clone(),
+                kind: item.kind,
+                file: item.file.clone(),
+                bytes: item.bytes,
+                have: 0,
+                license: item.license.clone(),
+                source: "modelscope.cn".to_string(),
+            }],
+            total_bytes: item.bytes,
+            remaining_bytes: item.bytes,
+            need_bytes: item.bytes,
+            free_bytes: None,
+            enough: true,
+            folder: PathBuf::from("C:/"),
+        };
+        let mut states = Vec::new();
+        states.push(DownloadView::from_plan(&plan)); // Planning
+        let mut running = DownloadView::from_plan(&plan);
+        running.begin_running();
+        running.start_row(0);
+        running.apply_progress(
+            0,
+            &download::DownloadProgress {
+                phase: download::ProgressPhase::Downloading,
+                completed_bytes: 21_000_000_000,
+                total_bytes: item.bytes,
+                bytes_per_second: 10 * 1024 * 1024,
+            },
+        );
+        states.push(running);
+        let mut paused = DownloadView::from_plan(&plan);
+        paused.begin_running();
+        paused.start_row(0);
+        paused.mark_paused(0, 1024);
+        paused.finish(true);
+        states.push(paused);
+        let mut failed = DownloadView::from_plan(&plan);
+        failed.begin_running();
+        failed.start_row(0);
+        failed.mark_failed(0, T_NETWORK_FAILED, 0);
+        failed.finish(false);
+        states.push(failed);
+        let mut done = DownloadView::from_plan(&plan);
+        done.begin_running();
+        done.start_row(0);
+        done.mark_done(0);
+        done.finish(false);
+        states.push(done);
+
+        for state in states {
+            let mut data = ModelScreenData::reference_fixture();
+            data.download = state;
+            let mut surface =
+                skia_safe::surfaces::raster_n32_premul((2000, 1250)).expect("CPU 画布");
+            let canvas = surface.canvas();
+            let mut p = Painter::new(canvas, 1.25);
+            draw_with(&mut p, &data);
+        }
+    }
+
+    /// 各阶段说明行逐字沿用上游（`model-guide.tsx` 的 `OneClickDownload`）。
+    #[test]
+    fn download_lines_follow_upstream_wording() {
+        let mut data = ModelScreenData::reference_fixture();
+        assert_eq!(download_title(data.download.phase), T_DOWNLOAD);
+        let (line1, line2, _) = download_lines(&data);
+        assert_eq!(line1, DOWNLOAD_LINE[0]);
+        assert_eq!(line2, DOWNLOAD_LINE[1]);
+        assert_eq!(download_button(data.download.phase), Some(T_START));
+
+        let item = models::LocalModelItem {
+            id: "asr".to_string(),
+            kind: models::ModelKind::Asr,
+            file: "asr.tar.bz2".to_string(),
+            bytes: 100,
+            sha256: "a".repeat(64),
+            license: "Apache-2.0".to_string(),
+            urls: vec!["https://example.com/a".to_string()],
+            archive: true,
+            min_vram_gb: None,
+        };
+        let plan = models::DownloadPlan {
+            rows: vec![models::DownloadRow {
+                id: item.id.clone(),
+                kind: item.kind,
+                file: item.file.clone(),
+                bytes: item.bytes,
+                have: 0,
+                license: item.license.clone(),
+                source: "example.com".to_string(),
+            }],
+            total_bytes: 100,
+            remaining_bytes: 100,
+            need_bytes: 100,
+            free_bytes: None,
+            enough: true,
+            folder: PathBuf::from("C:/"),
+        };
+        let mut state = DownloadView::from_plan(&plan);
+        data.download = state.clone();
+        assert_eq!(download_title(data.download.phase), T_RUNNING);
+        let (line1, _, _) = download_lines(&data);
+        assert_eq!(line1, "准备中 0 / 1");
+
+        state.begin_running();
+        state.start_row(0);
+        data.download = state.clone();
+        let (line1, _, _) = download_lines(&data);
+        assert_eq!(line1, T_CONNECTING);
+
+        state.apply_progress(
+            0,
+            &download::DownloadProgress {
+                phase: download::ProgressPhase::Downloading,
+                completed_bytes: 50,
+                total_bytes: 100,
+                bytes_per_second: 10,
+            },
+        );
+        data.download = state;
+        let (line1, line2, _) = download_lines(&data);
+        assert_eq!(line1, "已下载 1 MB / 1 MB");
+        assert!(line2.starts_with("速度 10 B/s · 还要"), "{line2}");
     }
 }

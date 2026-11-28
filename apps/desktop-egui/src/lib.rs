@@ -29,6 +29,7 @@ pub mod show_editor;
 pub mod skia_painter;
 pub mod task_center;
 pub mod theme;
+pub mod tray;
 pub mod wallpaper_library;
 pub mod wardrobe;
 pub mod wizard;

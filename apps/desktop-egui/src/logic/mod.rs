@@ -18,6 +18,7 @@ pub mod chat;
 pub mod core;
 pub mod desktop;
 pub mod diagnostics;
+pub mod download;
 pub mod editing;
 pub mod events;
 pub mod generation;

@@ -67,6 +67,15 @@ sha2 = "0.10"
 # 从 eframe CreationContext 取 Windows HWND（窗口/任务栏图标的精确安装）
 raw-window-handle = "0.6"
 
+# 文件选择器（设置 → 模型 →「导入模型包…」）：Windows 走 IFileOpenDialog，
+# 不引入 GTK/XDG 等 Linux 后端依赖；同步 API 由调用方放到后台线程。
+rfd = { version = "0.15", default-features = false }
+
+# 系统托盘（Windows 通知区域）：tray-icon 0.25，菜单用其自带的 muda 0.20
+# （`tray_icon::menu` 再导出）。关掉默认特性（Linux 的 libappindicator/libxdo），
+# Windows 目标不引入额外系统库；事件循环兼容性见 `src/tray.rs` 模块文档。
+tray-icon = { version = "0.25", default-features = false }
+
 # woff2 -> ttf 解压（主题字体支持 woff2；woff2 0.3 与新版 bytes 不兼容，用修复分支）
 woff2-patched = "0.4"
 
