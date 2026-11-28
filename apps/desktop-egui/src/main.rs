@@ -15,6 +15,9 @@ use std::path::PathBuf;
 
 use too_desktop_egui::{capture, screens, theme};
 
+/// 品牌图标（窗口 / 任务栏），原版 PNG 直引仓库 resources/branding/。
+mod icon;
+
 const USAGE: &str = "TooDesktop egui 桌面壳
 用法:
   too-desktop-egui [--screen <名称>] [--theme <path/to/theme.json>]
@@ -76,6 +79,8 @@ struct ShellApp {
     frame_count: u32,
     captured: bool,
     status: String,
+    /// Windows：从 exe 内嵌 TooDesktop.ico 取系统尺寸 HICON，保持与 Electron 一致。
+    exact_window_icon: Option<icon::ExactWindowIcon>,
 }
 
 impl ShellApp {
@@ -115,6 +120,11 @@ impl ShellApp {
 impl eframe::App for ShellApp {
     /// egui 0.37：App 收到根 Ui；面板对同一根 Ui 依次 show。
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // eframe 每帧可能用 PNG 的 Lanczos3 缩略图重设窗口图标；这里保持在
+        // Windows 从内嵌 .ico 取帧的版本（与 Electron 逐像素一致）。
+        if let Some(icon) = &self.exact_window_icon {
+            icon.ensure();
+        }
         let ctx = ui.ctx().clone();
         let screenshot_mode = self.screenshot.is_some();
         let current = self.current;
@@ -251,7 +261,11 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("TooDesktop")
             .with_inner_size([1600.0, 1000.0])
-            .with_min_inner_size([960.0, 640.0]),
+            .with_min_inner_size([960.0, 640.0])
+            // 原版资源 branding/icon-256.png（== TooDesktop.ico 的 256 帧）；
+            // eframe 在 Windows 上按系统 ICON_BIG/ICON_SMALL 尺寸 Lanczos3 缩放后
+            // WM_SETICON，窗口与任务栏图标均来自同一张原版 PNG。
+            .with_icon(icon::viewport_icon()),
         ..Default::default()
     };
 
@@ -269,6 +283,9 @@ fn main() -> eframe::Result<()> {
                 apply_report.theme_name,
                 apply_report.font_warnings.len()
             );
+            // 窗口/任务栏最终图标：Windows 从 exe 内嵌 TooDesktop.ico 按系统尺寸取帧，
+            // 与 Electron 的 icon 加载路径一致；失败时保留 with_icon 的 PNG 图标。
+            let exact_window_icon = icon::exact_window_icon_from(&cc);
             Ok(Box::new(ShellApp {
                 theme: theme_tokens,
                 current,
@@ -276,6 +293,7 @@ fn main() -> eframe::Result<()> {
                 frame_count: 0,
                 captured: false,
                 status,
+                exact_window_icon,
             }))
         }),
     )

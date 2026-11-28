@@ -1,0 +1,4 @@
+// 原版多尺寸品牌图标（16/24/32/48/64/128/256 PNG 帧）。
+// 路径相对于 crate 根（apps/desktop-egui）；源文件在仓库根 resources/branding/，
+// 不复制到本目录。资源 ID 1 与 Electron 版 exe 的 RT_GROUP_ICON ID 一致。
+1 ICON "../../resources/branding/TooDesktop.ico"

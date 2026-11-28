@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 description = "TooDesktop egui 桌面壳（主题引擎 + 屏幕路由 + 截图采集）与逐像素截图对比工具"
 publish = false
+# 把原版 resources/branding/TooDesktop.ico 嵌入 too-desktop-egui.exe（见 build.rs）。
+build = "build.rs"
 
 # 独立 crate：不属于 native/too-core 的 workspace，也不改动仓库现有 TS/工作流文件。
 
@@ -34,8 +36,15 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # 字体校验（ttf/otf 能否被 egui/ab_glyph 解析）
 ab_glyph = "0.2"
 
+# 从 eframe CreationContext 取 Windows HWND（窗口/任务栏图标的精确安装）
+raw-window-handle = "0.6"
+
 # woff2 -> ttf 解压（主题字体支持 woff2；woff2 0.3 与新版 bytes 不兼容，用修复分支）
 woff2-patched = "0.4"
+
+[build-dependencies]
+# 编译 icon.rc：把原版 TooDesktop.ico 嵌入 exe 的 Win32 资源（Windows SDK rc.exe）。
+embed-resource = "3"
 
 [profile.release]
 strip = false
