@@ -9,6 +9,8 @@ release/
 artifacts/
 native/desktop-runtime/target/
 native/too-core/target/
+native/launcher/target/
+apps/desktop-egui/target/
 *.log
 .env
 .env.*

@@ -87,13 +87,13 @@ function onNetworkPath(target: string) {
   if (target.startsWith('\\\\')) return true
   const drive = /^([A-Za-z]:)/.exec(target)?.[1]
   if (!drive) return false
-  // .NET 枚举名恒为英文（Network/Fixed），不受系统语言与控制台代码页影响；
-  // 不可用 fsutil/系统工具的本地化输出做判断（中文 Windows 下会被误解码）。
-  try { return /^Network/mi.test(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[System.IO.DriveInfo]::new('${drive}').DriveType.ToString()`], { encoding: 'utf8', windowsHide: true, timeout: 5000 })) } catch { return false }
+  // 用户映射的网络盘在注册表 HKCU\Network\<盘符> 下登记，键名恒为 ASCII（不受系统语言/代码页影响），
+  // 探测约 30ms；不可用系统工具的本地化输出判断（中文 Windows 下会被误解码）。
+  try { return /HKEY_/i.test(String(execFileSync('reg', ['query', `HKCU\\Network\\${drive[0]}`], { windowsHide: true, timeout: 1500 }))) } catch { return false }
 }
-{
-  if (onNetworkPath(process.execPath) || onNetworkPath(here)) app.commandLine.appendSwitch('no-sandbox')
-}
+// 每进程只判定一次；打包模式 exe 与应用同盘，只查 exe 路径。已有 --no-sandbox 时不探测不重复。
+const networkDisk = process.argv.includes('--no-sandbox') ? false : onNetworkPath(process.execPath) || (!app.isPackaged && onNetworkPath(here))
+if (networkDisk) app.commandLine.appendSwitch('no-sandbox')
 app.setName('TooDesktop'); app.setAppUserModelId('app.toodesktop.windows')
 // The separate process that owns every desktop-layer window (docs/contracts/desktop-host-v1.md).
 const hostMode = process.argv.includes(desktopHostFlag)
@@ -115,6 +115,7 @@ process.env.TEMP = process.env.TMP = tempDir
 try { app.setPath('temp', tempDir) } catch { /* the env vars still cover the helpers */ }
 const systemLivelyProfile = join(process.env.LOCALAPPDATA || '', 'Lively Wallpaper')
 const diagnostics = new DiagnosticLog(dataDir, app.getVersion(), app.isPackaged ? join(dataDir, 'lively') : systemLivelyProfile, [appDir, resourceRoot], { rotate: !hostMode })
+if (networkDisk) diagnostics.record('warn', 'application', '网络盘路径，已禁用 Chromium 沙箱', { executable: app.isPackaged ? '应用目录' : '开发目录' })
 const originalConsoleError = console.error.bind(console), originalConsoleWarn = console.warn.bind(console)
 const printable = (value: unknown) => { try { return value && typeof value === 'object' && 'message' in value ? `${'name' in value ? value.name : 'Error'}: ${value.message}\n${'stack' in value ? value.stack || '' : ''}` : typeof value === 'string' ? value : JSON.stringify(value) } catch { return String(value) } }
 const resizeObserverNotices = new Set(['ResizeObserver loop completed with undelivered notifications.', 'ResizeObserver loop limit exceeded'])
@@ -565,7 +566,7 @@ else void app.whenReady().then(async () => {
       return undefined
     }
     desktopHost=new DesktopHost({
-      executable:process.execPath,args:[...(process.argv.includes('--no-sandbox')?['--no-sandbox']:[]),...(app.isPackaged?[]:[app.getAppPath()])],env:{...process.env,TOO_DATA_DIR:dataDir},
+      executable:process.execPath,args:[...(app.commandLine.hasSwitch('no-sandbox')?['--no-sandbox']:[]),...(app.isPackaged?[]:[app.getAppPath()])],env:{...process.env,TOO_DATA_DIR:dataDir},
       log:(level,message,details)=>diagnostics.record(level,'desktop-host',message,details),
       invoke:async(id,channel,args)=>{const handler=remoteHandlers.get(channel);return handler?handler(remoteEvent(id),...args):{ok:false,error:'请求来源无效'}},
       emit:(id,channel,args)=>remoteListeners.get(channel)?.(remoteEvent(id),...args),
