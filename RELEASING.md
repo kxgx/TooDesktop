@@ -1,6 +1,13 @@
 # 发版说明
 
-TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，GitHub Actions 自动完成检查、编译、打包与发布，产物为 Windows 便携版 zip。
+> **范围说明**：本仓库是上游 `tootxxg-crypto/TooDesktop` 的 Rust 重构分支。**上游没有 CI 自动发版**（由维护者手工打包发布）；下面介绍的 CI/发布流水线都是分叉后追加到本仓库的。
+
+TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，GitHub Actions 自动完成检查、编译、打包与发布，产物为 Windows 便携版 zip。本仓库有两条发布线：
+
+- **Rust 新栈**（主线）：`Release (egui)` 工作流，标签格式 `next-vX.Y.Z`，产出 Rust 版便携包。
+- **Electron 旧栈**（对照/兼容）：`Release` 工作流，标签格式 `vX.Y.Z`，产出 Electron 版便携包。
+
+两条线共用同一套门禁标准（格式化、类型/单测、依赖审计、版本一致性、产物校验），互不干扰。
 
 ## 版本号规则
 
@@ -59,3 +66,4 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 | ✅ | 产物校验 | 仅发版打包阶段：zip 存在且命名含版本号、内含 `resources/too-core/too-core.exe`、`.sha256` 与实际哈希一致 | 必需门禁，不产生 Release |
 | ✅ | 发行产物校验 | 仅发版打包阶段：`verify-release.mjs` 解包逐项校验 zip 内容与组件架构（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |
 | ⚠️ | 可选素材与增强模型 | 不开源素材（图零零默认装扮图）与手工转换的记忆检索模型：提供则随包，缺失显示「⚠️ 未提供（可选功能降级）」 | 不拦截，对应功能降级 |
+

@@ -769,7 +769,9 @@ mod tests {
         if magic {
             file.write_all(b"GGUF").unwrap();
         }
-        file.set_len(bytes).unwrap();
+        // 稀疏化：逻辑长度是真实模型大小，磁盘占用可忽略（不设 sparse 会实际分配，
+        // 曾把测试盘/CI runner 撑爆）。
+        crate::logic::sparse_len(&file, bytes).unwrap();
     }
 
     fn write(path: &Path, content: &[u8]) {

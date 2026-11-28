@@ -8,7 +8,7 @@
 //   TOO_CORE_EXE     默认 native/too-core/target/release/too-core.exe
 //   TOO_RUNTIME_EXE  默认 native/desktop-runtime/target/x86_64-pc-windows-msvc/release/too-desktop-runtime.exe
 //   TOO_FFMPEG_DIR   默认 C:\ffmpeg\bin（需要 ffmpeg.exe 与 ffprobe.exe）
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
@@ -58,6 +58,26 @@ manifest.push(['resources/ffmpeg/ffmpeg.exe', copy(join(inputs.ffmpegDir, 'ffmpe
 manifest.push(['resources/ffmpeg/ffprobe.exe', copy(join(inputs.ffmpegDir, 'ffprobe.exe'), join(pkgDir, 'resources/ffmpeg/ffprobe.exe'))])
 manifest.push(['docs/theme.json', copy(join(root, 'docs/theme.json'), join(pkgDir, 'docs/theme.json'))])
 
+// 许可文本必须随包分发：GPL（随包 ffmpeg）、OFL（中文字体）、BSD/MIT/ISC（Skia/egui/lucide 等）。
+manifest.push(['LICENSE', copy(join(root, 'LICENSE'), join(pkgDir, 'LICENSE'))])
+manifest.push([
+  'THIRD_PARTY.md',
+  copy(join(root, 'THIRD_PARTY.md'), join(pkgDir, 'THIRD_PARTY.md')),
+])
+const licensesDir = join(root, 'resources/licenses')
+if (!existsSync(licensesDir)) {
+  console.error('缺少 resources/licenses（第三方许可文本），无法合规打包')
+  process.exit(1)
+}
+let licenseCount = 0
+for (const entry of readdirSync(licensesDir)) {
+  const from = join(licensesDir, entry)
+  if (!statSync(from).isFile()) continue
+  copy(from, join(pkgDir, 'licenses', entry))
+  licenseCount++
+}
+console.log(`licenses: ${licenseCount} 个许可文本 -> licenses/`)
+
 // 使用说明：通用简洁，不含开发机路径。
 writeFileSync(
   join(pkgDir, '使用说明.txt'),
@@ -69,6 +89,9 @@ writeFileSync(
     '显卡：桌面互动与本地模型需要可用的显卡驱动。',
     '模型：在「设置 → 模型」中下载或导入，文件保存在 data/app/models。',
     '媒体：播放/演出使用随包附带的 ffmpeg，可播放常见视频与带透明通道的 WebM/ProRes。',
+    '',
+    '许可：本程序代码为 MIT；随包使用的第三方组件（含 ffmpeg、字体、Skia 等）许可全文见',
+    'THIRD_PARTY.md 与 licenses 文件夹。ffmpeg 为 GPL 构建，其源码获取方式见 licenses/ffmpeg-GPL-3.0.txt。',
     '',
     `版本：${version}`,
   ].join('\r\n'),

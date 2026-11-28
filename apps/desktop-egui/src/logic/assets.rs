@@ -747,7 +747,8 @@ mod tests {
 
         let oversize = root.join("huge.png");
         let file = std::fs::File::create(&oversize).unwrap();
-        file.set_len(MAX_ASSET_BYTES + 1).unwrap();
+        // 稀疏化：8 GB 的逻辑长度，实际几乎不占磁盘（否则测试会写满 CI runner）。
+        crate::logic::sparse_len(&file, MAX_ASSET_BYTES + 1).unwrap();
         drop(file);
         let error = service.import_file(&oversize).unwrap_err();
         assert_eq!(error.code, CODE_INVALID_MEDIA);

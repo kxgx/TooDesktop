@@ -69,6 +69,49 @@ pub(crate) fn normalize_path(path: &Path) -> PathBuf {
     PathBuf::from(stripped.replace('/', "\\").to_lowercase())
 }
 
+/// 测试专用：把已打开的文件标记为 NTFS 稀疏文件并设置逻辑长度。
+///
+/// `File::set_len` 在 NTFS 上**不会**自动标稀疏，按真实模型大小造测试文件会实际分配
+/// 磁盘（实测一次 `cargo test` 写了 79 GB，把 14 GB 的 CI runner 撑爆）。
+/// 先发 `FSCTL_SET_SPARSE`，之后长度只是逻辑字节数，磁盘占用可忽略。
+#[cfg(test)]
+pub(crate) fn sparse_len(file: &std::fs::File, bytes: u64) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn DeviceIoControl(
+                handle: *mut std::ffi::c_void,
+                code: u32,
+                in_buffer: *mut std::ffi::c_void,
+                in_length: u32,
+                out_buffer: *mut std::ffi::c_void,
+                out_length: u32,
+                returned: *mut u32,
+                overlapped: *mut std::ffi::c_void,
+            ) -> i32;
+        }
+        const FSCTL_SET_SPARSE: u32 = 0x0009_00C4;
+        let ok = unsafe {
+            DeviceIoControl(
+                file.as_raw_handle() as *mut _,
+                FSCTL_SET_SPARSE,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    file.set_len(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

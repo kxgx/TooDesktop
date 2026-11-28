@@ -355,8 +355,8 @@ fn draw_preference(p: &mut Painter) {
 /// 而是 `TooDesktop Sans` 自己的 U+2713 字形（postScriptName `Noto-Sans-SC-Bold`，
 /// 变量字体 800 实例）；`::after` 的宽度 9.55px 与 800 实例的 advance 734/1000×13=9.54
 /// 完全一致。因此这里直接嵌入单字形 800 实例（`assets/fonts/music-check800.ttf`），
-/// 用与 Chromium 相同的 `subpixel + LCD` 光栅参数画这一个字形，不依赖共享的
-/// `fonts::Weight::Check800`（那是别的迁移屏按错误结论加的 Segoe UI Symbol 子集）。
+/// 用与 Chromium 相同的 `subpixel + LCD` 光栅参数画这一个字形。其它屏的勾选符号
+/// 走 `fonts::Weight::Check800`（运行时读取系统 Segoe UI Symbol，缺失回退开源 800 实例）。
 fn draw_check(p: &mut Painter) {
     let Some(font) = check_font() else { return };
     let mut paint = skia_safe::Paint::default();
@@ -383,8 +383,8 @@ fn draw_check(p: &mut Painter) {
 /// 资产 `assets/fonts/music-check800.ttf` 由 800 字重单字形实例
 /// （`TooDesktopSans-check800.woff2`，只含 U+2713）离线解码为 TTF 后入库：该 woff2
 /// 子集在本工程 `woff2-patched 0.4` + `FontMgr` 路径上无法建立 Typeface（实测
-/// `check_font()` 返回 None），离线解码可绕开；同时也可避开共享
-/// `fonts::Weight::Check800`（别的迁移屏按「Segoe UI Symbol」的错误结论接的字体）。
+/// `check_font()` 返回 None），离线解码可绕开。音乐模式的 ✓ 实测来自这份 800 实例
+/// （与其它屏使用的 Segoe UI Symbol 不同源），所以本屏保留独立资产。
 fn check_font() -> Option<skia_safe::Font> {
     static FACE: std::sync::OnceLock<Option<skia_safe::Typeface>> = std::sync::OnceLock::new();
     let face = FACE

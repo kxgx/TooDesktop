@@ -24,7 +24,8 @@
 //!
 //! 字标例外：`.setup-head .wordmark` 的字体族是静态 **"Segoe UI"**、weight 650，
 //! Chromium 实测选中 `SegoeUI-Bold`（不是设置屏字标用的 Segoe UI Variable Display 600），
-//! 因此用 `fonts::Weight::WordmarkBold`（`assets/fonts/segui-bold-wordmark-700.ttf`）。
+//! 因此用 `fonts::Weight::WordmarkBold`——运行时从系统字体读取 `segoeuib.ttf`，
+//! 系统缺失时回退仓库内的开源 650 字重实例。
 
 use std::sync::OnceLock;
 

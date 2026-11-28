@@ -148,11 +148,27 @@ fn ttf(weight: Weight) -> Option<&'static [u8]> {
     *slot(weight).ttf.get_or_init(|| {
         // 系统字体（运行时从 `%WINDIR%\Fonts` 读取的 ttf）本身就是 ttf 字节：
         // 直接复用已泄漏的 'static 缓冲，不再复制、也不写字体缓存。
+        // 但**回退字体**是仓库里的 woff2（开源字体），Skia 不认 woff2，必须先解压。
         if matches!(
             weight,
             Weight::Wordmark | Weight::WordmarkBold | Weight::Check800
         ) {
-            return Some(weight.bytes());
+            let bytes = weight.bytes();
+            if bytes.starts_with(b"wOF2") {
+                return match crate::theme::decode_font_bytes(bytes) {
+                    Ok(decoded) => {
+                        crate::mem_profile::log(&format!(
+                            "skia font {weight:?} fallback woff2 decoded"
+                        ));
+                        Some(Box::leak(decoded.into_boxed_slice()))
+                    }
+                    Err(error) => {
+                        eprintln!("[skia] 字体 {weight:?} 回退解码失败: {error}");
+                        None
+                    }
+                };
+            }
+            return Some(bytes);
         }
         // 默认走「解压后落盘 + 文件映射」；`TOO_FONT_MMAP_DISABLE=1` 退回堆常驻，便于对比。
         if !crate::mem_profile::flag("TOO_FONT_MMAP_DISABLE") {

@@ -1312,8 +1312,56 @@ mod tests {
         dir
     }
 
+    /// 测试用小模型清单：结构与真实清单一致，但文件只有 KB 级。
+    ///
+    /// 真实 H3 权重是几十 GB；若测试按清单大小造文件，一次 `cargo test` 会写出
+    /// ~79 GB（实测），在 CI runner（14 GB SSD）上直接 ENOSPC。清单只影响
+    /// 「按字节数校验是否就绪」的逻辑，用 KB 级大小即可完整覆盖。
+    fn small_models_catalog() -> H3ModelCatalog {
+        let sha = |byte: char| byte.to_string().repeat(64);
+        let artifacts = vec![
+            H3ModelArtifact {
+                id: "weights-a".into(),
+                path: "weights/a.bin".into(),
+                bytes: 1024,
+                sha256: sha('a'),
+                urls: vec!["https://example.com/a.bin".into()],
+            },
+            H3ModelArtifact {
+                id: "weights-b".into(),
+                path: "weights/b.bin".into(),
+                bytes: 2048,
+                sha256: sha('b'),
+                urls: vec!["https://example.com/b.bin".into()],
+            },
+        ];
+        let profile = |id: &str, name: &str, variant: H3Variant| H3ModelProfile {
+            id: id.into(),
+            name: name.into(),
+            variant,
+            artifact_ids: vec!["weights-a".into(), "weights-b".into()],
+        };
+        H3ModelCatalog {
+            schema_version: 1,
+            repository: "test/models".into(),
+            license: "测试许可（仅单测）".into(),
+            artifacts,
+            profiles: vec![
+                profile("fl2va-int8", "测试 FL2VA", H3Variant::Fl2va),
+                profile("ref2va-int8", "测试 REF2VA", H3Variant::Ref2va),
+            ],
+        }
+    }
+
     fn make_installation(root: &Path) -> H3Installation {
-        H3Installation::from_embedded(GenerationPaths::new(root))
+        // 用真实引擎清单 + 测试用小模型清单：避免按几十 GB 的真实大小造文件。
+        let base = H3Installation::from_embedded(GenerationPaths::new(root));
+        H3Installation::new(
+            base.paths().clone(),
+            base.runtime_catalog().clone(),
+            small_models_catalog(),
+        )
+        .unwrap()
     }
 
     fn write_engine_receipt(installation: &H3Installation) {
@@ -1360,7 +1408,7 @@ mod tests {
         for (artifact, size) in profile.artifacts.iter().zip(sizes) {
             let target = within(&installation.paths().models(), &artifact.path).unwrap();
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-            // 用 set_len 造与清单一致的“稀疏”文件，避免测试真的写出 20 GB 零字节。
+            // 测试清单的字节数是 KB 级，直接按大小造文件即可（不要用真实清单的几十 GB）。
             let file = std::fs::File::create(&target).unwrap();
             file.set_len(*size).unwrap();
         }

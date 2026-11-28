@@ -5,8 +5,8 @@
 [![Release (egui)](https://github.com/kxgx/TooDesktop/actions/workflows/release-egui.yml/badge.svg)](https://github.com/kxgx/TooDesktop/actions/workflows/release-egui.yml)
 
 > **本仓库是 [tootxxg-crypto/TooDesktop](https://github.com/tootxxg-crypto/TooDesktop) 的 Rust 重构分支。**
-> 上游是 Electron（TypeScript）实现；本分支用 **Rust 重写了界面与逻辑**（egui + Skia GPU + ffmpeg），两条线并行维护、互不替代：
-> 上游发布线使用标签 `vX.Y.Z`，本分支使用标签 `next-vX.Y.Z`。
+> 上游是 Electron（TypeScript）实现；本分支用 **Rust 重写了界面与逻辑**（egui + Skia GPU + ffmpeg），两条线并行维护、互不替代。
+> **上游没有 CI 自动发版**（由维护者手工打包发布）；本仓库的 CI 与发布流水线是分叉后追加的：Rust 新栈用标签 `next-vX.Y.Z`，另保留一条 Electron 旧栈的 `vX.Y.Z` 流水线做对照。
 > 界面按上游 Windows 版逐像素复刻；数据与协议与上游完全兼容（同一个 SQLite、同一套 JSON/作品包/角色包，可双向互读）。
 
 TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色、聊天陪伴，以及在本机运行的 AI 创作。它原本是为数字少女「图零零」做的桌面。
@@ -23,13 +23,13 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 
 ## 两条实现怎么选
 
-| | 上游（Electron 版，标签 `vX.Y.Z`） | 本分支（Rust 版，标签 `next-vX.Y.Z`） |
+| | 上游（Electron 版） | 本分支（Rust 版） |
 | --- | --- | --- |
 | 界面 | React + 自定义 CSS | **egui + Skia GPU**，逐像素复刻上游界面 |
 | 逻辑 | TypeScript（Node） | **Rust**：Store/素材/媒体/演出/编辑/生成/角色/记忆/聊天/助手/本机 API/诊断 |
 | 媒体 | Chromium `<video>` | **ffmpeg**（H.264 / HEVC / VP9 / VP8 / ProRes 4444，含透明通道） |
 | 进程模型 | 多进程 Chromium | 单进程原生，无 Chromium、无沙箱限制；**可直接从网络共享盘运行** |
-| 资源占用 | 多进程、数百 MB | 空闲约 **116 MiB**（1600×1000 窗口，Windows 11） |
+| 资源占用 | 多进程、数百 MB | 空闲约 **120 MiB**（1600×1000 窗口，Windows 11；首跑含字体缓存构建约 167 MiB） |
 | 数据 | — | 与上游共用同一套数据文件，**双向互读** |
 
 ## 和完整版的区别
@@ -69,7 +69,7 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 从 [Releases](https://github.com/kxgx/TooDesktop/releases) 下载 `next-v*` 标签下的 `TooDesktop-Portable-*-x64.zip`：
 
 1. 解压到任意目录（本地磁盘或网络共享盘均可）。
-2. 双击 `TooDesktop.exe`。首次启动会在程序目录生成 `data/` 保存设置与模型。
+2. 双击 `TooDesktop.exe`。首次保存设置或下载模型时会在程序目录生成 `data/` 文件夹。
 
 ### 从源码构建（Rust 版）
 
@@ -203,13 +203,14 @@ resources                  图标、目录文件、许可、语音小模型
 config                     运行组件、模型、生成模板的固定清单
 docs                       设计、接口与验收文档（从 docs/README.md 开始）
 scripts                    构建、打包、发布脚本
-.github/workflows          CI 与两条发布流水线（vX.Y.Z / next-vX.Y.Z）
+.github/workflows          本分支追加的 CI 与发布流水线（Electron 旧栈 vX.Y.Z / Rust 新栈 next-vX.Y.Z）
 ```
 
 ## 发版
 
-- 本分支：打 `next-vX.Y.Z` 标签（版本需与 `package.json` 一致）→ `Release (egui)` 自动质量检查、构建三组件、组装便携包、校验并发布。
-- 上游：打 `vX.Y.Z` 标签 → `Release` 流水线。
+- 本分支（Rust 新栈）：打 `next-vX.Y.Z` 标签（版本需与 `package.json`、`apps/desktop-egui/Cargo.toml` 一致）→ `Release (egui)` 自动质量检查、构建三组件、组装便携包、校验并发布。
+- 本分支（Electron 旧栈对照）：打 `vX.Y.Z` 标签 → `Release` 流水线；这条流水线是分叉后为对照/兼容保留的，可按需使用。
+- **上游没有 CI 发版**：上游由维护者手工打包发布，本仓库不改变上游这一做法。
 
 ## 许可
 
@@ -219,4 +220,5 @@ scripts                    构建、打包、发布脚本
   - 便携包随附的 ffmpeg 为 GPL 构建，遵循其许可（源码获取方式见清单）；
   - 随附中文字体子集来自 Noto Sans SC（SIL OFL-1.1）。
 - 「图零零」的名称、形象、视频和声音不在 MIT 许可范围内。
+
 
