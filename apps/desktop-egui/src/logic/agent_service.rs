@@ -765,15 +765,18 @@ impl AgentFiles {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(format!("读取成果目录失败：{error}")),
         };
-        let mut files: Vec<AgentFile> =
+        let parsed: Vec<AgentFile> =
             serde_json::from_str(&raw).map_err(|error| format!("成果索引损坏：{error}"))?;
-        files.sort_by(|left, right| {
+        // 最新的在前：先按创建时间倒序；同一毫秒内写入的多份以「索引中的写入顺序」
+        // 倒序作为稳定兜底（UUID id 之间没有时间语义，不能用它决次序）。
+        let mut indexed: Vec<(usize, AgentFile)> = parsed.into_iter().enumerate().collect();
+        indexed.sort_by(|(left_index, left), (right_index, right)| {
             right
                 .created_at
                 .cmp(&left.created_at)
-                .then(left.id.cmp(&right.id))
+                .then(right_index.cmp(left_index))
         });
-        Ok(files)
+        Ok(indexed.into_iter().map(|(_, file)| file).collect())
     }
 
     fn save_index(&self, session_id: &str, files: &[AgentFile]) -> Result<(), String> {
