@@ -517,3 +517,11 @@ target\release\too-desktop-egui.exe --skia-card out\review-fix\card.png
 - 不同 `TOO_DATA_DIR` 的双实例互斥生效但无法互相激活（见 §10.1）。
 
 > **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
+
+### 复审后的真实进程冒烟回填（`ea77cda`）
+
+- **Low IL（仓库目录）**：托盘自检重试 3 次（250 ms 间隔）后告警 → WM_CLOSE → 保存窗口状态 → 删除 `instance.pid` → 退出，无挂死；日志含 `[download] 退出收尾：下载/导入执行器已停止（无 too-core 孤儿）`。
+- **Medium IL（%TEMP% 副本）**：`[tray] 托盘图标已注册到通知区域` → WM_CLOSE → `隐藏到托盘（tray_health=Ready）`，进程存活、窗口不可见。
+- **隐藏态二次启动**：A 关闭到托盘（隐藏）后启动 B → A 被恢复并置前（`visible=True, iconic=False`，`foreground=A`），B 退出码 0；激活使用 PID 身份（`已按进程身份激活已有窗口 hwnd=… pid=…`），不再按标题查找。
+- **窗口记忆**：DB `meta['window-bounds:v1']={"x":338,"y":386,"width":1616,"height":1039,"maximized":false}`，重启后 `GetWindowRect=(338,386)-(1954,1425)` 完全一致。
+- 证据文件：`apps/desktop-egui/out/final2-*.err.txt`（本地，未入库）。
