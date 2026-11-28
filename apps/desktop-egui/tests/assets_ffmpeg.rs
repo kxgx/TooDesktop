@@ -74,6 +74,9 @@ fn make_synthetic_video(tools: &FfmpegTools, destination: &Path) {
 #[test]
 #[ignore = "会启动真实 ffmpeg/ffprobe 子进程；用 --include-ignored 运行"]
 fn imports_probes_thumbnails_and_deletes_synthetic_video() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let tools = tools();
     let dir = fixture_dir("video");
     let source = dir.join("合成 视频.mp4");
@@ -145,6 +148,9 @@ fn imports_probes_thumbnails_and_deletes_synthetic_video() {
 #[test]
 #[ignore = "会启动真实 ffprobe 子进程；用 --include-ignored 运行"]
 fn corrupt_video_import_is_rejected_without_leftovers() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let tools = tools();
     let _ = tools;
     let dir = fixture_dir("corrupt-video");
@@ -166,4 +172,15 @@ fn corrupt_video_import_is_rejected_without_leftovers() {
         .is_none());
     assert!(service.assets().unwrap().is_empty());
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 真实链路测试需要 ffmpeg/ffprobe；定位失败时跳过（CI 未装或路径不在 PATH 上不应判失败）。
+fn skip_without_ffmpeg() -> bool {
+    match locate_ffmpeg() {
+        Ok(_) => false,
+        Err(error) => {
+            eprintln!("跳过：未定位到 ffmpeg/ffprobe（{error}）");
+            true
+        }
+    }
 }

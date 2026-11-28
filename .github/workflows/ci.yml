@@ -176,6 +176,19 @@ jobs:
       - name: 安装 ffmpeg（真实链路媒体测试用）
         run: choco install ffmpeg --no-progress -y
 
+      - name: 定位 ffmpeg 目录
+        run: |
+          $found = Get-ChildItem 'C:\ProgramData\chocolatey\lib' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.DirectoryName 'ffprobe.exe') } |
+            Select-Object -First 1
+          if ($found) {
+            "TOO_FFMPEG_DIR=$($found.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "ffmpeg 目录: $($found.DirectoryName)"
+          } else {
+            Write-Host '::warning::未找到 ffmpeg，真实链路媒体用例将跳过'
+          }
+
       - name: 构建与测试（含真实链路用例）
         working-directory: apps/desktop-egui
         run: cargo test -- --include-ignored
+

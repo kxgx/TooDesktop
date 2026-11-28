@@ -55,6 +55,9 @@ fn wait_for_presented(player: &mut VideoPlayer, count: u64, timeout: Duration) -
 #[test]
 #[ignore = "会启动真实 ffprobe 子进程；CI 用 --include-ignored 运行"]
 fn locates_ffmpeg_and_reports_version() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let tools = locate_ffmpeg().expect("应定位到 ffmpeg/ffprobe");
     let version = tools.version().expect("ffmpeg -version 应成功");
     assert!(
@@ -98,6 +101,9 @@ fn probes_h264_metadata_and_vp9_alpha_flag() {
 #[test]
 #[ignore = "会启动真实 ffprobe/ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn probe_handles_unicode_path() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("target")
         .join("test-tmp")
@@ -113,6 +119,9 @@ fn probe_handles_unicode_path() {
 #[test]
 #[ignore = "会启动真实 ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn thumbnails_decode_first_frame_and_preserve_alpha() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let first = thumbnail(&tiny(), 0).expect("tiny 首帧");
     assert_eq!((first.width, first.height), (320, 180));
     assert_eq!(first.pixels.len(), 320 * 180 * 4);
@@ -136,6 +145,9 @@ fn thumbnails_decode_first_frame_and_preserve_alpha() {
 #[test]
 #[ignore = "会启动真实 ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn thumbnail_scales_and_keeps_prores_alpha() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let scaled = too_desktop_egui::logic::media::thumbnail_with_options(
         &alpha_vp9(),
         1000,
@@ -166,6 +178,9 @@ fn thumbnail_scales_and_keeps_prores_alpha() {
 #[test]
 #[ignore = "会启动真实 ffprobe/ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn probe_and_thumbnail_latency() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let path = alpha_vp9();
     let _ = locate_ffmpeg().expect("ffmpeg 工具链");
     let mut probe_ms = Vec::new();
@@ -186,6 +201,9 @@ fn probe_and_thumbnail_latency() {
 #[test]
 #[ignore = "会启动真实 ffprobe/ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn player_presents_paced_frames_and_loops() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let mut player = VideoPlayer::open(
         &tiny(),
         PlayerOptions {
@@ -228,6 +246,9 @@ fn player_presents_paced_frames_and_loops() {
 #[test]
 #[ignore = "会启动真实 ffprobe/ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn player_seek_reanchors_clock() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let mut player = VideoPlayer::open(
         &tiny(),
         PlayerOptions {
@@ -296,6 +317,9 @@ fn player_preserves_vp9_alpha_pixels() {
 #[test]
 #[ignore = "会启动真实 ffprobe/ffmpeg 子进程；CI 用 --include-ignored 运行"]
 fn bench_decode_reports_throughput() {
+    if skip_without_ffmpeg() {
+        return;
+    }
     let report = bench_decode(&tiny(), Some(5)).expect("tiny 基准");
     assert_eq!(report.frames, 5);
     assert_eq!((report.width, report.height), (320, 180));
@@ -307,4 +331,15 @@ fn bench_decode_reports_throughput() {
     assert!(report.first_frame_ms > 0.0);
     assert_eq!(report.pts_fallback_frames, 0);
     eprintln!("bench: {}", serde_json::to_string(&report).unwrap());
+}
+
+/// 真实链路测试需要 ffmpeg/ffprobe；定位失败时跳过（CI 未装或路径不在 PATH 上不应判失败）。
+fn skip_without_ffmpeg() -> bool {
+    match locate_ffmpeg() {
+        Ok(_) => false,
+        Err(error) => {
+            eprintln!("跳过：未定位到 ffmpeg/ffprobe（{error}）");
+            true
+        }
+    }
 }

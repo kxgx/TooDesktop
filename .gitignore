@@ -63,3 +63,4 @@ apps/desktop-egui/tools/
 target/test-tmp/
 apps/desktop-egui/assets/fonts/segui-*.ttf
 apps/desktop-egui/assets/fonts/check-symbol.ttf
+dist-review/
