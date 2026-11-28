@@ -587,13 +587,16 @@ mod tests {
 
     #[test]
     fn core_path_returns_none_when_nothing_exists() {
-        // 不创建任何 .exe 文件：用一个位于仓库之外的临时目录（仓库内会命中祖先兜底）。
-        let dir = std::env::temp_dir().join(format!("too-core-missing-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let got = core_path_for(&dir.join("TooDesktop.exe"), None, None);
-        assert_eq!(got, None);
-        let _ = std::fs::remove_dir_all(dir);
+        // 不创建任何文件、也不写临时目录：本机 DSH 沙箱只允许测试进程写工作区，
+        // `%TEMP%` 的 create_dir_all 会返回 PermissionDenied（安全软件/沙箱环境）。
+        // 用不存在的卷/目录做纯路径检查，语义不变：没有可执行文件 → None。
+        let missing = Path::new("Z:/too-core-missing/TooDesktop.exe");
+        for candidate in core_candidates(missing, None, None) {
+            assert!(!candidate.is_file(), "不存在的路径不应命中外层候选");
+        }
+        assert_eq!(core_path_for(missing, None, None), None);
+        // 空路径没有父目录/祖先候选 → 恒为 None（不触碰文件系统）。
+        assert_eq!(core_path_for(Path::new(""), None, None), None);
     }
 
     #[test]
