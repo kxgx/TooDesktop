@@ -2,7 +2,7 @@
 
 TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组件、字体和模型各自有自己的许可，使用和再分发时要分别遵守。
 
-- 打进免安装包的组件，许可原文和说明在 [`resources/licenses/`](resources/licenses/)（总说明：[`THIRD-PARTY-NOTICES.txt`](resources/licenses/THIRD-PARTY-NOTICES.txt)），打包时会随程序一起放进 `resources/licenses`。
+- 打进免安装包的组件，许可原文和说明在 [`resources/licenses/`](resources/licenses/)（总说明：[`THIRD-PARTY-NOTICES.txt`](resources/licenses/THIRD-PARTY-NOTICES.txt)），Rust 新栈的便携包把同样的许可文本放在包内 `licenses/` 目录（Electron 包为 `resources/licenses/`）。
 - npm 依赖在 `pnpm install` 时从 npm 下载，不在仓库里。完整清单可以随时用 `pnpm licenses list` 查看；当前锁定版本共 747 个包，其中 MIT 561 个、Apache-2.0 62 个、ISC 50 个、BSD 44 个，其余为 BlueOak-1.0.0、MPL-2.0、0BSD、Unlicense、CC-BY-4.0 等。
 
 ## 仓库里自带的第三方文件
@@ -100,7 +100,7 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 
 | 程序 | 版本/构建 | 许可 | 说明 |
 | --- | --- | --- | --- |
-| ffmpeg / ffprobe | 官方 Windows 静态构建（发布流程使用 gyan.dev 的 full build） | **GPL v3** | 作为独立可执行程序随包分发、通过子进程调用。GPL 要求分发者提供对应源码：可从 <https://www.gyan.dev/ffmpeg/builds/> 或 <https://ffmpeg.org/download.html> 获取对应版本源码。若不愿承担该义务，可在打包时用 `TOO_FFMPEG_DIR` 指向 LGPL 构建目录。 |
+| ffmpeg / ffprobe | 官方 Windows 静态构建（发布流程使用 gyan.dev 的 full build） | **GPL v3** | 作为独立可执行程序随包分发、通过子进程调用。GPL 要求分发者提供对应源码：本仓库在包内提供 GPLv3 全文（`licenses/ffmpeg-GPL-3.0.txt`），并可按 GPLv3 §6 的书面要约向维护者索取对应 ffmpeg 版本的源码归档；也可从 <https://www.gyan.dev/ffmpeg/builds/> 或 <https://ffmpeg.org/download.html> 获取上游源码。若不愿承担该义务，可在打包时用 `TOO_FFMPEG_DIR` 指向 LGPL 构建目录。 |
 
 ## 运行时读取、不再分发的系统字体
 
@@ -111,3 +111,4 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 逐像素验收使用的参考截图（上游 Windows 版渲染结果）属于开发期基线，已按「发布前移除测试用文件」的策略从仓库移除，不属于本软件或其分发物。
 
 > **关于 git 历史**：在提交 `2afc1d1` 之前的历史提交里仍包含上述微软字体文件的 blob（例如 `d698c98:apps/desktop-egui/assets/fonts/`）。当前分支 tip 与全部发行物均不含这些字体；若你需要严格合规的历史，请从 tip 导出新仓库（`git archive`）或使用 `git filter-repo` 重写历史后再公开。
+

@@ -19,7 +19,7 @@
 | `docs/arm64-verification.md` | 四组件 ARM64 交叉构建实测（工具链/产物/坑） |
 | `docs/media-ffmpeg-report.md` | 媒体能力矩阵（含 alpha）与分发方案 |
 | `docs/skia-canvas-report.md` + `docs/pixel-baseline.md` | 像素基线（Windows 门）与 Skia GPU 接入 |
-| `docs/memory-profile-report.md` | 资源实测（空闲 116.5 MiB、空壳下限 87.8 MiB） |
+| `docs/memory-profile-report.md` | 资源实测（空闲约 119–120 MiB、空壳下限 87.8 MiB） |
 
 ## 3. 平台 × 架构 支持性矩阵
 
@@ -96,3 +96,4 @@
 5. too-core 拆分后 arm64/非 Windows 编译矩阵纳入 CI。
 
 —— 本报告随 `docs/portability-inventory.md`（旧栈）、`docs/portability-egui-draft.md`（新栈）、`docs/arm64-verification.md`（ARM64 实测）共同构成可移植性交付物。
+

@@ -16,10 +16,26 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 - **桌面**：普通壁纸（图片 / 视频轮播）和「图零零桌面」（按装扮轮播日常视频、互动演出、音乐模式、石头剪刀布）。
 - **衣橱**：每套装扮有自己的日常视频、互动演出和打碟视频；可以用自己的图片新建装扮，给装扮添加自己的视频。
 - **演出编辑器**：多段视频的时间线，配合窗口移动 / 缩放、桌面图标物理效果、鼠标动作，做成一段在真实桌面上播放的演出。
-- **聊天陪伴**：主窗口里的视频聊天页和桌面上的悬浮球，支持文字和语音（唤醒词、本地语音识别和合成、声音克隆）、长期记忆和人设。
+- **聊天陪伴**：主窗口里的视频聊天页和桌面上的悬浮球，长期记忆和人设（语音、声音克隆等见下方「当前完成度」）。
 - **角色**：内置角色图零零，也可以创建自己的角色（人设、立绘、三视图、声音），导入导出 `.toochar` 角色包。
 - **AI 创作**：节点画布，用本地的 MiniMax H3 生成视频；创建角色和换装时用本地生图（Qwen-Image + stable-diffusion.cpp）。
 - **运行方式**：「本地」（在本机运行开源模型，不联网、不花钱）或「自定义在线」（填自己的 OpenAI 兼容服务的 API Key）。
+
+## 当前完成度（Rust 分支）
+
+界面与逻辑已按上游迁移，但**部分能力尚未在 Rust 分支接入**，使用前请留意：
+
+| 能力 | Rust 分支现状 |
+| --- | --- |
+| 12 个界面 | ✅ 已完成（逐像素复刻上游 Windows 版） |
+| 数据/作品包/角色包/记忆/聊天记录 | ✅ 已完成（与上游双向互读） |
+| 本机模型下载/校验/导入、硬件检测 | ✅ 已完成（too-core） |
+| 视频播放/探测/缩略图（含透明通道） | ✅ 已完成（随包 ffmpeg） |
+| 桌面运行器协议、播放状态机、演出覆盖层 | ✅ 逻辑已移植；界面级交互仍在接线 |
+| **语音**（唤醒词 / 识别 / 合成 / 克隆） | ⏳ **尚未接入**（上游能力，依赖 .NET 语音引擎） |
+| **托盘图标**、桌面悬浮球的独立窗口 | ⏳ **尚未接入** |
+| **助手执行电脑操作**、AgentService 任务队列 | ⏳ 尚未移植（侧车协议已就绪） |
+| 屏幕按钮的真实交互（下载/导入/演出控制等） | 🚧 部分接线（设置页已接真实数据与检测） |
 
 ## 两条实现怎么选
 
@@ -28,7 +44,7 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 | 界面 | React + 自定义 CSS | **egui + Skia GPU**，逐像素复刻上游界面 |
 | 逻辑 | TypeScript（Node） | **Rust**：Store/素材/媒体/演出/编辑/生成/角色/记忆/聊天/助手/本机 API/诊断 |
 | 媒体 | Chromium `<video>` | **ffmpeg**（H.264 / HEVC / VP9 / VP8 / ProRes 4444，含透明通道） |
-| 进程模型 | 多进程 Chromium | 单进程原生，无 Chromium、无沙箱限制；**可直接从网络共享盘运行** |
+| 进程模型 | 多进程 Chromium | 原生主进程 + 按需子进程（ffmpeg / 桌面运行器 / 助手侧车），无 Chromium、无沙箱限制；**可直接从网络共享盘运行** |
 | 资源占用 | 多进程、数百 MB | 空闲约 **120 MiB**（1600×1000 窗口，Windows 11；首跑含字体缓存构建约 167 MiB） |
 | 数据 | — | 与上游共用同一套数据文件，**双向互读** |
 
@@ -40,7 +56,7 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 | 账号、充值、云端生图生视频 | 有（零零云） | 没有 |
 | 自动更新 | 有 | 没有 |
 | 图零零的形象、视频、声音 | 随包附带 | 不附带 |
-| 其余功能 | | 相同 |
+| 其余功能 | | 相同（Rust 分支的未接入项见上一节「当前完成度」） |
 
 ## 关于图零零的素材
 
@@ -51,14 +67,14 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 - 应用图标是一个中性的占位图标（`resources/branding`）。
 - 衣橱里的内置装扮显示占位人形；可以在「本套内容 → 添加视频」里给任何装扮放自己的视频并「设为桌面」，或点「添加」用图片新建装扮。
 - 内置演出、打碟和猜拳没有视频：「设置 → 关于与诊断」显示「内置演出 · 未安装」，猜拳会提示没有视频；演出可用演出编辑器自己做。
-- 聊天页没有聊天视频时显示角色立绘或头像；声音用本地语音合成的默认音色。
+- 聊天页没有聊天视频时显示角色立绘或头像（Rust 分支暂无语音实现，只有文字与画面）。
 
 若你有授权的图零零素材包，按各目录 README 说明的位置放入即可（`resources/builtin-events`、`resources/rps-game`、`resources/tuling-chat`、`resources/characters/outfits`、`resources/voice/reference.wav`）。
 
 ## 系统要求
 
 - Windows 10 22H2 或 Windows 11，x64。（代码保留 Windows ARM64 构建能力；上游未在 ARM64 真机验证，本分支已交叉构建通过、真机待验证。）
-- **本分支（Rust 版）**：Rust stable（`rustup`）+ Visual Studio 2022 的 C++ 桌面开发工具集；运行需要系统自带的 Segoe UI 字体（缺失会回退开源字体）。
+- **本分支（Rust 版）**：Rust stable（`rustup`）+ Visual Studio 2022 的 C++ 桌面开发工具集；运行需要系统自带的 Segoe UI 字体（Win11 完整字标；Win10 缺少 Segoe UI Variable，会回退开源字体，字标像素与参考图有差异——验收口径见下）。
 - **上游（Electron 版）**：Node.js 24（`>=24.15.0 <25`）、pnpm 11、Git。
 - 本地模型：建议 8 GB 以上显存的显卡（Vulkan）。对话模型按显存自动选 4B / 9B / 35B；本地生图和 H3 视频生成需要更大显存。没有合适显卡时用「自定义在线」。
 
@@ -83,7 +99,7 @@ cargo build --release
 
 ```powershell
 cargo test                      # 单元 + 集成（默认集）
-cargo test -- --include-ignored # 真实链路（ffmpeg/SMB/原生运行器；缺环境自动跳过）
+cargo test -- --include-ignored # 真实链路：SMB/原生运行器缺环境会自动跳过；ffmpeg 用例需要 ffmpeg/ffprobe（缺失会失败）
 ```
 
 像素验收：`too-desktop-egui.exe --skia-screen <输出.png> --screen <屏名>` 渲染屏幕，再用 `pxdiff` 与基线图比较（基线图属开发期资料，不随仓库分发）。
@@ -155,18 +171,20 @@ pnpm install
 
 ## 自定义在线怎么配
 
+> 本节描述的是产品完整能力；**Rust 分支目前只能配对话服务**，语音识别/合成（以及 API Key 的系统级加密）仍由上游 Electron 版提供。
+
 「设置 → 运行方式 → 自定义在线」：
 
 1. 选服务商：硅基流动（国内可用）或 OpenAI。
-2. 粘贴 API Key，点「一键配好并测试」，程序会同时配置对话、语音识别和语音合成并逐项测试。
+2. 粘贴 API Key，点「一键配好并测试」（上游版会同时配置对话、语音识别和语音合成并逐项测试）。
 
 用其他服务时展开「高级：分别设置对话、语音识别与语音合成」：
 
 - **对话**：「添加在线模型」，填 OpenAI 兼容接口地址（必须 HTTPS，例如 `https://api.example.com/v1`）、模型名和 API Key。
-- **语音识别**：OpenAI 兼容的 `/audio/transcriptions` 接口。
-- **语音合成**：OpenAI 兼容的 `/audio/speech` 接口，需返回 WAV。
+- **语音识别**（上游版）：OpenAI 兼容的 `/audio/transcriptions` 接口。
+- **语音合成**（上游版）：OpenAI 兼容的 `/audio/speech` 接口，需返回 WAV。
 
-API Key 用 Windows 系统密钥保护加密后存在本机，不写进诊断日志。本地模式只能聊天；要让角色帮你操作电脑（开游戏、换壁纸、处理文件），需用自定义在线并在「TA 能做多少事」里放开权限。
+API Key 在上游 Electron 版里用 Windows 系统密钥加密保存（Electron `safeStorage`/DPAPI）；**Rust 分支目前只做本机 API 的令牌文件权限收窄（DACL），尚未接入 DPAPI 加密**。本地模式只能聊天；要让角色帮你操作电脑（开游戏、换壁纸、处理文件），需用自定义在线并在「TA 能做多少事」里放开权限。
 
 ## 打包免安装版
 
@@ -177,33 +195,33 @@ node scripts/package-egui.mjs
 # 产出 dist-egui/TooDesktop-Portable-<版本>-x64.zip
 ```
 
-包内包含 `TooDesktop.exe`、`resources/too-core`、`native/too-desktop-runtime.exe`、`resources/ffmpeg`、主题与使用说明。用户解压后双击运行，数据放在程序旁的 `data` 文件夹。
+包内包含 `TooDesktop.exe`、`resources/too-core`、`native/too-desktop-runtime.exe`、`resources/ffmpeg`、`docs/theme.json`、使用说明、`LICENSE`、`THIRD_PARTY.md` 与 `licenses/`（全部第三方许可文本）。用户解压后双击运行，数据放在程序旁的 `data` 文件夹。
 
 **上游 Electron 版**：`pnpm package:portable`（依次构建原生运行器、语音引擎、助手进程和界面，检查运行组件后由 electron-builder 输出 `release\TooDesktop-Portable-<版本>-x64.zip`）。
 
 ## 目录结构
 
 ```
-apps/desktop-egui          Rust 新界面（egui + Skia GPU，逐像素复刻；本分支主线）
-apps/desktop/main          Electron 主进程（上游实现，保留对照）
-apps/desktop/preload       渲染进程可调用的唯一接口（上游）
-apps/desktop/renderer      React 界面（上游）
-packages/contracts         进程之间的数据格式（zod 校验）
-packages/core              桌面、衣橱、角色、聊天、记忆等核心逻辑
-packages/events            演出：编辑、物理、播放
-packages/ai                本地 / 在线模型、语音、本地生图
-packages/agent             Pi 助手进程
-packages/generation        AI 创作画布和 H3 生成
-packages/integrations      Lively 等外部程序的接入
-native/too-core            Rust 底层核心：下载/校验/解压/模型导入/硬件检测
-native/desktop-runtime     Rust 桌面原生运行器（图标/窗口/鼠标/桌面层）
-native/launcher            Rust 启动器（旧栈网络盘兼容，可选）
-native/voice-engine        .NET 本地语音引擎（上游）
-resources                  图标、目录文件、许可、语音小模型
-config                     运行组件、模型、生成模板的固定清单
-docs                       设计、接口与验收文档（从 docs/README.md 开始）
-scripts                    构建、打包、发布脚本
-.github/workflows          本分支追加的 CI 与发布流水线（Electron 旧栈 vX.Y.Z / Rust 新栈 next-vX.Y.Z）
+apps/desktop-egui           Rust 新界面（egui + Skia GPU，逐像素复刻；本分支主线）
+apps/desktop/main           Electron 主进程（上游实现，保留对照）
+apps/desktop/preload        渲染进程可调用的唯一接口（上游）
+apps/desktop/renderer       React 界面（上游）
+packages/contracts          进程之间的数据格式（zod 校验）
+packages/core               桌面、衣橱、角色、聊天、记忆等核心逻辑
+packages/events             演出：编辑、物理、播放
+packages/ai                 本地 / 在线模型、语音、本地生图
+packages/agent              Pi 助手进程
+packages/generation         AI 创作画布和 H3 生成
+packages/integrations       Lively 等外部程序的接入
+native/too-core             Rust 底层核心：下载/校验/解压/模型导入/硬件检测
+native/desktop-runtime      Rust 桌面原生运行器（图标/窗口/鼠标/桌面层）
+native/launcher             Rust 启动器（旧栈网络盘兼容，可选）
+native/voice-engine         .NET 本地语音引擎（上游）
+resources                   图标、目录文件、许可、语音小模型
+config                      运行组件、模型、生成模板的固定清单
+docs                        设计、接口与验收文档（从 docs/README.md 开始）
+scripts                     构建、打包、发布脚本
+.github/workflows           本分支追加的 CI 与发布流水线（Electron 旧栈 vX.Y.Z / Rust 新栈 next-vX.Y.Z）
 ```
 
 ## 发版
@@ -215,9 +233,11 @@ scripts                    构建、打包、发布脚本
 ## 许可
 
 - 本仓库代码：**MIT**（见 [LICENSE](LICENSE)，与上游一致）。
-- 第三方组件、字体、随包程序：见 [THIRD_PARTY.md](THIRD_PARTY.md)。要点：
-  - 仓库与发行包**不包含微软系统字体**（Segoe UI 系列）：渲染时读取用户系统字体，缺失回退开源字体；
-  - 便携包随附的 ffmpeg 为 GPL 构建，遵循其许可（源码获取方式见清单）；
+- 第三方组件、字体、随包程序：见 [THIRD_PARTY.md](THIRD_PARTY.md)；便携包内附 `licenses/` 全部许可全文。
+  要点：
+  - **当前分支 tip 与发行物不含微软系统字体**（Segoe UI 系列）：渲染时读取用户系统字体，缺失回退开源字体。历史提交里仍含这些字体文件的 blob（处理方法见 THIRD_PARTY.md 末尾说明）。
+  - Win10 22H2 没有 Segoe UI Variable，回退态的字标像素与参考图有差异：像素门按窗口路径（±2）验收，`--skia-screen` 容差 0 下 show-editor 约 0.5338%，略超 Windows 11 的 0.52% 基线（其余 11 屏仍在基线内）。
+  - 便携包随附的 ffmpeg 为 GPL 构建，遵循其许可；源码获取方式见 THIRD_PARTY.md（GPLv3 §6 的书面要约/同源获取说明）。
   - 随附中文字体子集来自 Noto Sans SC（SIL OFL-1.1）。
 - 「图零零」的名称、形象、视频和声音不在 MIT 许可范围内。
 

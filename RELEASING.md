@@ -7,11 +7,12 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 - **Rust 新栈**（主线）：`Release (egui)` 工作流，标签格式 `next-vX.Y.Z`，产出 Rust 版便携包。
 - **Electron 旧栈**（对照/兼容）：`Release` 工作流，标签格式 `vX.Y.Z`，产出 Electron 版便携包。
 
-两条线共用同一套门禁标准（格式化、类型/单测、依赖审计、版本一致性、产物校验），互不干扰。
+两条线**部分共用**门禁：Rust 线跑 `cargo fmt --check` + `cargo test` + 三组件构建 + 包内容检查（含许可文件与版本一致性）；Electron 线才跑 `pnpm typecheck/test/audit`、`verify-release.mjs`、`.sha256` 与 `SHA256SUMS.txt`。
 
 ## 版本号规则
 
-- 版本标签格式为 `vX.Y.Z`（例如 `v0.1.0`），只允许三段数字。
+- **Rust 新栈**：标签 `next-vX.Y.Z`，需与 `package.json` 和 `apps/desktop-egui/Cargo.toml` 的版本一致。
+- **Electron 旧栈**：标签 `vX.Y.Z`（例如 `v0.1.0`），需与 `package.json` 的版本一致。
 - **末位 Z 是小版本号**：日常迭代时递增，例如 `v0.1.0` → `v0.1.1`。
 - **X.Y 是大版本号**：重大更新时进位，例如 `v0.1.1` → `v0.2.0`；X 为 0 时由 Y 起大版本作用，例如 `v0.9.3` → `v0.10.0` 表示一次大版本更新。
 - 首个正式版本为 `v0.1.0`。
@@ -39,12 +40,16 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 | format | 校验标签必须为 `vX.Y.Z`；格式化、类型/静态检查、依赖审计、版本一致性门禁 |
 | build | 准备助手运行时后编译：Rust `cargo build --release`、应用 `pnpm build`；Node 测试、Rust 测试门禁 |
 | package | 真实准备全部运行组件后打包 Windows 便携版 zip（内含 `resources/too-core/too-core.exe`）并生成 SHA-256 校验文件；发布预检、产物校验、发行产物校验门禁 |
-| release | 创建 GitHub Release：标题为版本号，附 zip 与校验文件，发布说明自动生成；输出全流程总览 |
+| release | 创建 GitHub Release：标题为版本号，附 zip 与校验文件，发布说明自动生成；输出全流程总览（仅 Electron 线） |
 
 - 上游阶段失败时，下游阶段依次跳过；release 阶段的发布步骤在上游未全部成功时自动跳过，整条流水线标记失败（release 阶段仍会输出「全流程总览」说明断在哪一步）。
 - 标签不符合 `vX.Y.Z`（如 `v1.0`、`v1.0.0.1`）时流水线直接失败，不会产生 Release。
-- 发布资产为 Windows 便携版 zip、同名 `.sha256` 校验文件与 `SHA256SUMS.txt`。
+- 发布资产为 Windows 便携版 zip、同名 `.sha256` 校验文件与 `SHA256SUMS.txt`（仅 Electron 线；Rust 线目前只发布 zip）。
 - 日常 push 与 PR 会运行 CI（质量门禁 + 编译），发版前请确保其通过。
+
+## Rust 新栈发版（`next-vX.Y.Z`）
+
+`Release (egui)` 工作流：标签校验（`next-vX.Y.Z`，且与 `package.json`、`apps/desktop-egui/Cargo.toml` 一致）→ `cargo fmt --check` → `cargo test` → 构建 `too-core` / `desktop-runtime` / egui 应用 → `scripts/package-egui.mjs` 组装便携包（含 `LICENSE`、`THIRD_PARTY.md`、`licenses/`）→ 包内容校验 → 上传产物并发布。发布正文为工作流内固定文案；本线暂不生成 `.sha256` 与 `SHA256SUMS.txt`。
 
 ## 质量门禁
 
@@ -54,14 +59,14 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 
 | 图标 | 门禁 | 说明 | 失败影响 |
 | --- | --- | --- | --- |
-| ✅ | 代码格式化 | Rust `cargo fmt --check`（`native/too-core`） | 必需门禁，流水线失败 |
+| ✅ | 代码格式化 | `cargo fmt --check`（Electron 线：`native/too-core`；Rust 线：`apps/desktop-egui`） | 必需门禁，流水线失败 |
 | ✅ | 类型/静态检查 | `pnpm typecheck`（仓库未引入格式化工具，以此作为 JS/TS 代码检查） | 必需门禁，流水线失败 |
 | ✅ | Node 测试 | `pnpm test`（依赖 `pnpm agent:prepare` 与 `pnpm build` 的产物） | 必需门禁，流水线失败 |
 | ✅ | Rust 测试 | `cargo test`（`native/too-core`） | 必需门禁，流水线失败 |
 | ✅ | 依赖安全审计 | `pnpm audit --prod --audit-level=critical`：发布物不得含已知 critical 漏洞（已用 `pnpm-workspace.yaml` 的 overrides 固定 `proxy-addr` 修复版本） | 必需门禁，流水线失败 |
 | ⚠️ | 高危/中危漏洞跟踪 | high / moderate 多为上游传递依赖引入（如 undici、MCP SDK），逐项列在 `pnpm audit` 输出中持续跟踪 | 不拦截，随上游修复升级 |
 | ⚠️ | Rust 依赖审计 | `cargo audit` 需在 CI 额外安装才能运行，暂未覆盖 | 不拦截，待后续补上 |
-| ✅ | 版本一致性 | 仅发版：标签 `vX.Y.Z` 去掉 `v` 后须等于 `package.json` 的 `version` | 必需门禁，流水线失败 |
+| ✅ | 版本一致性 | 仅发版：Electron 线标签 `vX.Y.Z` 去掉 `v` 须等于 `package.json` 的 `version`；Rust 线 `next-vX.Y.Z` 须同时等于 `package.json` 与 `apps/desktop-egui/Cargo.toml` | 必需门禁，流水线失败 |
 | ✅ | 发布预检 | 仅发版打包阶段：`release-preflight.mjs` 检查发行资源完整性（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |
 | ✅ | 产物校验 | 仅发版打包阶段：zip 存在且命名含版本号、内含 `resources/too-core/too-core.exe`、`.sha256` 与实际哈希一致 | 必需门禁，不产生 Release |
 | ✅ | 发行产物校验 | 仅发版打包阶段：`verify-release.mjs` 解包逐项校验 zip 内容与组件架构（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |

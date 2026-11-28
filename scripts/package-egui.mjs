@@ -84,14 +84,14 @@ writeFileSync(
   [
     'TooDesktop 便携版（新界面，Rust 引擎）',
     '',
-    '启动：双击 TooDesktop.exe。首次启动会在本目录生成 data 文件夹保存设置与模型。',
+    '启动：双击 TooDesktop.exe。首次保存设置或下载模型时会在本目录生成 data 文件夹。',
     '部署：可放在本地磁盘或网络共享盘直接运行，不需要安装。',
     '显卡：桌面互动与本地模型需要可用的显卡驱动。',
     '模型：在「设置 → 模型」中下载或导入，文件保存在 data/app/models。',
     '媒体：播放/演出使用随包附带的 ffmpeg，可播放常见视频与带透明通道的 WebM/ProRes。',
     '',
     '许可：本程序代码为 MIT；随包使用的第三方组件（含 ffmpeg、字体、Skia 等）许可全文见',
-    'THIRD_PARTY.md 与 licenses 文件夹。ffmpeg 为 GPL 构建，其源码获取方式见 licenses/ffmpeg-GPL-3.0.txt。',
+    'THIRD_PARTY.md 与 licenses 文件夹（ffmpeg 为 GPL 构建，源码获取方式见 THIRD_PARTY.md 的 ffmpeg 条目；licenses/ffmpeg-GPL-3.0.txt 为 GPLv3 全文）。',
     '',
     `版本：${version}`,
   ].join('\r\n'),
@@ -115,3 +115,4 @@ if (!noZip) {
   if (result.status !== 0) process.exit(result.status ?? 1)
   console.log(`zip: ${zip} (${(statSync(zip).size / 1048576).toFixed(1)} MB)`)
 }
+

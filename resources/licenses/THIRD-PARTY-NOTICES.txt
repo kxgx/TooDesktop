@@ -193,3 +193,12 @@ Copyright (c) 2023-2026 The ggml authors
 License: MIT (llama.cpp-MIT.txt); OpenMP: LICENSE-LLVM-OpenMP next to the binaries
 Source: https://github.com/ggml-org/llama.cpp
 Runs the local chat model the user downloads. No model weights are included.
+
+---
+补充（Rust 新栈追加组件）：
+- ffmpeg/ffprobe（随便携包）：GPLv3，见 licenses/ffmpeg-GPL-3.0.txt；源码获取见仓库 THIRD_PARTY.md。
+- Skia：BSD-3-Clause，见 licenses/Skia-BSD-3-Clause.txt。
+- egui / eframe：MIT（及 Apache-2.0），见 licenses/egui-MIT.txt。
+- lucide 图标：ISC，见 licenses/lucide-ISC.txt。
+- Noto Sans SC（中文字体子集）：SIL OFL-1.1，见 licenses/Noto-Sans-SC-OFL.txt。
+- 微软 Segoe UI 系列字体：不随包分发，运行时读取系统字体（缺失回退开源字体）。

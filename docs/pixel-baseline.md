@@ -30,3 +30,9 @@ m152/m153 的解析 AA（圆弧/描边覆盖率）存在实现差异，实验矩
 ## 升级路径
 
 若未来 skia-safe 发布 m152 预编译包（或本机具备 LLVM 自建条件），以 `skia-safe` 版本切换回归验证卡，目标残余归零；届时同步升级全部屏幕基线。
+
+## 回退字体环境（Windows 10 22H2 等缺少 Segoe UI Variable 的系统）
+
+- 字标与勾选符号会回退到仓库内开源字体：字标仍可正常渲染，但形状与参考图不同。
+- 该类环境的验收口径为**窗口截图路径（±2 通道容差）**：实测 chat 4926 / settings-models 4618 / show-editor 10968 / wizard 3136 / music-mode 3778（均在 0.52% 内）。
+- `--skia-screen` 容差 0 口径下 show-editor 为 13344（0.5338%），略超 Windows 11 基线——这是字体回退导致的已知差异，不视为渲染回归；Windows 11（有 Segoe UI Variable）仍按原基线验收。

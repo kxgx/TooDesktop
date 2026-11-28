@@ -102,7 +102,7 @@ jobs:
           $zip = Get-ChildItem dist-egui -Filter '*.zip' | Select-Object -First 1
           if (-not $zip) { Write-Host '::error::没有产出 zip'; exit 1 }
           $dir = Join-Path 'dist-egui' ($zip.BaseName)
-          foreach ($required in @('TooDesktop.exe', 'resources/too-core/too-core.exe', 'native/too-desktop-runtime.exe', 'resources/ffmpeg/ffmpeg.exe', 'resources/ffmpeg/ffprobe.exe', 'docs/theme.json', '使用说明.txt', 'LICENSE', 'THIRD_PARTY.md', 'licenses/ffmpeg-GPL-3.0.txt', 'licenses/Skia-BSD-3-Clause.txt', 'licenses/Noto-OFL-1.1.txt')) {
+          foreach ($required in @('TooDesktop.exe', 'resources/too-core/too-core.exe', 'native/too-desktop-runtime.exe', 'resources/ffmpeg/ffmpeg.exe', 'resources/ffmpeg/ffprobe.exe', 'docs/theme.json', '使用说明.txt', 'LICENSE', 'THIRD_PARTY.md', 'licenses/ffmpeg-GPL-3.0.txt', 'licenses/Skia-BSD-3-Clause.txt', 'licenses/Noto-Sans-SC-OFL.txt')) {
             if (-not (Test-Path (Join-Path $dir $required))) { Write-Host "::error::缺少 $required"; exit 1 }
           }
           Write-Host "便携包校验通过: $($zip.Name) ($([math]::Round($zip.Length/1MB,1)) MB)"
@@ -126,10 +126,12 @@ jobs:
             - 纯原生引擎：可直接从网络共享盘运行，无需安装、无 Chromium 沙箱问题
             - 媒体：随包 ffmpeg（H.264/HEVC/VP9/VP8/ProRes 4444，含透明通道）
             - 图标与原版一致（exe/窗口/任务栏同源）
-            - 空闲内存约 120 MiB（Windows 11，1600×1000 窗口；首跑含字体缓存构建约 167 MiB）
+            - 空闲内存约 120 MiB（Windows 11，1600×1000 窗口；首跑含字体缓存构建约 167 MiB）`n            - 完整版要求 Windows 11 字体（Segoe UI Variable）；Win10 22H2 字标回退开源字体，像素与基线有已知差异`n            - 包内含 LICENSE、THIRD_PARTY.md 与 licenses/ 全部许可文本（ffmpeg 为 GPL 构建）
 
             解压后双击 `TooDesktop.exe` 即可。
           files: |
             dist-egui/*.zip
+
+
 
 

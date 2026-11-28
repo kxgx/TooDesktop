@@ -3,7 +3,7 @@
 日期：2026-11-28
 目标：`apps/desktop-egui` 空闲内存从实测 **243.6–243.8 MiB（WorkingSet）** 压向 **<100 MiB**。
 结论：优化后空闲约 **119.2–119.4 MiB / 私有 122–123 MiB**（降低约 **51%**），**未达到 <100 MiB**；
-剩余差距约 19–20 MiB 的结构性原因与可达路径见 §7。十个屏幕的 2000×1250 截图与
+剩余差距约 19–20 MiB 的结构性原因与可达路径见 §7。12 屏的 2000×1250 截图与
 `docs/pixel-ref/*-dark.png` 对比为 **2,004–12,773 像素（0.08%–0.51%，容差 0）**，全部在 0.52% 基线内；
 `--skia-card` 的 **912** 差异保持不变（见 `docs/pixel-baseline.md` 的验收口径）。
 
@@ -271,3 +271,4 @@ too-desktop-egui.exe --skia-card out/card.png      # 差异 912
 > 测试环境注意：DSH 沙箱禁止被测进程写系统 `%TEMP%`，`logic::lively` 等 8 个测试会因
 > `create_dir_all(%TEMP%)` 权限失败；把 `TEMP`/`TMP` 指向工作区内可写目录
 > （如 `apps/desktop-egui/out/test-tmp`）后 **409 passed / 0 failed**。这不是代码回归。
+

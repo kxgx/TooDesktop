@@ -1577,7 +1577,12 @@ mod tests {
                 .iter()
                 .filter(|kind| **kind == H3InstallStepKind::DownloadModel)
                 .count(),
-            4
+            installation
+                .model_catalog()
+                .profile("fl2va-int8")
+                .unwrap()
+                .artifacts
+                .len()
         );
         let runtime = installation.runtime_catalog();
         let download = plan
