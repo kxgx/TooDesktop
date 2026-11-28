@@ -612,7 +612,7 @@ impl<'a> Painter<'a> {
     ) {
         for (i, line) in lines.iter().enumerate() {
             let top = box_top + line_height * i as f32;
-            let baseline = crate::settings_models::baseline(top, line_height, size);
+            let baseline = crate::pixels::baseline(top, line_height, size);
             self.text(x, baseline, line, size, weight, color);
         }
     }

@@ -9,13 +9,17 @@
 //! - [`fonts`]：从工程内 woff2 实例（400/500/600/650）建立 Skia `Typeface`。
 //! - [`painter`]：图元画笔 API（逻辑像素 × DPI，圆角矩形/描边/线/圆/胶囊/文字/图片/裁剪/透明度）。
 //! - [`card`]：验证卡（真实参考图区域）与逐像素验收。
+//! - [`live`]：eframe/glow 帧循环里的整屏 Skia 绘制（`PaintCallback` + FBO 0）。
+//! - [`screen`]：离屏整屏渲染与逐像素验收（`--skia-screen`）。
 
 pub mod card;
 pub mod fonts;
 pub mod gl;
 pub mod gpu;
 pub mod icon_sweep;
+pub mod live;
 pub mod painter;
+pub mod screen;
 pub mod sweep;
 
 use std::path::Path;

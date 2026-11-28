@@ -1,12 +1,20 @@
-//! 屏幕注册表与占位路由壳：列出各目标屏幕，逐屏渲染占位骨架。
+//! 屏幕注册表与占位路由壳：列出各目标屏幕，逐屏渲染占位骨架或像素级复刻屏。
+//!
+//! 迁移状态（见 `docs/skia-screen-migration-guide.md`）：
+//! - `skia: Some(...)` 的屏幕**整屏由 Skia GPU 画笔绘制**（egui 只负责窗口/布局/输入/
+//!   `PaintCallback` 挂载）；
+//! - `skia: None` 的屏幕仍是 egui 画笔（`chat` 为像素级复刻屏，其余为占位骨架）。
 //!
 //! 截图对比基建阶段只做「空壳路由」：每个屏幕渲染稳定的占位骨架
 //! （标题条 + 分区占位块 + 主题令牌色卡），保证逐像素对比有确定性内容。
 
+use crate::skia_painter::live::{ScreenDraw, SkiaHost};
 use crate::theme::{corner_radius, margin, Theme, ThemeApplyReport};
 
 /// 屏幕定义。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// 只对 `id` 实现 `PartialEq`（函数指针不参与比较，见 `unpredictable_function_pointer_comparisons`）。
+#[derive(Debug, Clone, Copy)]
 pub struct ScreenDef {
     /// 路由 id（`--screen` 参数取值）。
     pub id: &'static str,
@@ -14,7 +22,19 @@ pub struct ScreenDef {
     pub label: &'static str,
     /// 一句话说明。
     pub note: &'static str,
+    /// Skia 整屏绘制函数（`None` = 仍用 egui 画笔）。
+    pub skia: Option<ScreenDraw>,
+    /// 像素验收参考图（仓库根相对路径；`None` = 无参考图）。
+    pub reference: Option<&'static str>,
 }
+
+impl PartialEq for ScreenDef {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for ScreenDef {}
 
 /// 全部目标屏幕（顺序即开发面板顺序）。
 pub const SCREENS: &[ScreenDef] = &[
@@ -22,51 +42,71 @@ pub const SCREENS: &[ScreenDef] = &[
         id: "chat",
         label: "主窗口聊天",
         note: "会话列表 + 消息流 + 输入区的主窗口壳",
+        skia: None,
+        reference: Some("docs/pixel-ref/chat-dark.png"),
     },
     ScreenDef {
         id: "wardrobe",
         label: "衣橱",
         note: "装扮图库 + 姿态预览 + 小物搭配壳",
+        skia: None,
+        reference: None,
     },
     ScreenDef {
         id: "show-editor",
         label: "演出编辑器",
         note: "时间线 + 舞台预览 + 素材轨道壳",
+        skia: None,
+        reference: None,
     },
     ScreenDef {
         id: "creation-canvas",
         label: "创作画布",
         note: "无限画布 + 图层 + 工具条壳",
+        skia: None,
+        reference: None,
     },
     ScreenDef {
         id: "settings-models",
         label: "设置-模型",
         note: "模型列表 + 导入/校验 + 硬件占用壳",
+        skia: Some(crate::settings_models::draw),
+        reference: Some("docs/pixel-ref/settings-models-dark.png"),
     },
     ScreenDef {
         id: "settings-runtime",
         label: "设置-运行方式",
         note: "运行模式 + 启动项 + 诊断壳",
+        skia: None,
+        reference: None,
     },
     ScreenDef {
         id: "wizard",
         label: "向导",
         note: "首次启动分步引导壳",
+        skia: None,
+        reference: None,
     },
     ScreenDef {
         id: "floating-ball",
         label: "悬浮球",
         note: "桌面悬浮球展开态壳",
+        skia: None,
+        reference: None,
     },
     ScreenDef {
         id: "rps",
         label: "猜拳",
         note: "石头剪刀布小游戏壳",
+        skia: None,
+        reference: None,
     },
     ScreenDef {
         id: "music-mode",
         label: "音乐模式",
         note: "播放器 + 可视化 + 队列壳",
+        skia: None,
+        reference: None,
     },
 ];
 
@@ -82,16 +122,16 @@ pub fn default_screen() -> &'static ScreenDef {
     &SCREENS[0]
 }
 
-/// 渲染指定屏幕的占位骨架。
-pub fn render_screen(ui: &mut egui::Ui, theme: &Theme, screen: &ScreenDef) {
-    // 「主窗口聊天」为像素级复刻屏（★最高优先），整屏由专用模块绘制。
-    if screen.id == "chat" {
-        crate::chat::render(ui);
+/// 渲染指定屏幕：已迁移的屏幕整屏交给 Skia，其余仍走 egui 画笔。
+pub fn render_screen(ui: &mut egui::Ui, theme: &Theme, screen: &ScreenDef, skia: &SkiaHost) {
+    // 已迁移到 Skia GPU 画笔的屏幕：egui 只挂 PaintCallback（布局/输入/命中仍在 egui）。
+    if let Some(draw) = screen.skia {
+        skia.paint(ui, draw);
         return;
     }
-    // 「设置 → 模型」为像素级复刻屏（★最高优先），整屏由专用模块绘制。
-    if screen.id == "settings-models" {
-        crate::settings_models::render(ui);
+    // 「主窗口聊天」为像素级复刻屏（★最高优先），整屏由专用模块绘制（egui 画笔）。
+    if screen.id == "chat" {
+        crate::chat::render(ui);
         return;
     }
     let c = &theme.colors;
@@ -261,5 +301,39 @@ mod tests {
         assert_eq!(find_screen("show_editor").unwrap().id, "show-editor");
         assert_eq!(find_screen(" MUSIC-MODE ").unwrap().id, "music-mode");
         assert!(find_screen("nope").is_none());
+    }
+
+    /// 「设置 → 模型」是本工程第一块迁移到 Skia GPU 画笔的屏幕：
+    /// 必须有整屏绘制函数与像素验收参考图（`--skia-screen` 依赖它）。
+    #[test]
+    fn settings_models_is_skia_migrated() {
+        let def = find_screen("settings-models").expect("settings-models 已注册");
+        assert!(def.skia.is_some(), "settings-models 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/settings-models-dark.png"),
+            "settings-models 必须有像素验收参考图"
+        );
+    }
+
+    /// 迁移进度守卫：其余屏幕尚未迁移时不得悄悄挂上 Skia 绘制函数（避免半成品进屏）。
+    #[test]
+    fn only_settings_models_is_skia_migrated_for_now() {
+        for def in SCREENS {
+            if def.id != "settings-models" {
+                assert!(def.skia.is_none(), "{} 尚未迁移到 Skia 画笔", def.id);
+            }
+        }
+    }
+
+    /// 参考图路径必须真实存在（相对仓库根，`--skia-screen` 直接读它）。
+    #[test]
+    fn reference_images_exist() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for def in SCREENS {
+            if let Some(rel) = def.reference {
+                assert!(root.join(rel).is_file(), "{} 的参考图 {rel} 不存在", def.id);
+            }
+        }
     }
 }

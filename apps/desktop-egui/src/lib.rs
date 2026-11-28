@@ -6,8 +6,10 @@
 
 pub mod capture;
 pub mod chat;
+pub mod egui_pen;
 #[cfg(test)]
 mod galley_debug;
+pub mod pixels;
 pub mod pxdiff;
 pub mod screens;
 pub mod settings_models;

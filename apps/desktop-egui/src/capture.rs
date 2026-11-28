@@ -82,11 +82,26 @@ mod win {
         pub fn GetWindowThreadProcessId(hWnd: HWND, lpdwProcessId: *mut DWORD) -> DWORD;
         pub fn IsWindowVisible(hWnd: HWND) -> BOOL;
         pub fn GetClientRect(hWnd: HWND, lpRect: *mut RECT) -> BOOL;
+        pub fn GetWindowRect(hWnd: HWND, lpRect: *mut RECT) -> BOOL;
+        pub fn SetWindowPos(
+            hWnd: HWND,
+            hWndInsertAfter: HWND,
+            X: i32,
+            Y: i32,
+            cx: i32,
+            cy: i32,
+            uFlags: UINT,
+        ) -> BOOL;
         pub fn GetDC(hWnd: HWND) -> HDC;
         pub fn ReleaseDC(hWnd: HWND, hDC: HDC) -> i32;
         pub fn PrintWindow(hWnd: HWND, hdcBlt: HDC, nFlags: UINT) -> BOOL;
         pub fn SetProcessDpiAwarenessContext(value: *mut c_void) -> BOOL;
     }
+
+    pub const SWP_NOSIZE: UINT = 0x0001;
+    pub const SWP_NOMOVE: UINT = 0x0002;
+    pub const SWP_NOZORDER: UINT = 0x0004;
+    pub const SWP_NOACTIVATE: UINT = 0x0010;
 
     #[link(name = "gdi32")]
     extern "system" {
@@ -201,6 +216,58 @@ pub fn client_size(_hwnd: isize) -> CaptureResult<ClientSize> {
     Err("截图采集仅支持 Windows".into())
 }
 
+/// 把窗口**客户区**调整为指定物理像素尺寸（截图验收固定 2000×1250 用）。
+///
+/// 参考图是「1600×1000 CSS @125% = 2000×1250 设备像素」，与采集机的显示缩放无关；
+/// 截图模式用它把客户区钉死到参考图尺寸，避免换台机器（100%/150% 缩放）就验收失真。
+#[cfg(windows)]
+pub fn set_client_size(hwnd: isize, width: u32, height: u32) -> CaptureResult<()> {
+    use win::*;
+    unsafe {
+        let mut wr = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let mut cr = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        if GetWindowRect(hwnd as HWND, &mut wr) == 0 || GetClientRect(hwnd as HWND, &mut cr) == 0 {
+            return Err("GetWindowRect/GetClientRect 失败".into());
+        }
+        let frame_w = (wr.right - wr.left) - (cr.right - cr.left);
+        let frame_h = (wr.bottom - wr.top) - (cr.bottom - cr.top);
+        let w = width as i32 + frame_w;
+        let h = height as i32 + frame_h;
+        if SetWindowPos(
+            hwnd as HWND,
+            std::ptr::null_mut(),
+            0,
+            0,
+            w,
+            h,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        ) == 0
+        {
+            return Err("SetWindowPos 失败".into());
+        }
+        if client_size(hwnd)?.width != width || client_size(hwnd)?.height != height {
+            // 一帧内可能还没生效（WM_SIZE 异步），不算错误。
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn set_client_size(_hwnd: isize, _width: u32, _height: u32) -> CaptureResult<()> {
+    Err("截图采集仅支持 Windows".into())
+}
+
 /// 截取窗口客户区为 RGBA 图像。
 #[cfg(windows)]
 pub fn capture_client_area(hwnd: isize) -> CaptureResult<RgbaImage> {
@@ -256,12 +323,19 @@ pub fn capture_client_area(hwnd: isize) -> CaptureResult<RgbaImage> {
 
         // 1) 首选 PrintWindow（PW_CLIENTONLY | PW_RENDERFULLCONTENT）
         let hwnd = hwnd as HWND;
+        let mut used = "PrintWindow";
         let mut ok = PrintWindow(hwnd, hdc_mem, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
 
-        // 2) 回退 BitBlt（含层叠窗口合成）
+        // 2) 回退 BitBlt（用窗口 DC，与 PrintWindow 同为客户端坐标）
         if ok == 0 {
-            ok = BitBlt(hdc_mem, 0, 0, w, h, hdc_screen, 0, 0, SRCCOPY | CAPTUREBLT);
+            let hdc_window = GetDC(hwnd);
+            if !hdc_window.is_null() {
+                used = "BitBlt(window)";
+                ok = BitBlt(hdc_mem, 0, 0, w, h, hdc_window, 0, 0, SRCCOPY | CAPTUREBLT);
+                ReleaseDC(hwnd, hdc_window);
+            }
         }
+        println!("[capture] {used} ok={ok} client={w}x{h}");
 
         let mut img = RgbaImage::new(size.width, size.height);
         if ok != 0 {

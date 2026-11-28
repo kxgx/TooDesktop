@@ -23,6 +23,7 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   too-desktop-egui [--screen <名称>] [--theme <path/to/theme.json>]
   too-desktop-egui --screenshot <out.png> [--screen <名称>] [--theme <theme.json>]
   too-desktop-egui --skia-card <out.png>      Skia GPU 验证卡 + 逐像素验收（容差 0）
+  too-desktop-egui --skia-screen <out.png> [--screen <名称>]  Skia GPU 整屏离屏渲染 + 逐像素验收
   too-desktop-egui --skia-probe <out.png>     Skia GL/Ganesh 最小探针（Go/No-Go）
   too-desktop-egui --skia-sweep <out.txt>     文字位置 1/4 像素标定扫描
   too-desktop-egui --skia-icon-sweep <out.txt> 图标描边宽度/亚像素原点标定扫描
@@ -32,6 +33,7 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --screen <名称>        初始/截图目标屏幕（--list-screens 查看全部 id）
   --screenshot <out.png> 渲染后截取客户区 PNG 并退出（Windows PrintWindow/BitBlt）
   --skia-card <out.png>  离屏渲染 2000×1250 验证卡，并与 docs/pixel-ref 对应区域逐像素对比
+  --skia-screen <out.png> 离屏渲染 2000×1250 整屏（迁移到 Skia 的屏幕），并与参考图逐像素对比
   --skia-probe <out.png> 离屏渲染 Go/No-Go 探针（圆角矩形 + 真实文字）
   --skia-sweep <out.txt> 离屏扫描 10 个文字样本的最佳亚像素位置（标定用）
   --skia-icon-sweep <out.txt> 离屏扫描 6 个图标的描边宽度/亚像素原点（标定用）
@@ -47,6 +49,7 @@ struct Cli {
     list_screens: bool,
     help: bool,
     skia_card: Option<PathBuf>,
+    skia_screen: Option<PathBuf>,
     skia_probe: Option<PathBuf>,
     skia_sweep: Option<PathBuf>,
     skia_icon_sweep: Option<PathBuf>,
@@ -75,6 +78,12 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                 i += 1;
                 cli.skia_card = Some(PathBuf::from(
                     args.get(i).ok_or("--skia-card 需要输出 PNG 路径")?,
+                ));
+            }
+            "--skia-screen" => {
+                i += 1;
+                cli.skia_screen = Some(PathBuf::from(
+                    args.get(i).ok_or("--skia-screen 需要输出 PNG 路径")?,
                 ));
             }
             "--skia-probe" => {
@@ -107,6 +116,13 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
 /// 截图前先渲染的帧数（等字体/纹理/窗口映射稳定）。
 const WARMUP_FRAMES: u32 = 5;
 
+/// 像素验收的参考图坐标系：1600×1000 CSS @ 125% = 2000×1250 设备像素。
+///
+/// 截图模式把窗口客户区钉死到这个尺寸、并把 egui 的 `pixels_per_point` 固定为 1.25，
+/// 这样采集机的显示缩放（100%/125%/150%）不影响验收结果（参考图与 pxdiff 都是设备像素）。
+const REF_DPI: f32 = 1.25;
+const REF_SIZE_PX: (u32, u32) = (2000, 1250);
+
 /// egui 桌面壳。
 struct ShellApp {
     theme: theme::Theme,
@@ -115,6 +131,10 @@ struct ShellApp {
     frame_count: u32,
     captured: bool,
     status: String,
+    /// Skia GPU 整屏绘制（已在 `CreationContext` 里复用 eframe 的 GL 上下文）。
+    skia: too_desktop_egui::skia_painter::live::SkiaHost,
+    /// 截图模式：已把 DPI/客户区钉到参考图坐标系（只做一次）。
+    ref_geometry_locked: bool,
     /// Windows：从 exe 内嵌 TooDesktop.ico 取系统尺寸 HICON，保持与 Electron 一致。
     exact_window_icon: Option<icon::ExactWindowIcon>,
 }
@@ -126,8 +146,30 @@ impl ShellApp {
             return;
         }
         self.frame_count += 1;
+        // 客户区必须是参考图的设备像素尺寸，否则这一帧不采集、先把窗口调整好。
+        if let Some(hwnd) = capture::find_main_window() {
+            match capture::client_size(hwnd) {
+                Ok(size) if (size.width, size.height) == REF_SIZE_PX => {}
+                Ok(_) => {
+                    if let Err(e) = capture::set_client_size(hwnd, REF_SIZE_PX.0, REF_SIZE_PX.1) {
+                        eprintln!("screenshot aborted: 固定客户区尺寸失败: {e}");
+                        std::process::exit(3);
+                    }
+                    return;
+                }
+                Err(e) => {
+                    eprintln!("screenshot aborted: 读取客户区尺寸失败: {e}");
+                    std::process::exit(3);
+                }
+            }
+        }
         if self.frame_count < WARMUP_FRAMES {
             return;
+        }
+        // Skia 初始化/绘制失败时不要落一张空白图（会让 pxdiff 误判成"结构差异"）。
+        if let Some(e) = self.skia.error() {
+            eprintln!("screenshot aborted: Skia GPU 绘制失败: {e}");
+            std::process::exit(4);
         }
         let path = self
             .screenshot
@@ -136,11 +178,12 @@ impl ShellApp {
         match capture::capture_main_window_png(&path) {
             Ok(size) => {
                 println!(
-                    "screenshot saved: {} ({}x{}) screen={}",
+                    "screenshot saved: {} ({}x{}) screen={} skia_frames={}",
                     path.display(),
                     size.width,
                     size.height,
-                    self.current.id
+                    self.current.id,
+                    self.skia.frames()
                 );
                 self.captured = true;
                 std::process::exit(0);
@@ -165,6 +208,14 @@ impl eframe::App for ShellApp {
         let screenshot_mode = self.screenshot.is_some();
         let current = self.current;
         let theme = &self.theme;
+
+        // 截图模式：把 egui 的缩放钉到 125%，客户区钉到 2000×1250 设备像素，
+        // 使 `--screenshot` 的产物与 `docs/pixel-ref/*.png` 同坐标系（与采集机显示缩放无关）。
+        // 窗口尺寸在 `try_screenshot` 里再校验一次（首帧窗口可能还没映射）。
+        if screenshot_mode && !self.ref_geometry_locked {
+            ctx.set_pixels_per_point(REF_DPI);
+            self.ref_geometry_locked = true;
+        }
 
         if !screenshot_mode {
             egui::Panel::left("screen-switcher")
@@ -233,7 +284,7 @@ impl eframe::App for ShellApp {
         }
 
         egui::CentralPanel::default().show(ui, |ui| {
-            screens::render_screen(ui, theme, current);
+            screens::render_screen(ui, theme, current, &self.skia);
         });
 
         if screenshot_mode {
@@ -241,6 +292,14 @@ impl eframe::App for ShellApp {
             ctx.request_repaint();
             self.try_screenshot();
         }
+    }
+
+    /// eframe 在 GL 上下文销毁**之前**调用：显式销毁 Skia 会话。
+    ///
+    /// Ganesh 释放纹理要调用 GL，`DirectContext` 必须先于 WGL 上下文析构，
+    /// 否则进程会在退出时挂死（见 `docs/skia-canvas-report.md` §1.2 要点 5）。
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.skia.shutdown();
     }
 }
 
@@ -313,6 +372,35 @@ fn main() -> eframe::Result<()> {
             }
         }
     }
+    if let Some(out) = &cli.skia_screen {
+        let screen = match &cli.screen {
+            Some(id) => match screens::find_screen(id) {
+                Some(def) => def,
+                None => {
+                    eprintln!("未知屏幕: {id}（--list-screens 查看全部）");
+                    std::process::exit(2);
+                }
+            },
+            None => screens::find_screen("settings-models").expect("settings-models 已注册"),
+        };
+        match too_desktop_egui::skia_painter::screen::run(out, screen) {
+            Ok(report) => {
+                if report.within_baseline() {
+                    return Ok(());
+                }
+                eprintln!(
+                    "skia-screen FAIL: 差异 {:.4}% 超出单屏基线 {:.2}%",
+                    report.diff_ratio * 100.0,
+                    too_desktop_egui::skia_painter::screen::DIFF_BUDGET * 100.0
+                );
+                std::process::exit(1);
+            }
+            Err(e) => {
+                eprintln!("skia-screen 失败: {e}");
+                std::process::exit(3);
+            }
+        }
+    }
 
     // 屏幕解析
     let current = match &cli.screen {
@@ -354,6 +442,7 @@ fn main() -> eframe::Result<()> {
     };
 
     let screenshot = cli.screenshot.clone();
+    let screenshot_mode = screenshot.is_some();
     eframe::run_native(
         "TooDesktop",
         native_options,
@@ -377,6 +466,12 @@ fn main() -> eframe::Result<()> {
                 frame_count: 0,
                 captured: false,
                 status,
+                skia: if screenshot_mode {
+                    too_desktop_egui::skia_painter::live::SkiaHost::full_window()
+                } else {
+                    too_desktop_egui::skia_painter::live::SkiaHost::default()
+                },
+                ref_geometry_locked: false,
                 exact_window_icon,
             }))
         }),

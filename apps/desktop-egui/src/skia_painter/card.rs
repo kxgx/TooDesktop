@@ -120,7 +120,7 @@ const TILES: &[Tile] = &[
 // ---------------------------------------------------------------------------
 
 fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> RectF {
-    RectF::from_egui(settings_models::rect_px(x0, y0, x1, y1))
+    RectF::from_egui(crate::pixels::rect_px(x0, y0, x1, y1))
 }
 
 /// 未吸附矩形（CSS 分数像素原样进入 Skia）。
@@ -133,7 +133,7 @@ fn rect_raw(x0: f32, y0: f32, x1: f32, y1: f32) -> RectF {
 }
 
 fn baseline(box_top: f32, line_height: f32, size: f32) -> f32 {
-    settings_models::baseline(box_top, line_height, size)
+    crate::pixels::baseline(box_top, line_height, size)
 }
 
 /// 图标：Chromium 对 SVG 的 paint offset 做物理像素吸附（多数图标实测比分数像素准）。

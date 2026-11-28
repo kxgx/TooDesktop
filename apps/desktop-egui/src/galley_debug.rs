@@ -1,7 +1,7 @@
 //! 调试：打印 egui 排版中每个字形的 x 位置（用 --nocapture 运行）。
 //! cargo test --release galley_debug -- --nocapture
 
-use crate::settings_models::install_fonts;
+use crate::egui_pen::install_fonts;
 use egui::{Color32, FontFamily, FontId, TextFormat};
 
 #[test]

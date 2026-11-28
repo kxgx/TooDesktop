@@ -100,7 +100,10 @@ pub fn read_rgba(surface: &mut Surface) -> Result<(i32, i32, Vec<u8>), String> {
 /// 参考图逐像素对齐的标定值（与 `native/text-spike/REPORT.md` §2.2 的反推一致：
 /// contrast=1.0、gamma=sRGB）。标定用环境变量 `SKIA_TEXT_CONTRAST` / `SKIA_TEXT_GAMMA`
 /// 可覆盖。
-fn surface_props() -> SurfaceProps {
+///
+/// 共用方：离屏 surface（[`SkiaGpu::surface`]）与窗口帧缓冲（`skia_painter::live`，
+/// FBO 0）必须用**同一套** props，否则文字 LCD 光栅会不一致。
+pub(crate) fn surface_props() -> SurfaceProps {
     let contrast = std::env::var("SKIA_TEXT_CONTRAST")
         .ok()
         .and_then(|v| v.parse::<f32>().ok())

@@ -3,7 +3,13 @@
 - TooDesktopSans.woff2（wght 100-900 变量）→ 400/500/600/650 四个 woff2 实例
   （egui/ab_glyph 不支持变量字重，Chromium 侧 CSS font-weight 会插值出这些字重）
 - SegUIVar.ttf（Segoe UI Variable，wght/opsz 变量）→ wordmark 用的
-  "Segoe UI Variable Display" 600（font-optical-sizing:auto → opsz=字号 13）
+  "Segoe UI Variable Display" 600。
+
+  **opsz=36（Display 族的默认光学尺寸），不是字号 13**：实测参考图（Chromium 152
+  实拍）的 wordmark 与 opsz=36 实例逐像素差 337（max 79），与 opsz=13 差 572（max 162）——
+  Chromium 对系统安装的 Segoe UI Variable **不应用** `font-optical-sizing:auto`
+  （只有 @font-face 加载的可变字体才走 auto），因此用 Display 族默认 opsz。
+  改动此值会让「设置 → 模型」屏 wordmark 失配（`--skia-screen` 可复验）。
 
 输出到 apps/desktop-egui/assets/fonts/（构建产物，可由本脚本重新生成）。
 """
@@ -62,9 +68,9 @@ if __name__ == "__main__":
             sub.populate(unicodes=list(range(0x20, 0x7F)))
             sub.subset(seg)
             instancer.instantiateVariableFont(
-                seg, {"wght": 600, "opsz": 13}, inplace=True, updateFontNames=False
+                seg, {"wght": 600, "opsz": 36}, inplace=True, updateFontNames=False
             )
             seg.flavor = None
             out = OUT / "segui-var-wordmark-600.ttf"
             seg.save(str(out))
-            print(f"{out.name}: {out.stat().st_size} bytes  axes={{wght:600, opsz:13}}")
+            print(f"{out.name}: {out.stat().st_size} bytes  axes={{wght:600, opsz:36}}")

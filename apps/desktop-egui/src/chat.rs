@@ -14,10 +14,8 @@ use std::sync::OnceLock;
 
 use egui::{Color32, Pos2, Rect, Stroke};
 
-use crate::settings_models::{
-    baseline, brand_texture, hair_h, hair_v, icon, install_fonts, rect_px, text, text_spaced,
-    Weight,
-};
+use crate::egui_pen::{brand_texture, icon, install_fonts, text, text_spaced, Weight};
+use crate::pixels::{baseline, hair_h, hair_v, rect_px};
 
 // ---------------------------------------------------------------------------
 // 设计令牌（docs/theme.json colors.dark + 参考图实测合成色）
