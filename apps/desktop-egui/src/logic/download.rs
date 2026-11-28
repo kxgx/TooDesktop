@@ -31,12 +31,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::core::{self, CoreError, ParsedLine};
+use super::job::Job;
 use super::models::{self, DownloadPlan, LocalModelItem, ModelKind};
 
 /// 每 1 GiB 的字节数（与上游 `size()` / `planDownloads()` 同一口径）。
@@ -722,13 +724,90 @@ impl DownloadState {
 // 执行器（后台线程 + 可取消子进程）
 // ---------------------------------------------------------------------------
 
+/// 共享槽里的子进程：真实 `too-core` 或单测注入的假子进程（默认不 spawn）。
+enum CoreChild {
+    Real(Child),
+    #[cfg(test)]
+    Fake(FakeChild),
+}
+
+impl CoreChild {
+    fn kill(&mut self) {
+        match self {
+            Self::Real(child) => {
+                let _ = child.kill();
+            }
+            #[cfg(test)]
+            Self::Fake(child) => child.kill(),
+        }
+    }
+
+    /// 仅判断是否已退出（`ExitStatus` 内容本层不用）。
+    fn try_wait(&mut self) -> std::io::Result<Option<()>> {
+        match self {
+            Self::Real(child) => child.try_wait().map(|status| status.map(|_| ())),
+            #[cfg(test)]
+            Self::Fake(child) => Ok(child.try_wait()),
+        }
+    }
+
+    fn wait(&mut self) {
+        match self {
+            Self::Real(child) => {
+                let _ = child.wait();
+            }
+            #[cfg(test)]
+            Self::Fake(child) => child.wait(),
+        }
+    }
+}
+
+/// 单测注入的假子进程：只记录 kill，不 spawn 任何真实进程。
+#[cfg(test)]
+struct FakeChild {
+    killed: Arc<AtomicBool>,
+}
+
+#[cfg(test)]
+impl FakeChild {
+    fn new(killed: Arc<AtomicBool>) -> Self {
+        Self { killed }
+    }
+
+    fn kill(&mut self) {
+        self.killed.store(true, Ordering::SeqCst);
+    }
+
+    fn try_wait(&mut self) -> Option<()> {
+        self.killed.load(Ordering::SeqCst).then_some(())
+    }
+
+    fn wait(&mut self) {
+        while !self.killed.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
 struct Shared {
     state: Mutex<DownloadState>,
-    child: Mutex<Option<Child>>,
+    child: Mutex<Option<CoreChild>>,
+    /// `KILL_ON_JOB_CLOSE` Job：`too-core` 子进程创建后立即加入。
+    job: Mutex<Option<Job>>,
     cancel: AtomicBool,
     active: AtomicBool,
+    /// 应用正在退出（`shutdown` 已调用）：禁止再启动新子进程/新 worker。
+    closed: AtomicBool,
+    /// 后台 worker 句柄；`start` 写入，`shutdown` 取出并 join。
+    worker: Mutex<Option<JoinHandle<()>>>,
     notify: Mutex<Option<Notify>>,
+    /// 单测注入的假核心（默认 `None` = 走真实子进程路径；测试默认守卫仍会拦截）。
+    #[cfg(test)]
+    test_core: Mutex<Option<TestCore>>,
 }
+
+#[cfg(test)]
+type TestCore = Arc<dyn Fn(&Shared, &str) -> ItemOutcome + Send + Sync>;
 
 /// 一键下载执行器（进程内单例由 [`downloads`] 提供；单测可各建各的）。
 pub struct Downloader {
@@ -748,9 +827,14 @@ impl Downloader {
             shared: Arc::new(Shared {
                 state: Mutex::new(DownloadState::idle()),
                 child: Mutex::new(None),
+                job: Mutex::new(None),
                 cancel: AtomicBool::new(false),
                 active: AtomicBool::new(false),
+                closed: AtomicBool::new(false),
+                worker: Mutex::new(None),
                 notify: Mutex::new(None),
+                #[cfg(test)]
+                test_core: Mutex::new(None),
             }),
         }
     }
@@ -775,6 +859,9 @@ impl Downloader {
         notify: Notify,
         finished: Notify,
     ) -> Result<(), String> {
+        if self.shared.closed.load(Ordering::SeqCst) {
+            return Err("应用正在退出，下载已停止".to_string());
+        }
         if self.shared.active.swap(true, Ordering::SeqCst) {
             return Err("下载还在进行，请先暂停或等待完成".to_string());
         }
@@ -788,14 +875,20 @@ impl Downloader {
         let spawn = std::thread::Builder::new()
             .name("too-model-download".to_string())
             .spawn(move || run(shared, seed, finished));
-        if let Err(error) = spawn {
-            self.shared.active.store(false, Ordering::SeqCst);
-            *lock(&self.shared.notify) = None;
-            let mut state = lock(&self.shared.state);
-            state.fail_plan("下载没能启动，请重试");
-            return Err(format!("下载线程启动失败: {error}"));
+        match spawn {
+            Ok(handle) => {
+                // 旧 worker 已自然结束；覆盖句柄（Drop 已完成的 JoinHandle 无副作用）。
+                *lock(&self.shared.worker) = Some(handle);
+                Ok(())
+            }
+            Err(error) => {
+                self.shared.active.store(false, Ordering::SeqCst);
+                *lock(&self.shared.notify) = None;
+                let mut state = lock(&self.shared.state);
+                state.fail_plan("下载没能启动，请重试");
+                Err(format!("下载线程启动失败: {error}"))
+            }
         }
-        Ok(())
     }
 
     /// 暂停：置取消标记并终止当前子进程；断点保留，状态由后台线程收尾为 Paused。
@@ -806,6 +899,67 @@ impl Downloader {
         self.shared.cancel.store(true, Ordering::SeqCst);
         kill_child(&self.shared);
         notify(&self.shared);
+    }
+
+    /// 退出收尾：终止子进程树、通知 worker、join；幂等，可在未启动/已启动时调用。
+    ///
+    /// 顺序很重要：
+    /// 1. `closed=true` 先挡住 worker 再 spawn 新 `too-core`（`run_core_stream` 在
+    ///    持有 `job` 锁时复查）；
+    /// 2. kill 当前 `Child`（直接兜底）→ `TerminateJobObject`（含 descendants）；
+    /// 3. 等 worker 把状态收尾为 Paused 并退出；`finished` 回调在退出期间被跳过，
+    ///    避免退出途中又启动 `too-core hardware` 扫描。
+    ///
+    /// 返回 `true` = worker 已在 `timeout` 内退出；`false` = 已请求终止但 worker
+    /// 仍在收尾（不阻塞 UI 无限等待）。
+    pub fn shutdown(&self, timeout: Duration) -> bool {
+        self.shared.closed.store(true, Ordering::SeqCst);
+        self.shared.cancel.store(true, Ordering::SeqCst);
+
+        // 先杀 Child：worker 可能正阻塞在 stdout 读取上，关闭管道能立刻唤醒它。
+        // 等待有界（最多 500ms）：即使 kill 失败也不能让退出流程无限挂住。
+        let child = lock(&self.shared.child).take();
+        if let Some(mut child) = child {
+            child.kill();
+            let grace = Instant::now() + timeout.min(Duration::from_millis(500));
+            loop {
+                match child.try_wait() {
+                    Ok(Some(())) => break,
+                    Ok(None) if Instant::now() < grace => {
+                        std::thread::sleep(Duration::from_millis(10))
+                    }
+                    _ => break,
+                }
+            }
+        }
+        // 再终止 Job（若 Child 已加入，TerminateJobObject 覆盖整棵进程树）。
+        if let Some(job) = lock(&self.shared.job).take() {
+            job.terminate();
+        }
+        notify(&self.shared);
+
+        let Some(handle) = lock(&self.shared.worker).take() else {
+            return true;
+        };
+        let deadline = Instant::now() + timeout;
+        loop {
+            if handle.is_finished() {
+                let _ = handle.join();
+                kill_slot_child(&self.shared);
+                return true;
+            }
+            if Instant::now() >= deadline {
+                // Job 创建失败 + 恰好在首次取槽后 worker 才入槽的竞态：再扫一次，
+                // 保证退出返回前共享槽里的子进程一定已被 kill。
+                kill_slot_child(&self.shared);
+                eprintln!(
+                    "[download] 退出收尾等待 {}ms 超时：子进程已终止，worker 仍在收尾",
+                    timeout.as_millis()
+                );
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// 不在下载中时，把一条用户可读的提示显示到一键下载卡（例如「正在放入模型…」）。
@@ -820,6 +974,13 @@ impl Downloader {
             state.fail_plan(message);
         }
         notify(&self.shared);
+    }
+}
+
+impl Drop for Downloader {
+    fn drop(&mut self) {
+        // 测试/临时执行器析构时也不留子进程；全局单例由 main 的退出钩子显式收尾。
+        self.shutdown(Duration::from_secs(2));
     }
 }
 
@@ -852,9 +1013,21 @@ fn cancelled(shared: &Shared) -> bool {
     shared.cancel.load(Ordering::SeqCst)
 }
 
+/// 应用正在退出：此后不得再 spawn 新的核心子进程。
+fn closed(shared: &Shared) -> bool {
+    shared.closed.load(Ordering::SeqCst)
+}
+
 fn kill_child(shared: &Shared) {
     if let Some(child) = lock(&shared.child).as_mut() {
         let _ = child.kill();
+    }
+}
+
+/// 取走共享槽里的子进程并 kill（退出收尾最后一道保险）。
+fn kill_slot_child(shared: &Shared) {
+    if let Some(mut child) = lock(&shared.child).take() {
+        child.kill();
     }
 }
 
@@ -915,25 +1088,39 @@ fn run(shared: Arc<Shared>, seed: DownloadSeed, finished: Notify) {
 
     mutate(&shared, DownloadState::begin_running);
     for (index, item) in items.iter().enumerate() {
-        if cancelled(&shared) {
+        if cancelled(&shared) || closed(&shared) {
             break;
         }
         let target = models::download_target(&models_dir, item);
-        mutate(&shared, |state| state.start_row(index));
-        let outcome = download_one(&shared, index, item, &target);
-        match outcome {
-            ItemOutcome::Cancelled => {
-                let have = have_on_disk(&target, item.bytes);
-                mutate(&shared, |state| state.mark_paused(index, have));
-                break;
+        // P2-6：计划里已经完整就位的行不再重新下载（统计 x/y 与行状态直接 Done）。
+        // 压缩包即使已完整也要走 import（上次可能停在解压/放入），对话模型则重写
+        // `selected.json`（幂等），两者的「跳过」只跳过网络下载这一段。
+        let already_complete = plan
+            .rows
+            .get(index)
+            .is_some_and(|row| row.bytes > 0 && row.have == row.bytes);
+        if already_complete {
+            eprintln!(
+                "[download] 本地已完整，跳过下载: {} ({} / {} bytes)",
+                item.file, item.bytes, item.bytes
+            );
+        } else {
+            mutate(&shared, |state| state.start_row(index));
+            let outcome = download_one(&shared, index, item, &target);
+            match outcome {
+                ItemOutcome::Cancelled => {
+                    let have = have_on_disk(&target, item.bytes);
+                    mutate(&shared, |state| state.mark_paused(index, have));
+                    break;
+                }
+                ItemOutcome::Failed(error) => {
+                    let message = download_failure(&error, item);
+                    let have = have_on_disk(&target, item.bytes);
+                    mutate(&shared, |state| state.mark_failed(index, message, have));
+                    continue;
+                }
+                ItemOutcome::Succeeded(_) => {}
             }
-            ItemOutcome::Failed(error) => {
-                let message = download_failure(&error, item);
-                let have = have_on_disk(&target, item.bytes);
-                mutate(&shared, |state| state.mark_failed(index, message, have));
-                continue;
-            }
-            ItemOutcome::Succeeded(_) => {}
         }
 
         if item.archive {
@@ -985,6 +1172,12 @@ fn run(shared: Arc<Shared>, seed: DownloadSeed, finished: Notify) {
 fn finish_round(shared: &Shared, finished: Notify) {
     shared.active.store(false, Ordering::SeqCst);
     notify(shared);
+    if closed(shared) {
+        // 退出收尾中：`finished` 会重新扫描模型（可能再 spawn too-core hardware），
+        // 应用已在退出，没有意义且会留下新的子进程。
+        eprintln!("[download] 应用正在退出：跳过本轮完成回调（不再启动核心进程）");
+        return;
+    }
     finished();
 }
 
@@ -1062,12 +1255,24 @@ enum ItemOutcome {
 
 /// 跑一个 too-core 子命令：逐行解析 NDJSON，进度回调实时更新状态；可被 [`Downloader::pause`]
 /// 跨线程终止（子进程句柄放在共享槽里）。
+///
+/// P1-2：子进程创建后立即 `AssignProcessToJobObject`（`KILL_ON_JOB_CLOSE`）。退出时
+/// [`Downloader::shutdown`] 先置 `closed` 再取 Job 锁终止，因此不会出现「shutdown 已
+/// 收走旧 Job、worker 又新建 Job 并 spawn」的孤儿窗口。
 fn run_core_stream(
     shared: &Shared,
     op: &str,
     args: &[OsString],
     mut progress: impl FnMut(&Value),
 ) -> ItemOutcome {
+    if closed(shared) {
+        return ItemOutcome::Cancelled;
+    }
+    // 单测注入的假核心：默认不 spawn；用于 shutdown/worker 收尾与「跳过已完成行」回归。
+    #[cfg(test)]
+    if let Some(runner) = lock(&shared.test_core).clone() {
+        return runner(shared, op);
+    }
     // 测试默认不启动真实子进程（安全软件的行为引擎会把「测试二进制拉起子进程」当成投放器特征）。
     #[cfg(test)]
     if std::env::var_os("TOO_TEST_SPAWN_CORE").is_none() {
@@ -1096,14 +1301,43 @@ fn run_core_stream(
         use std::os::windows::process::CommandExt;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(_) => {
-            return ItemOutcome::Failed(CoreError::new(
-                core::CODE_CORE_MISSING,
-                core::MSG_CORE_MISSING,
-            ))
+    let mut child = {
+        // 持 Job 锁完成「复查 closed → 建 Job → spawn → assign」：shutdown 在同一把锁上
+        // 收走 Job 并 Terminate，二者串行化，不会漏掉已 spawn 的子进程。
+        let mut job_slot = lock(&shared.job);
+        if closed(shared) {
+            return ItemOutcome::Cancelled;
         }
+        if job_slot.is_none() {
+            match Job::create() {
+                Ok(job) => *job_slot = Some(job),
+                Err(error) => eprintln!(
+                    "[download] Job Object 创建失败（退出清理降级为直接杀子进程）: {error}"
+                ),
+            }
+        }
+        let child = match command.spawn() {
+            Ok(child) => child,
+            Err(_) => {
+                return ItemOutcome::Failed(CoreError::new(
+                    core::CODE_CORE_MISSING,
+                    core::MSG_CORE_MISSING,
+                ))
+            }
+        };
+        if let Some(job) = job_slot.as_ref() {
+            if let Err(error) = job.assign(&child) {
+                eprintln!("[download] 子进程加入 Job 失败（退出清理降级为直接杀子进程）: {error}");
+            }
+        }
+        // spawn 之后又被 shutdown 叫停：立刻回收，不能再把孤儿留在 Job 外。
+        if closed(shared) || cancelled(shared) {
+            let mut child = child;
+            let _ = child.kill();
+            let _ = child.wait();
+            return ItemOutcome::Cancelled;
+        }
+        child
     };
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
@@ -1113,7 +1347,7 @@ fn run_core_stream(
             core::MSG_CORE_NO_RESULT,
         ));
     };
-    *lock(&shared.child) = Some(child);
+    *lock(&shared.child) = Some(CoreChild::Real(child));
     if cancelled(shared) {
         kill_child(shared);
     }
@@ -1608,6 +1842,128 @@ mod tests {
         let state = downloader.state();
         assert_eq!(state.phase, DownloadPhase::Failed);
         assert_eq!(state.error.as_deref(), Some("正在放入模型，请等这一批完成"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn shutdown_is_idempotent_and_stops_worker_with_fake_child() {
+        // 1) 未启动时安全且幂等；收尾后拒绝再启动。
+        let idle = Downloader::new();
+        assert!(idle.shutdown(Duration::from_millis(50)));
+        assert!(!idle.active());
+        assert!(
+            idle.shutdown(Duration::from_millis(50)),
+            "第二次 shutdown 必须安静返回"
+        );
+        let root = temp_dir("shutdown-idle");
+        let error = idle
+            .start(
+                seed(&root, vec![test_item("llm", ModelKind::Llm, 10)]),
+                noop(),
+                noop(),
+            )
+            .expect_err("退出收尾后不能再启动");
+        assert!(error.contains("退出"), "{error}");
+        let _ = fs::remove_dir_all(root);
+
+        // 2) worker 正在跑 + 注入假子进程：shutdown 杀子进程、置 cancel、join。
+        let root = temp_dir("shutdown-run");
+        let downloader = Downloader::new();
+        let killed = Arc::new(AtomicBool::new(false));
+        let entered = Arc::new(AtomicBool::new(false));
+        {
+            let killed = Arc::clone(&killed);
+            let entered = Arc::clone(&entered);
+            *lock(&downloader.shared.test_core) = Some(Arc::new(move |shared, _op| {
+                *lock(&shared.child) = Some(CoreChild::Fake(FakeChild::new(Arc::clone(&killed))));
+                entered.store(true, Ordering::SeqCst);
+                while !shared.cancel.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                ItemOutcome::Cancelled
+            }));
+        }
+        downloader
+            .start(
+                seed(&root, vec![test_item("llm", ModelKind::Llm, 10)]),
+                noop(),
+                noop(),
+            )
+            .expect("假核心线程可以启动");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !entered.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            entered.load(Ordering::SeqCst),
+            "假核心应在 worker 线程跑起来"
+        );
+        assert!(downloader.active());
+
+        assert!(
+            downloader.shutdown(Duration::from_secs(2)),
+            "worker 应在超时内收尾"
+        );
+        assert!(!downloader.active());
+        assert!(
+            killed.load(Ordering::SeqCst),
+            "shutdown 必须终止共享槽里的子进程"
+        );
+        assert!(lock(&downloader.shared.child).is_none(), "子进程槽应被收空");
+        assert!(
+            lock(&downloader.shared.worker).is_none(),
+            "worker 必须已 join（句柄已取出）"
+        );
+        assert_eq!(
+            downloader.state().phase,
+            DownloadPhase::Paused,
+            "取消后的末态仍是 Paused"
+        );
+        assert!(
+            downloader.shutdown(Duration::from_millis(50)),
+            "shutdown 幂等"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn completed_plan_rows_skip_core_and_mark_done() {
+        // P2-6：计划里 have == bytes 的行不再调用 too-core（这里用假核心计数）。
+        let root = temp_dir("skip-complete");
+        let item = test_item("asr", ModelKind::Asr, 4);
+        let target = models::download_target(&root, &item);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, b"done").unwrap();
+        let seed = seed(&root, vec![item]);
+        assert_eq!(seed.plan.rows[0].have, 4, "计划应把完整文件算作已就绪");
+
+        let downloader = Downloader::new();
+        let calls = Arc::new(AtomicU64::new(0));
+        {
+            let calls = Arc::clone(&calls);
+            *lock(&downloader.shared.test_core) = Some(Arc::new(move |_shared, _op| {
+                calls.fetch_add(1, AtomicOrdering::SeqCst);
+                ItemOutcome::Succeeded(Value::Null)
+            }));
+        }
+        downloader
+            .start(seed, noop(), noop())
+            .expect("已完成行仍应启动一轮（收尾为 Done）");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while downloader.active() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!downloader.active(), "一轮应立即收尾");
+        assert_eq!(
+            calls.load(AtomicOrdering::SeqCst),
+            0,
+            "have == bytes 的行不得再 spawn too-core"
+        );
+        let state = downloader.state();
+        assert_eq!(state.phase, DownloadPhase::Done, "{state:?}");
+        assert_eq!(state.rows[0].phase, RowPhase::Done, "{state:?}");
+        assert_eq!(state.completed_bytes, 4);
+        assert_eq!(state.prepared_files, 1);
         let _ = fs::remove_dir_all(root);
     }
 

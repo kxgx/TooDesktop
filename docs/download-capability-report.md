@@ -29,6 +29,7 @@
 | 真实链路（`#[ignore]`） | ✅ 3 个用例全部通过：真实 HTTPS 下载 + 续传 + 校验失败清理 + 重试、慢速流暂停杀进程、真实 import |
 | 像素 | ✅ `--skia-card` **912 / 174,666**（与已接受基线一致）；12 屏差异逐项等于改动前；settings-models PNG SHA-256 `E7E40ADF…A7DF63` 与改动前完全相同 |
 | 格式/构建 | ✅ `cargo fmt --check`、`cargo check --all-targets`、`cargo build --release` 全部通过 |
+| 复审修复（P1-2 / P2-6） | ✅ 子进程入 `KILL_ON_JOB_CLOSE` Job + 退出 `shutdown`；跳过已完成行。新增 2 个下载用例（14 passed/3 ignored）+ 2 个 Job 用例；`--skia-card` 912、12 屏哈希不变。见 §8 |
 | 环境 | 本机默认 `%TEMP%` 不可写：`logic::lively` 8 个既有用例会 PermissionDenied（与本任务无关）；把 `TEMP/TMP` 指到工作区可写目录后全绿。见 §5.4 |
 
 ---
@@ -402,3 +403,92 @@ foreach ($s in 'chat','wardrobe','show-editor','creation-canvas','settings-model
 验收产物在 `apps/desktop-egui/out/after-download/`（`out/` 已被 Git 忽略）：
 `skia-card-last*.png`、`last-<screen>.png`、`cargo-test-final3.log`、
 `cargo-real-tests-final.log` 等。
+
+---
+
+## 8. 复审修复（P1-2 / P2-6）
+
+### 8.1 复审问题
+
+- **P1-2（P1）**：`download` / `import` 子进程没有 Job Object，应用退出时也没有清理；
+  `save_required_state()` / `on_exit()` 只保存窗口状态、移除托盘、释放 Skia。应用退出后
+  `too-core` 可能继续下载并写 `.partial`，成为孤儿。
+- **P2-6**：`run` 循环对计划里 `have == bytes` 的行仍会启动 `too-core download` 重新校验
+  （无网络时也可能失败），没有「已完成行直接 Done」的短路。
+
+### 8.2 修改点
+
+| 项 | 修改 |
+|---|---|
+| 公共 Job helper | **新增** `apps/desktop-egui/src/logic/job.rs`：照 `voice.rs` / `sidecar.rs` 范式封装 `CreateJobObjectW` + `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` + `AssignProcessToJobObject` + `TerminateJobObject`，`Drop` 关句柄（最后一个句柄关闭时系统级联杀进程树）。 |
+| 子进程入 Job | `run_core_stream` 的 spawn 段持 `shared.job` 锁完成「复查 `closed` → 懒创建 Job → `command.spawn()` → `job.assign(&child)` → 写入共享 `child` 槽」；退出收尾在同一把锁上取 Job 并 `TerminateJobObject`，不会出现「shutdown 已收走旧 Job、worker 又新建 Job」的孤儿窗口。分配失败时告警并保留 `Child::kill` 兜底。 |
+| `Downloader::shutdown(timeout)` | 新增：`closed=true`（此后 `start` 返回「应用正在退出」）→ `cancel=true` → 杀当前 `Child`（最多等 500ms）→ `TerminateJobObject` → 等 worker `is_finished()` 并 `join`。幂等；未启动/无 worker 时安全返回。`Drop for Downloader` 也调用它，测试/临时执行器不会留子进程。 |
+| 退出接线 | `ShellApp::save_required_state()`（`prepare_exit` / 托盘退出 / `on_exit` 共用、幂等）在写窗口状态后调用 `downloads().shutdown(Duration::from_secs(2))`，等待收尾再移除托盘/关窗。退出期间 `finish_round` 跳过 `finished` 回调，避免重扫模型时又 spawn `too-core hardware`。 |
+| 测试隔离 | `Shared` 增加 test-only `test_core` 注入点与 `CoreChild::{Real, Fake}`；`FakeChild` 只维护 kill 标志，**默认测试不 spawn 任何真实进程**。 |
+| P2-6 跳过已完成行 | `run` 循环按 `plan.rows[index].have == bytes`（`bytes > 0`）短路：非压缩包 → 直接 `mark_done`（对话模型仍幂等写 `selected.json`）；压缩包 → 跳过下载但仍走 `import`（上次可能停在解压/放入）；否则走原下载流程。 |
+
+### 8.3 新增测试（默认不 spawn）
+
+命令：
+
+```powershell
+cd apps\desktop-egui
+$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+$env:TEMP=(Resolve-Path .).Path + '\target\av-temp'; $env:TMP=$env:TEMP
+cargo test --lib logic::download::tests -- --test-threads=1
+cargo test --lib logic::job::tests -- --test-threads=1
+```
+
+结果：
+
+```text
+logic::download::tests : 14 passed / 0 failed / 3 ignored
+logic::job::tests      :  2 passed / 0 failed
+```
+
+新增用例：
+
+| 用例 | 覆盖 |
+|---|---|
+| `shutdown_is_idempotent_and_stops_worker_with_fake_child` | 未启动时 shutdown 安全且幂等；收尾后 `start` 被拒绝；worker 中注入 `FakeChild` 后 shutdown 立即 kill、置 cancel、join，`child`/`worker` 槽收空，末态 Paused；第二次 shutdown 安静返回 |
+| `completed_plan_rows_skip_core_and_mark_done` | 目标文件已完整（`have == bytes`）时假核心调用次数为 0，整轮直接 Done / 单行 Done / `prepared_files=1` |
+| `empty_job_can_be_created_and_terminated` | Job 创建 + 空 Job 终止；受限环境只记录跳过，不误报失败 |
+| `child_process_job_alias_is_stable` | 公共 helper 类型别名/工厂签名稳定 |
+
+### 8.4 构建与像素
+
+复审修复后在同一工作区实测（`SKIA_BINARIES_URL` 指本机 file 缓存）：
+
+```text
+cargo fmt --check                         ✅ 0 diff
+cargo check --release --all-targets       ✅ Finished（15.8s）
+cargo build --release                     ✅ Finished（42.5s）
+cargo test --lib（全量）                   ✅ 576 passed / 0 failed / 10 ignored
+--skia-card                               ✅ 差异 912 ≤ 基线 912；card.png SHA-256 与上轮基线相同
+12 屏 --skia-screen                        ✅ 全部 PASS；12 张 PNG SHA-256 与此前基线逐字节相同
+```
+
+产物在 `apps/desktop-egui/out/review-fix/`（`card.png`、`<screen>.png`、日志、
+`screen-hashes.json`）。下载/导入改动只影响执行器与退出路径，不触碰 `settings_models`
+绘制，故空闲态像素零变化（实测确认）。
+
+### 8.5 已知限制
+
+1. **Job 嵌套限制**：若父进程已在不允许嵌套的 Job 中，`AssignProcessToJobObject` 可能
+   失败（日志告警）；此时退出仍直接 `Child::kill`。`too-core download/import` 当前不派生
+   子进程，实测无孤儿风险；若未来核心派生 helper，需要在该环境禁用嵌套 Job 或改用
+   `PROC_THREAD_ATTRIBUTE_JOB_LIST`。
+2. **退出 join 预算 2s**：`shutdown` 超时返回 false 并记录日志；子进程已先被 kill/terminate，
+   只是 worker 可能还在做本地收尾。`save_required_state` 不会无限阻塞。
+3. **已完成行语义**：`have == bytes` 只是大小判定（与 `models::plan_downloads` 一致），
+   不重新验 SHA-256；若用户手工替换了同尺寸文件，本层不会发现。需要强校验时可改为先
+   `too-core verify`（当前核心无该子命令）。
+4. **压缩包已完成仍 import**：为避免上次「下载完成但解压失败」被误标 Done，archive 行只
+   跳过下载、仍执行 `too-core import`（幂等）。
+5. **真实退出冒烟待 lead**：本次未启动 GUI 下载真实大文件后强制退出观察进程树；建议用
+   慢速流用例验证「退出后任务管理器无 `too-core` 残留、`.partial` 不再增长」。
+6. **测试环境**：本机已有 debug `target` 下测试二进制未被火绒拦截，因此未需要
+   `CARGO_TARGET_DIR` 新目录 / release opt-level 覆盖；`TEMP/TMP` 仍按上一轮口径指到
+   `target/av-temp`。
+
+> **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。

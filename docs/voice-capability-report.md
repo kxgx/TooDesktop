@@ -328,3 +328,5 @@ cargo test -- --test-threads=1
 | `docs/voice-capability-report.md` | 本报告 |
 
 未改：`native/voice-engine/**`（.NET 源码）、`packages/**`、`scripts/**`、工作流、其他屏幕绘制。
+
+> **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。

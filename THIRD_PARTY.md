@@ -95,6 +95,10 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 | rustybuzz | 文字整形（GPOS 字距，对齐上游排版） | MIT | — |
 | rusqlite + SQLite | 本地数据库 | MIT + Public Domain | 与上游共用同一数据库文件 |
 | lucide 图标 | 界面图标路径数据 | ISC | 几何数据随源码使用 |
+| tray-icon | Windows 系统托盘 | MIT / Apache-2.0 | 托盘图标与上游同源（`resources/branding/icon-32.png`） |
+| muda | 托盘菜单 | MIT / Apache-2.0 | 由 tray-icon 引入 |
+| rfd | 本机文件选择对话框 | MIT | 模型导入 |
+| log | 日志门面 | MIT / Apache-2.0 | 上述 crate 的传递依赖 |
 
 ## 随发行包分发的 ffmpeg
 

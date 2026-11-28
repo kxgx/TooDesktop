@@ -1,6 +1,6 @@
 [package]
 name = "too-desktop-egui"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "TooDesktop egui 桌面壳（主题引擎 + 屏幕路由 + 截图采集）与逐像素截图对比工具"
 publish = false
@@ -122,4 +122,5 @@ embed-resource = "3"
 
 [profile.release]
 strip = false
+
 

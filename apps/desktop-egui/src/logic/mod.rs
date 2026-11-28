@@ -22,6 +22,7 @@ pub mod download;
 pub mod editing;
 pub mod events;
 pub mod generation;
+pub mod job;
 pub mod lively;
 pub mod media;
 pub mod memory;

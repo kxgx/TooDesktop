@@ -11,14 +11,24 @@
 //! 本模块只放两类东西：
 //!
 //! 1. **纯逻辑**（跨平台、默认单测不创建互斥体/窗口/子进程）：单实例命名与
-//!    一次性模式判定、屏幕布局与保存边界校验、关闭策略、窗口状态序列化；
-//! 2. **Windows 系统调用封装**：命名互斥体、`FindWindowW`/`ShowWindow`/
+//!    一次性模式判定、PID 身份记录解析/激活决策、窗口候选筛选、屏幕布局与保存
+//!    边界校验、关闭策略、托盘自检重试、窗口状态序列化；
+//! 2. **Windows 系统调用封装**：命名互斥体、命名激活事件、`EnumWindows` +
+//!    `GetWindowThreadProcessId`（按进程身份找窗口）、`ShowWindow`/
 //!    `SetForegroundWindow`、显示器工作区枚举、外框读写。
+//!
+//! **二次启动激活已有窗口按 PID 身份，不按窗口标题全局查找**：首个实例把
+//! `instance.pid`（PID + 进程创建时间）写入数据目录，退出删除；第二实例只在该
+//! PID 的窗口里找主窗口。PID 记录缺失/进程不存在/身份不符时安静退出，不回退到
+//! `FindWindowW(null, "TooDesktop")`，避免误激活 Electron 原版等其它程序。
 //!
 //! 窗口状态存 Store 的 `meta['window-bounds:v1']`（与 `settings` 等键并列，
 //! 其它键原样保留）；坐标/尺寸统一为**物理像素**，与 Win32 `GetWindowRect`
 //! 和显示器工作区一致，不受采集机 DPI/缩放影响。
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -31,9 +41,14 @@ pub const PRODUCT_NAME: &str = "TooDesktop";
 pub const WINDOW_TITLE: &str = "TooDesktop";
 /// 单实例命名互斥体：`Local\` 命名空间 = 当前登录会话（与 Electron 单实例锁同范围）。
 pub const MUTEX_NAME: &str = "Local\\TooDesktop.SingleInstance.v1";
+/// 二次启动「注册激活」备选：命名事件（`Local\` = 当前登录会话）。
+pub const ACTIVATE_EVENT_NAME: &str = "Local\\TooDesktop.Activate.v1";
+/// 首个实例的 PID 身份记录文件名（数据目录下，退出即删）。
+pub const INSTANCE_FILE_NAME: &str = "instance.pid";
 /// Store meta 键：窗口常规外框 + 最大化标志（v1）。
 pub const WINDOW_BOUNDS_KEY: &str = "window-bounds:v1";
-/// 无保存状态时的默认窗口外框尺寸（与 `native_options` 的 1600×1000 一致）。
+/// 无保存状态时的默认**内容区**尺寸（与 `native_options` 的 1600×1000 一致；
+/// 内容区 = 内窗口，实际外框含标题栏/边框，略大于此值）。
 pub const DEFAULT_WINDOW_SIZE: (u32, u32) = (1600, 1000);
 /// 可恢复的最小外框宽度（小于此值视为损坏状态，回退主屏居中）。
 pub const MIN_WINDOW_WIDTH: u32 = 320;
@@ -47,6 +62,14 @@ pub const MIN_VISIBLE_PERCENT: i64 = 25;
 pub const ACTIVATE_RETRY: Duration = Duration::from_millis(50);
 /// 激活已有实例的总等待上限（首个实例启动/建窗期间的宽限）。
 pub const ACTIVATE_TIMEOUT: Duration = Duration::from_millis(5000);
+/// 第二实例等待首个实例创建命名激活事件的短上限（事件是备选，不阻塞退出）。
+pub const EVENT_SIGNAL_TIMEOUT: Duration = Duration::from_millis(500);
+/// 首个实例后台监听激活事件的等待超时（同时作为唤醒粒度）。
+pub const ACTIVATION_WATCH_INTERVAL: Duration = Duration::from_millis(250);
+/// 托盘通知区域自检的重试间隔（P2-5：Pending 失败后先重试再定案）。
+pub const TRAY_RECHECK_INTERVAL: Duration = Duration::from_millis(250);
+/// 托盘自检总尝试次数（首次 + 2 次重试 = 500ms 重试窗口）。
+pub const TRAY_CHECK_ATTEMPTS: u8 = 3;
 /// `CreateMutexW` 的 `bInitialOwner`（0 = 不占用所有权；只关心对象是否存在）。
 pub const MUTEX_INITIAL_OWNER: i32 = 0;
 
@@ -132,6 +155,30 @@ pub fn close_action(tray: TrayAvailability) -> CloseAction {
         CloseAction::HideToTray
     } else {
         CloseAction::Exit
+    }
+}
+
+/// 托盘通知区域自检的下一步（P2-5）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayCheck {
+    /// 图标已在通知区域。
+    Ready,
+    /// 暂未查到：等 [`TRAY_RECHECK_INTERVAL`] 后再试（`attempt` 已含本次）。
+    Retry,
+    /// 达到 [`TRAY_CHECK_ATTEMPTS`] 仍查不到：定案不可用（关闭即退出）。
+    Unavailable,
+}
+
+/// 自检决策：`registered` 是本次 `Tray::rect()` 是否拿到图标矩形；
+/// `attempt` 是**含本次**的累计尝试次数。失败先重试 2 次再定案，降低
+/// Explorer 注册延迟造成的「关闭即退出」误判。
+pub fn tray_check(registered: bool, attempt: u8) -> TrayCheck {
+    if registered {
+        TrayCheck::Ready
+    } else if attempt < TRAY_CHECK_ATTEMPTS {
+        TrayCheck::Retry
+    } else {
+        TrayCheck::Unavailable
     }
 }
 
@@ -446,19 +493,195 @@ pub fn save_bounds(store: &Store, bounds: &WindowBounds) -> Result<(), String> {
 // 单实例
 // ---------------------------------------------------------------------------
 
-/// 首个实例持有的命名互斥体句柄；进程存活期间保持打开，`Drop` 关闭。
+/// `instance.pid` 里的进程身份：PID + 进程创建时间。
+///
+/// 只带 PID 时（旧记录/手写）只校验进程存活；带创建时间时同时校验，避免 PID
+/// 被系统复用后误认成首个实例（`GetProcessTimes` 的 FILETIME 精度 100ns）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InstanceRecord {
+    /// 进程 PID（0 无效）。
+    pub pid: u32,
+    /// 进程创建时间（Windows FILETIME，100ns 自 1601-01-01；`None` = 旧记录）。
+    pub started_at: Option<u64>,
+}
+
+/// 数据目录下的 `instance.pid` 路径。
+pub fn instance_file_path(data_dir: &Path) -> PathBuf {
+    data_dir.join(INSTANCE_FILE_NAME)
+}
+
+/// 序列化 PID 身份记录（`pid=<n>` + 可选 `started=<FILETIME>`，行尾 `\n`）。
+pub fn format_instance_record(pid: u32, started_at: Option<u64>) -> String {
+    match started_at {
+        Some(started) => format!("pid={pid}\nstarted={started}\n"),
+        None => format!("pid={pid}\n"),
+    }
+}
+
+/// 解析 `instance.pid`；容忍 CRLF/空白/`#` 注释与只有 PID 的旧格式。
+///
+/// 返回 `None` 表示文件缺失或内容无效（调用方必须安静退出，不能回退按标题找窗口）。
+pub fn parse_instance_record(text: &str) -> Option<InstanceRecord> {
+    let mut pid: Option<u32> = None;
+    let mut started_at: Option<u64> = None;
+    let mut bare: Option<u32> = None;
+    for (line_index, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(value) = line.strip_prefix("pid=") {
+            pid = value.trim().parse::<u32>().ok();
+            continue;
+        }
+        if let Some(value) = line.strip_prefix("started=") {
+            started_at = value.trim().parse::<u64>().ok();
+            continue;
+        }
+        // 旧格式：第一行裸 PID。其它未知行忽略（向前兼容）。
+        if line_index == 0 {
+            bare = line.parse::<u32>().ok();
+        }
+    }
+    let pid = pid.or(bare).filter(|value| *value != 0)?;
+    if started_at == Some(0) {
+        started_at = None;
+    }
+    Some(InstanceRecord { pid, started_at })
+}
+
+/// 第二实例的激活决策。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivationDecision {
+    /// PID 身份有效：只在这个 PID 的窗口里找主窗口。
+    ByPid {
+        /// 目标进程 PID。
+        pid: u32,
+        /// 目标进程创建时间（用于再次核对，`None` = 旧记录）。
+        started_at: Option<u64>,
+    },
+    /// 记录缺失/无效/进程不存在/身份不符：安静退出，**不按标题查找**。
+    SilentExit {
+        /// 写日志用的原因。
+        reason: &'static str,
+    },
+}
+
+/// 由 `instance.pid` 文本 + 进程身份探测决定第二实例怎么激活。
+///
+/// `identity_matches` 由平台层提供（`OpenProcess` + 退出码 + 创建时间）；
+/// 纯函数形式让单测能无 Win32 地钉住「失效记录/掉 PID 绝不回退按标题」。
+pub fn activation_decision(
+    record: Option<&str>,
+    identity_matches: impl FnOnce(&InstanceRecord) -> bool,
+) -> ActivationDecision {
+    let Some(record) = record.and_then(parse_instance_record) else {
+        return ActivationDecision::SilentExit {
+            reason: "instance.pid 缺失或内容无效",
+        };
+    };
+    if !identity_matches(&record) {
+        return ActivationDecision::SilentExit {
+            reason: "instance.pid 对应的进程已不存在或身份不符（PID 可能被复用）",
+        };
+    }
+    ActivationDecision::ByPid {
+        pid: record.pid,
+        started_at: record.started_at,
+    }
+}
+
+/// `EnumWindows` 采集到的一个顶层窗口（纯数据，便于单测筛选）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowCandidate {
+    /// Win32 `HWND`（测试里用任意 isize）。
+    pub hwnd: isize,
+    /// `GetWindowThreadProcessId`。
+    pub pid: u32,
+    /// `IsWindowVisible`。
+    pub visible: bool,
+    /// `GetWindowTextW`（跨进程顶层窗口可读）。
+    pub title: String,
+    /// `GetWindowRect` 面积（≤0 视为不可用）。
+    pub area: i64,
+}
+
+/// 在候选窗口里选首个实例的主窗口：**只接受目标 PID**，标题只作为该 PID
+/// 内部的主窗口排序依据（绝不跨 PID 按标题匹配）。
+///
+/// 顺序：
+/// 1. 目标 PID 内可见且标题 == [`WINDOW_TITLE`] 的最大窗口；
+/// 2. 目标 PID 内标题 == [`WINDOW_TITLE`] 的最大窗口（隐藏到托盘时可见性为 false，
+///    二次启动仍应能恢复）；
+/// 3. 目标 PID 内任意可见且面积 > 0 的最大窗口（兜底，标题读取失败时仍可用）。
+pub fn select_activation_window(candidates: &[WindowCandidate], pid: u32) -> Option<isize> {
+    if pid == 0 {
+        return None;
+    }
+    let owned = || candidates.iter().filter(move |window| window.pid == pid);
+    if let Some(window) = owned()
+        .filter(|window| window.visible && window.title == WINDOW_TITLE)
+        .max_by_key(|window| window.area)
+    {
+        return Some(window.hwnd);
+    }
+    if let Some(window) = owned()
+        .filter(|window| window.title == WINDOW_TITLE)
+        .max_by_key(|window| window.area)
+    {
+        return Some(window.hwnd);
+    }
+    owned()
+        .filter(|window| window.visible && window.area > 0)
+        .max_by_key(|window| window.area)
+        .map(|window| window.hwnd)
+}
+
+/// 首个实例持有的命名互斥体 + 命名激活事件 + PID 记录路径；`Drop` 清理。
 #[cfg(windows)]
 pub struct SingleInstance {
     handle: windows_sys::Win32::Foundation::HANDLE,
+    pid_path: Option<PathBuf>,
+    activation: Option<Arc<ActivationEvent>>,
+}
+
+#[cfg(windows)]
+impl SingleInstance {
+    /// 后台监听线程用的激活事件（None = 事件创建失败，仍可按 PID 激活）。
+    pub fn activation(&self) -> Option<Arc<ActivationEvent>> {
+        self.activation.clone()
+    }
+
+    /// 首个实例每帧调用：命名事件/后台监听线程报告过激活请求吗？
+    pub fn take_activation_request(&self) -> bool {
+        self.activation
+            .as_ref()
+            .is_some_and(|event| event.take_request())
+    }
+
+    /// 退出钩子**显式**删除 PID 记录。
+    ///
+    /// eframe 默认走 `run_and_exit`（`save_and_destroy` 后 `std::process::exit(0)`），
+    /// 不会运行 App 字段的 `Drop`；因此不能只依赖 [`Drop`] 清 `instance.pid`。
+    /// 幂等：文件已不存在/已被新实例覆盖时什么都不做。
+    pub fn cleanup(&self) {
+        if let Some(path) = &self.pid_path {
+            remove_instance_file_if_ours(path);
+        }
+    }
 }
 
 #[cfg(windows)]
 impl Drop for SingleInstance {
     fn drop(&mut self) {
+        // 顺序：先删除 PID 记录，再关互斥体。否则新实例可能在两步之间成为 primary
+        // 并写入自己的记录，随后被这里的删除误删。
+        self.cleanup();
         // SAFETY: 句柄来自本结构独占的 CreateMutexW，CloseHandle 只调用一次。
         unsafe {
             windows_sys::Win32::Foundation::CloseHandle(self.handle);
         }
+        // `activation` 的 Arc 在字段析构时关闭命名事件句柄。
     }
 }
 
@@ -466,25 +689,152 @@ impl Drop for SingleInstance {
 #[cfg(not(windows))]
 pub struct SingleInstance;
 
+#[cfg(not(windows))]
+impl SingleInstance {
+    /// 非 Windows 没有激活事件。
+    pub fn activation(&self) -> Option<Arc<ActivationEvent>> {
+        None
+    }
+
+    /// 非 Windows 没有激活请求。
+    pub fn take_activation_request(&self) -> bool {
+        false
+    }
+
+    /// 非 Windows 没有 PID 记录。
+    pub fn cleanup(&self) {}
+}
+
+/// 命名激活事件（`Local\TooDesktop.Activate.v1`）：首个实例创建并监听，第二实例
+/// `SetEvent` 作为「按进程身份激活」的备选通道。自动重置事件（单次触发即消费）。
+#[cfg(windows)]
+pub struct ActivationEvent {
+    handle: windows_sys::Win32::Foundation::HANDLE,
+    /// 后台监听线程消费事件后置位；`logic()` 无需 Win32 调用即可读取。
+    requested: AtomicBool,
+}
+
+#[cfg(windows)]
+unsafe impl Send for ActivationEvent {}
+#[cfg(windows)]
+unsafe impl Sync for ActivationEvent {}
+
+#[cfg(windows)]
+impl ActivationEvent {
+    fn create() -> std::io::Result<Arc<Self>> {
+        use windows_sys::Win32::System::Threading::CreateEventW;
+
+        let name = to_wide(ACTIVATE_EVENT_NAME);
+        // SAFETY: 默认安全属性；自动重置（manual reset=false）；初始未触发；
+        // name 是 NUL 结尾 UTF-16。
+        let handle = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Arc::new(Self {
+            handle,
+            requested: AtomicBool::new(false),
+        }))
+    }
+
+    /// 等待事件触发（最多 `timeout`）；`true` = 本次被触发。
+    fn wait(&self, timeout: Duration) -> bool {
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+
+        let millis = timeout.as_millis().min(u32::MAX as u128) as u32;
+        // SAFETY: handle 由本结构独占，等待期间保持有效。
+        unsafe { WaitForSingleObject(self.handle, millis) == WAIT_OBJECT_0 }
+    }
+
+    /// 消费一次激活请求（后台监听线程置位或事件仍处于触发状态）。
+    pub fn take_request(&self) -> bool {
+        let flagged = self.requested.swap(false, Ordering::SeqCst);
+        flagged || self.wait(Duration::ZERO)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ActivationEvent {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        // SAFETY: handle 由本结构独占，CloseHandle 只调用一次。
+        unsafe {
+            CloseHandle(self.handle);
+        }
+    }
+}
+
+/// 非 Windows：没有命名事件。
+#[cfg(not(windows))]
+pub struct ActivationEvent;
+
+#[cfg(not(windows))]
+impl ActivationEvent {
+    /// 非 Windows 无请求可消费。
+    pub fn take_request(&self) -> bool {
+        false
+    }
+}
+
+/// 首个实例子线程：等待命名激活事件；触发后置位请求并调用 `wake`（`request_repaint`）。
+///
+/// 用 `Weak` 持有事件，`SingleInstance` 析构后线程最多再等一个
+/// [`ACTIVATION_WATCH_INTERVAL`] 就自然退出，不会拖住进程退出。
+#[cfg(windows)]
+pub fn spawn_activation_watcher(event: Arc<ActivationEvent>, wake: impl Fn() + Send + 'static) {
+    let weak = Arc::downgrade(&event);
+    drop(event);
+    let spawn = std::thread::Builder::new()
+        .name("too-desktop-activate".to_string())
+        .spawn(move || loop {
+            let Some(event) = weak.upgrade() else {
+                return;
+            };
+            let signaled = event.wait(ACTIVATION_WATCH_INTERVAL);
+            if signaled {
+                event.requested.store(true, Ordering::SeqCst);
+                wake();
+            }
+        });
+    if let Err(error) = spawn {
+        eprintln!("[single-instance] 激活事件监听线程启动失败（仍按 PID 直接激活）: {error}");
+    }
+}
+
+/// 非 Windows：没有激活事件监听。
+#[cfg(not(windows))]
+pub fn spawn_activation_watcher(_event: Arc<ActivationEvent>, _wake: impl Fn() + Send + 'static) {}
+
 /// 单实例获取结果。
 pub enum AcquireOutcome {
     /// 本次是首个实例，继续启动（guard 要活到进程退出）。
     Primary(SingleInstance),
-    /// 已有实例：已尝试把它的窗口置前，本进程应立即以退出码 0 退出。
+    /// 已有实例：已按 PID 身份尝试激活，本进程应立即以退出码 0 退出。
     AlreadyRunning {
         /// 被置前的窗口句柄；找不到窗口时 `None`（仍退出，避免双开）。
         window: Option<isize>,
+        /// `instance.pid` 里有效的目标 PID（记录缺失/失效时 `None`）。
+        pid: Option<u32>,
+        /// 是否成功向命名激活事件发信号（首个实例的 `logic()` 会恢复窗口）。
+        event_signaled: bool,
+        /// 诊断原因（缺失/失效/未找到窗口）。
+        note: &'static str,
     },
     /// 互斥体不可用（权限等）：记录诊断后按多开放行，产品功能不受影响。
     Unavailable(String),
 }
 
-/// 获取单实例锁；已有实例时顺便激活它的主窗口。
+/// 获取单实例锁；已有实例时按 **PID 身份**激活它的主窗口。
 ///
 /// Windows 实现：`CreateMutexW` 的名字带产品名（[`MUTEX_NAME`]），
-/// `ERROR_ALREADY_EXISTS` 即第二实例。第二实例关闭自己拿到的句柄后，
-/// 轮询 `FindWindowW(None, "TooDesktop")`，找到后
-/// `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`（任务要求）。
+/// `ERROR_ALREADY_EXISTS` 即第二实例。第二实例关闭自己拿到的句柄后：
+///
+/// 1. 读 `<数据目录>/instance.pid`（PID + 进程创建时间）；
+/// 2. 缺失/无效/进程不存在/创建时间不符 → **安静退出**，绝不按标题全局查找；
+/// 3. 有效 → 向命名事件发信号（备选），再 `EnumWindows` +
+///    `GetWindowThreadProcessId` 只在该 PID 的窗口里找主窗口 →
+///    `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`。
 pub fn acquire_single_instance() -> AcquireOutcome {
     #[cfg(windows)]
     {
@@ -502,15 +852,36 @@ pub fn acquire_single_instance() -> AcquireOutcome {
             ));
         }
         if last_error == ERROR_ALREADY_EXISTS {
-            // 第二实例不持有锁；关闭自己打开的句柄后激活首个实例的窗口。
+            // 第二实例不持有锁；关闭自己打开的句柄后按 PID 身份激活首个实例。
             // SAFETY: handle 由本次 CreateMutexW 返回，尚未交给任何结构。
             unsafe {
                 windows_sys::Win32::Foundation::CloseHandle(handle);
             }
-            let window = activate_existing_window(WINDOW_TITLE);
-            return AcquireOutcome::AlreadyRunning { window };
+            return activate_primary_instance();
         }
-        AcquireOutcome::Primary(SingleInstance { handle })
+        // primary：先建命名事件（第二实例可能马上发信号），再写 PID 身份记录。
+        let activation = match ActivationEvent::create() {
+            Ok(event) => Some(event),
+            Err(error) => {
+                eprintln!("[single-instance] 命名激活事件创建失败（按 PID 激活仍可用）: {error}");
+                None
+            }
+        };
+        let pid_path = match write_instance_file(&crate::logic::models::data_dir()) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                eprintln!(
+                    "[single-instance] 写入 {} 失败（二次启动将安静退出，不按标题误激活）: {error}",
+                    INSTANCE_FILE_NAME
+                );
+                None
+            }
+        };
+        AcquireOutcome::Primary(SingleInstance {
+            handle,
+            pid_path,
+            activation,
+        })
     }
     #[cfg(not(windows))]
     {
@@ -518,36 +889,188 @@ pub fn acquire_single_instance() -> AcquireOutcome {
     }
 }
 
-/// 把已有实例的主窗口置前（任务要求：`FindWindowW` / `ShowWindow(SW_RESTORE)` /
-/// `SetForegroundWindow`）。
-///
-/// 首个实例刚启动时窗口可能还没创建：在 [`ACTIVATE_TIMEOUT`] 内每
-/// [`ACTIVATE_RETRY`] 重试一次。找不到窗口时也返回 `None`（由调用方决定退出）。
+/// 第二实例：读 PID 身份记录 → 决策 → 发事件信号 → 按 PID 找窗口并置前。
 #[cfg(windows)]
-pub fn activate_existing_window(title: &str) -> Option<isize> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+fn activate_primary_instance() -> AcquireOutcome {
+    let path = instance_file_path(&crate::logic::models::data_dir());
+    let text = std::fs::read_to_string(&path).ok();
+    let decision = activation_decision(text.as_deref(), process_identity_matches);
+
+    // 先发命名事件：首个实例的监听线程会 request_repaint，由 `logic()` 恢复窗口。
+    // 事件不存在（旧版本/未建好）时最多等 EVENT_SIGNAL_TIMEOUT，不阻塞退出太久。
+    let event_signaled = signal_activation_event(EVENT_SIGNAL_TIMEOUT);
+
+    match decision {
+        ActivationDecision::ByPid { pid, .. } => {
+            let window = activate_window_by_pid(pid);
+            let note = if window.is_some() {
+                "已按进程身份激活已有窗口"
+            } else {
+                "PID 身份有效，但未在该进程找到可激活的主窗口"
+            };
+            AcquireOutcome::AlreadyRunning {
+                window,
+                pid: Some(pid),
+                event_signaled,
+                note,
+            }
+        }
+        ActivationDecision::SilentExit { reason } => {
+            eprintln!("[single-instance] {reason}；第二实例安静退出（不按窗口标题查找）");
+            AcquireOutcome::AlreadyRunning {
+                window: None,
+                pid: None,
+                event_signaled,
+                note: reason,
+            }
+        }
+    }
+}
+
+/// 当前进程创建时间（Windows FILETIME，100ns）。
+#[cfg(windows)]
+fn current_process_started_at() -> Option<u64> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+
+    let mut creation: FILETIME = unsafe { std::mem::zeroed() };
+    let mut exit: FILETIME = unsafe { std::mem::zeroed() };
+    let mut kernel: FILETIME = unsafe { std::mem::zeroed() };
+    let mut user: FILETIME = unsafe { std::mem::zeroed() };
+    // SAFETY: 当前进程伪句柄无需关闭；四个 FILETIME 出参由系统写满。
+    let ok = unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut creation,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    };
+    (ok != 0).then(|| ((creation.dwHighDateTime as u64) << 32) | creation.dwLowDateTime as u64)
+}
+
+/// 写 `<数据目录>/instance.pid`（先写临时文件再 rename，第二实例不会读到半截记录）。
+#[cfg(windows)]
+fn write_instance_file(data_dir: &Path) -> std::io::Result<PathBuf> {
+    let path = instance_file_path(data_dir);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let body = format_instance_record(std::process::id(), current_process_started_at());
+    let temp = path.with_extension("pid.tmp");
+    std::fs::write(&temp, body)?;
+    std::fs::rename(&temp, &path)?;
+    Ok(path)
+}
+
+/// 只删除确属本进程的 PID 记录（防止误删新实例刚写入的记录）。
+#[cfg(windows)]
+fn remove_instance_file_if_ours(path: &Path) {
+    let ours = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| parse_instance_record(&text))
+        .is_some_and(|record| record.pid == std::process::id());
+    if !ours {
+        return;
+    }
+    if let Err(error) = std::fs::remove_file(path) {
+        eprintln!("[single-instance] 删除 {} 失败: {error}", path.display());
+    }
+}
+
+/// 进程身份核对：`OpenProcess` 能打开、仍在运行，且（有记录时）创建时间一致。
+///
+/// 创建时间比较防止 PID 复用：仅 PID 相同的**另一个程序**不会被当成首个实例。
+#[cfg(windows)]
+fn process_identity_matches(record: &InstanceRecord) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
 
-    let wide_title = to_wide(title);
+    // SAFETY: OpenProcess 只读查询；进程不存在返回 NULL。
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, record.pid) };
+    if handle.is_null() {
+        return false;
+    }
+    let mut exit_code: u32 = 0;
+    let alive = unsafe { GetExitCodeProcess(handle, &mut exit_code) } != 0
+        && exit_code == STILL_ACTIVE as u32;
+    let same_creation = record.started_at.is_none_or(|started| {
+        let mut creation: FILETIME = unsafe { std::mem::zeroed() };
+        let mut exit: FILETIME = unsafe { std::mem::zeroed() };
+        let mut kernel: FILETIME = unsafe { std::mem::zeroed() };
+        let mut user: FILETIME = unsafe { std::mem::zeroed() };
+        let ok =
+            unsafe { GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) };
+        ok != 0
+            && (((creation.dwHighDateTime as u64) << 32) | creation.dwLowDateTime as u64) == started
+    });
+    // SAFETY: handle 由本次 OpenProcess 返回，尚未交给任何结构。
+    unsafe {
+        CloseHandle(handle);
+    }
+    alive && same_creation
+}
+
+/// 向命名激活事件发信号；事件还没创建好时在 `timeout` 内重试。
+#[cfg(windows)]
+fn signal_activation_event(timeout: Duration) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+
+    let name = to_wide(ACTIVATE_EVENT_NAME);
+    let deadline = Instant::now() + timeout;
+    loop {
+        // SAFETY: name 是 NUL 结尾 UTF-16；只需 SetEvent 权限。
+        let handle = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
+        if !handle.is_null() {
+            let signaled = unsafe { SetEvent(handle) } != 0;
+            // SAFETY: handle 由本次 OpenEventW 返回。
+            unsafe {
+                CloseHandle(handle);
+            }
+            eprintln!(
+                "[single-instance] 已向激活事件 {} 发信号: {signaled}",
+                ACTIVATE_EVENT_NAME
+            );
+            return signaled;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(ACTIVATE_RETRY);
+    }
+}
+
+/// 只枚举**目标 PID** 的顶层窗口并置前；最多等 [`ACTIVATE_TIMEOUT`]。
+///
+/// 目标 PID 的首个实例可能还在建窗，故按 [`ACTIVATE_RETRY`] 重试；绝不再按标题
+/// 全局 `FindWindowW`（会命中 Electron 原版等同名窗口）。
+#[cfg(windows)]
+fn activate_window_by_pid(pid: u32) -> Option<isize> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
     let deadline = Instant::now() + ACTIVATE_TIMEOUT;
     loop {
-        // SAFETY: 类名为 null（任意类）、标题为 NUL 结尾 UTF-16。
-        let hwnd = unsafe { FindWindowW(std::ptr::null(), wide_title.as_ptr()) };
-        if !hwnd.is_null() {
-            // SAFETY: hwnd 是 FindWindowW 返回的有效顶层窗口句柄；
-            // SW_RESTORE 同时处理最小化/隐藏窗口，随后按上游 main.focus() 置前。
-            let previous_visible = unsafe { ShowWindow(hwnd, SW_RESTORE) };
-            let foreground = unsafe { SetForegroundWindow(hwnd) };
+        let candidates = enumerate_top_level_windows();
+        if let Some(hwnd) = select_activation_window(&candidates, pid) {
+            // SAFETY: hwnd 来自 EnumWindows + 目标 PID 过滤；
+            // SW_RESTORE 同时覆盖最小化与隐藏到托盘的窗口，随后按上游 main.focus() 置前。
+            let previous_visible = unsafe { ShowWindow(hwnd as _, SW_RESTORE) };
+            let foreground = unsafe { SetForegroundWindow(hwnd as _) };
             eprintln!(
-                "[single-instance] 已有实例窗口已置前 hwnd=0x{:x} 之前可见={} 置前成功={}",
+                "[single-instance] 已按进程身份激活已有窗口 hwnd=0x{:x} pid={pid} 之前可见={} 置前成功={}",
                 hwnd as usize, previous_visible, foreground
             );
-            return Some(hwnd as isize);
+            return Some(hwnd);
         }
         if Instant::now() >= deadline {
             eprintln!(
-                "[single-instance] 互斥体已被占用，但 {}ms 内未找到标题「{title}」的窗口",
+                "[single-instance] PID {pid} 身份有效，但 {}ms 内未找到该进程的主窗口",
                 ACTIVATE_TIMEOUT.as_millis()
             );
             return None;
@@ -556,10 +1079,60 @@ pub fn activate_existing_window(title: &str) -> Option<isize> {
     }
 }
 
-/// 非 Windows：没有 `FindWindowW`，不激活（单实例本身也未启用）。
-#[cfg(not(windows))]
-pub fn activate_existing_window(_title: &str) -> Option<isize> {
-    None
+/// 采集所有顶层窗口（`EnumWindows`），供 [`select_activation_window`] 纯逻辑筛选。
+#[cfg(windows)]
+fn enumerate_top_level_windows() -> Vec<WindowCandidate> {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT, TRUE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+        IsWindowVisible,
+    };
+
+    // SAFETY: lparam 是调用方传入的 &mut Vec<WindowCandidate>；EnumWindows 同步枚举，
+    // 回调返回 TRUE 继续。
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let out = unsafe { &mut *(lparam as *mut Vec<WindowCandidate>) };
+        let mut pid: u32 = 0;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+        }
+        let visible = unsafe { IsWindowVisible(hwnd) } != 0;
+        let length = unsafe { GetWindowTextLengthW(hwnd) };
+        let title = if length > 0 {
+            let mut buffer = vec![0u16; length as usize + 1];
+            let written = unsafe { GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32) };
+            if written > 0 {
+                String::from_utf16_lossy(&buffer[..written as usize])
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        };
+        let mut rect: RECT = unsafe { std::mem::zeroed() };
+        let area = if unsafe { GetWindowRect(hwnd, &mut rect) } != 0 {
+            let width = rect.right.saturating_sub(rect.left).max(0) as i64;
+            let height = rect.bottom.saturating_sub(rect.top).max(0) as i64;
+            width * height
+        } else {
+            0
+        };
+        out.push(WindowCandidate {
+            hwnd: hwnd as isize,
+            pid,
+            visible,
+            title,
+            area,
+        });
+        TRUE
+    }
+
+    let mut windows = Vec::new();
+    // SAFETY: 回调与 Vec 在同步枚举期间有效。
+    unsafe {
+        EnumWindows(Some(collect), &mut windows as *mut _ as LPARAM);
+    }
+    windows
 }
 
 // ---------------------------------------------------------------------------
@@ -731,7 +1304,7 @@ pub fn current_screens() -> ScreenLayout {
 mod tests {
     use super::*;
     use crate::logic::store::StoreOptions;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU32, Ordering};
 
     fn args(values: &[&str]) -> Vec<String> {
@@ -833,6 +1406,191 @@ mod tests {
             "--theme",
             "docs/theme.json"
         ])));
+    }
+
+    // ------------------------------------------------------------------
+    // 单实例 PID 身份（P1-1：不按窗口标题全局匹配）
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn instance_record_round_trips_and_rejects_invalid_text() {
+        let path = instance_file_path(Path::new(r"C:\data\TooDesktop"));
+        assert_eq!(path, PathBuf::from(r"C:\data\TooDesktop\instance.pid"));
+        assert_eq!(INSTANCE_FILE_NAME, "instance.pid");
+
+        let body = format_instance_record(4242, Some(133_700_000_000_000_000));
+        assert_eq!(
+            body, "pid=4242\nstarted=133700000000000000\n",
+            "记录格式要稳定（版本化文件名）"
+        );
+        assert_eq!(
+            parse_instance_record(&body),
+            Some(InstanceRecord {
+                pid: 4242,
+                started_at: Some(133_700_000_000_000_000),
+            })
+        );
+        // CRLF / 空白 / 注释 / 字段顺序 / 旧格式裸 PID。
+        assert_eq!(
+            parse_instance_record("  # instance\r\npid= 7 \r\nstarted=9\r\n"),
+            Some(InstanceRecord {
+                pid: 7,
+                started_at: Some(9)
+            })
+        );
+        assert_eq!(
+            parse_instance_record("1234\n"),
+            Some(InstanceRecord {
+                pid: 1234,
+                started_at: None
+            }),
+            "旧记录只有 PID 时仍可做存活校验"
+        );
+        for invalid in ["", "0", "pid=0", "pid=abc", "abc", "started=5"] {
+            assert_eq!(
+                parse_instance_record(invalid),
+                None,
+                "无效记录: {invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn activation_decision_never_falls_back_to_window_title() {
+        // 记录缺失：安静退出，不按标题找 TooDesktop。
+        assert_eq!(
+            activation_decision(None, |_| true),
+            ActivationDecision::SilentExit {
+                reason: "instance.pid 缺失或内容无效"
+            }
+        );
+        // 记录损坏：同上。
+        assert_eq!(
+            activation_decision(Some("garbage"), |_| true),
+            ActivationDecision::SilentExit {
+                reason: "instance.pid 缺失或内容无效"
+            }
+        );
+        // PID 记录有效但进程已不存在 / 创建时间不符（PID 复用）：安静退出。
+        let stale = format_instance_record(999_999, Some(1));
+        assert_eq!(
+            activation_decision(Some(&stale), |_| false),
+            ActivationDecision::SilentExit {
+                reason: "instance.pid 对应的进程已不存在或身份不符（PID 可能被复用）"
+            }
+        );
+        // 有效身份：只带 PID + 创建时间，不存在任何「按标题」的分支。
+        let live = format_instance_record(4242, Some(77));
+        assert_eq!(
+            activation_decision(Some(&live), |record| {
+                assert_eq!(record.pid, 4242);
+                assert_eq!(record.started_at, Some(77));
+                true
+            }),
+            ActivationDecision::ByPid {
+                pid: 4242,
+                started_at: Some(77)
+            }
+        );
+    }
+
+    fn candidate(hwnd: isize, pid: u32, visible: bool, title: &str, area: i64) -> WindowCandidate {
+        WindowCandidate {
+            hwnd,
+            pid,
+            visible,
+            title: title.to_string(),
+            area,
+        }
+    }
+
+    #[test]
+    fn activation_window_is_scoped_to_target_pid() {
+        // 另一个进程的同标题窗口（例如 Electron 原版？）绝不能被选中。
+        let foreign = vec![candidate(0x100, 111, true, WINDOW_TITLE, 10_000_000)];
+        assert_eq!(
+            select_activation_window(&foreign, 222),
+            None,
+            "只允许目标 PID；不得按标题跨进程匹配"
+        );
+        // 自己的 PID：同标题的隐藏窗口（托盘隐藏）也能恢复。
+        let own = vec![
+            candidate(0x100, 111, true, WINDOW_TITLE, 10_000_000),
+            candidate(0x200, 222, true, WINDOW_TITLE, 1_000),
+            candidate(0x201, 222, false, WINDOW_TITLE, 2_000),
+        ];
+        assert_eq!(select_activation_window(&own, 222), Some(0x200));
+        let hidden_only = vec![candidate(0x201, 222, false, WINDOW_TITLE, 2_000)];
+        assert_eq!(
+            select_activation_window(&hidden_only, 222),
+            Some(0x201),
+            "隐藏到托盘的主窗口仍应被二次启动唤醒"
+        );
+        // 标题读取失败时，目标 PID 内最大可见窗口兜底；无 PID 的记录不匹配。
+        let untitled = vec![
+            candidate(0x300, 222, true, "", 500),
+            candidate(0x301, 222, true, "", 900),
+            candidate(0x302, 222, false, "", 9_999),
+        ];
+        assert_eq!(select_activation_window(&untitled, 222), Some(0x301));
+        assert_eq!(select_activation_window(&untitled, 0), None);
+        // 隐藏消息窗口（托盘内部）无标题且不可见时不能被当成主窗口。
+        let tray_only = vec![candidate(0x400, 222, false, "", 0)];
+        assert_eq!(select_activation_window(&tray_only, 222), None);
+    }
+
+    #[test]
+    fn activation_event_name_is_session_local_and_versioned() {
+        assert_eq!(ACTIVATE_EVENT_NAME, "Local\\TooDesktop.Activate.v1");
+        assert!(ACTIVATE_EVENT_NAME.starts_with("Local\\"));
+        assert!(ACTIVATE_EVENT_NAME.is_ascii());
+        assert_eq!(
+            ACTIVATE_EVENT_NAME.matches('\\').count(),
+            1,
+            "只允许 Local\\ 命名空间前缀"
+        );
+        assert!(ACTIVATION_WATCH_INTERVAL > Duration::ZERO);
+        assert!(EVENT_SIGNAL_TIMEOUT > ACTIVATION_WATCH_INTERVAL);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn instance_pid_file_round_trips_and_is_cleaned_up_safely() {
+        let root = temp_store_root("pid-file");
+        let path = write_instance_file(&root).expect("写 instance.pid");
+        let record =
+            parse_instance_record(&std::fs::read_to_string(&path).expect("读 instance.pid"))
+                .expect("记录应可解析");
+        assert_eq!(record.pid, std::process::id());
+        assert_eq!(record.started_at, current_process_started_at());
+
+        // 退出钩子显式清理：属于本进程的记录被删除。
+        remove_instance_file_if_ours(&path);
+        assert!(!path.exists(), "正常退出后不应留下 instance.pid");
+
+        // 其它进程的记录不能被误删（避免新实例刚写入就被旧的退出流程删掉）。
+        std::fs::write(
+            &path,
+            format_instance_record(std::process::id().wrapping_add(1), None),
+        )
+        .expect("写入外来记录");
+        remove_instance_file_if_ours(&path);
+        assert!(path.exists(), "不能删除其它进程的 PID 记录");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tray_self_check_retries_before_declaring_unavailable() {
+        assert_eq!(tray_check(true, 1), TrayCheck::Ready);
+        assert_eq!(tray_check(true, TRAY_CHECK_ATTEMPTS), TrayCheck::Ready);
+        assert_eq!(tray_check(false, 1), TrayCheck::Retry);
+        assert_eq!(tray_check(false, 2), TrayCheck::Retry);
+        assert_eq!(
+            tray_check(false, TRAY_CHECK_ATTEMPTS),
+            TrayCheck::Unavailable,
+            "首次 + 2 次重试（250ms 间隔）后才定案"
+        );
+        assert!(TRAY_RECHECK_INTERVAL >= Duration::from_millis(250));
     }
 
     // ------------------------------------------------------------------

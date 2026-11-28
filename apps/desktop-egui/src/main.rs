@@ -485,8 +485,12 @@ struct ShellApp {
     tray_pending: bool,
     /// 托盘创建约 500ms 后自检一次通知区域注册状态（失败时给出可诊断的告警）。
     tray_check_at: Option<std::time::Instant>,
+    /// P2-5：托盘自检累计尝试次数（首次 + 2 次重试后才定案 Unavailable）。
+    tray_check_attempts: u8,
     /// 托盘实际可用性（关闭策略输入）：创建失败或通知区域自检失败 → 关闭即退出。
     tray_health: window::TrayAvailability,
+    /// 首个实例的互斥体/PID 记录/激活事件 guard；第二实例不会构造 ShellApp。
+    single_instance: Option<window::SingleInstance>,
     /// 窗口状态持久化（交互模式打开 Store；打开失败为 None，功能降级但不影响关闭策略）。
     store: Option<Store>,
     /// 启动恢复计划：首帧拿到窗口句柄后应用一次（`None` = 无保存状态，保持默认尺寸）。
@@ -615,6 +619,18 @@ impl ShellApp {
         }
     }
 
+    /// P1-1：首个实例收到命名激活事件（第二实例已按 PID 找到窗口的直接路径之外
+    /// 的备选通道）后恢复并置前主窗口。与托盘「打开」同一组视口命令，覆盖最小化/
+    /// 隐藏到托盘的窗口。
+    fn restore_from_activation(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        self.status = "二次启动：已恢复并置前主窗口".to_string();
+        eprintln!("[single-instance] 收到激活请求：恢复并置前主窗口");
+        ctx.request_repaint();
+    }
+
     /// 关闭请求的统一入口（应用内请求：Esc、顶栏关闭键）。
     ///
     /// 窗口 X/Alt+F4 走 eframe 的 `close_requested`，在 `logic` 里调用同一策略。
@@ -628,21 +644,45 @@ impl ShellApp {
 
     /// 关闭前把「托盘创建成功但尚未自检」立即定案：通知区域里查得到图标才算
     /// 可用。否则窗口会藏进一个看不见的托盘（Low IL/UIPI 场景），按无托盘退出。
+    ///
+    /// P2-5：首次查不到时按 [`window::TRAY_CHECK_ATTEMPTS`] 重试（间隔
+    /// [`window::TRAY_RECHECK_INTERVAL`]），避免 Explorer 注册延迟把「关闭」误判成
+    /// 「关闭即退出」。最多阻塞约 500ms，发生在用户已经请求关闭时。
     fn settle_tray_health(&mut self) {
         if self.tray_health != window::TrayAvailability::Pending {
             return;
         }
-        match self.tray.as_ref().map(|tray| tray.rect()) {
-            Some(Some(_)) => {
-                self.tray_health = window::TrayAvailability::Ready;
-                eprintln!("[tray] 关闭请求自检：托盘图标已注册到通知区域");
-            }
-            Some(None) => {
-                self.tray_health = window::TrayAvailability::Unavailable;
-                eprintln!("[tray] 关闭请求自检：托盘图标未注册 → 关闭即退出（与上游无托盘时一致）");
-            }
-            None => {
-                self.tray_health = window::TrayAvailability::Missing;
+        let mut attempt: u8 = 0;
+        loop {
+            attempt += 1;
+            match self.tray.as_ref().map(|tray| tray.rect()) {
+                Some(Some(_)) => {
+                    self.tray_health = window::TrayAvailability::Ready;
+                    eprintln!("[tray] 关闭请求自检：托盘图标已注册到通知区域");
+                    return;
+                }
+                Some(None) => match window::tray_check(false, attempt) {
+                    window::TrayCheck::Retry => {
+                        eprintln!(
+                            "[tray] 关闭请求自检第 {attempt}/{} 次未注册，{}ms 后重试",
+                            window::TRAY_CHECK_ATTEMPTS,
+                            window::TRAY_RECHECK_INTERVAL.as_millis()
+                        );
+                        std::thread::sleep(window::TRAY_RECHECK_INTERVAL);
+                    }
+                    _ => {
+                        self.tray_health = window::TrayAvailability::Unavailable;
+                        eprintln!(
+                            "[tray] 关闭请求自检：托盘图标未注册（重试 {} 次后）→ 关闭即退出（与上游无托盘时一致）",
+                            window::TRAY_CHECK_ATTEMPTS - 1
+                        );
+                        return;
+                    }
+                },
+                None => {
+                    self.tray_health = window::TrayAvailability::Missing;
+                    return;
+                }
             }
         }
     }
@@ -730,9 +770,23 @@ impl ShellApp {
         self.exit_state_saved = true;
         // 任务顺序：保存状态 → 移除托盘 → 关闭。
         self.persist_window_bounds();
+        // P1-2：退出前收掉下载/导入子进程树（Job KILL_ON_JOB_CLOSE + 显式 terminate），
+        // 等待 worker 收尾；否则 too-core 可能继续写 `.partial` 成为孤儿。
+        let stopped =
+            too_desktop_egui::logic::download::downloads().shutdown(Duration::from_secs(2));
+        if stopped {
+            eprintln!("[download] 退出收尾：下载/导入执行器已停止（无 too-core 孤儿）");
+        } else {
+            eprintln!("[download] 退出收尾：2s 内 worker 未完全退出，子进程已终止");
+        }
         // 对应原版 `tray?.destroy()`：在消息循环仍在运行时移除图标。
         self.tray = None;
         self.tray_health = window::TrayAvailability::Missing;
+        // eframe 默认在 `on_exit` 后 `std::process::exit(0)`（不跑字段 Drop）：
+        // 显式删除 instance.pid，保证正常退出后不留陈旧 PID 记录（Drop 仍兜底）。
+        if let Some(instance) = &self.single_instance {
+            instance.cleanup();
+        }
         eprintln!("[window] 退出：已保存窗口状态 → 移除托盘 → 关闭窗口");
         self.status = "退出：窗口状态已保存，正在关闭".to_string();
     }
@@ -878,6 +932,13 @@ impl eframe::App for ShellApp {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         // 窗口外框恢复/跟踪：放在最前，保证同帧的关闭策略看到最新状态。
         self.tick_window(ctx, frame);
+        // P1-1：第二实例按 PID 找到窗口后会直接 ShowWindow；命名事件是备选通道，
+        // 后台监听线程置位后 `request_repaint`，这里恢复/置前（含托盘隐藏态）。
+        if let Some(instance) = &self.single_instance {
+            if instance.take_activation_request() {
+                self.restore_from_activation(ctx);
+            }
+        }
         if self.tray_pending {
             self.tray_pending = false;
             match tray::Tray::install(ctx.clone()) {
@@ -891,6 +952,7 @@ impl eframe::App for ShellApp {
                     // 自检完成前乐观按「可用」处理（见 window::TrayAvailability::Pending）。
                     self.tray_health = window::TrayAvailability::Pending;
                     // 约 500ms 后核对一次：图标确实进了通知区域吗？
+                    self.tray_check_attempts = 0;
                     self.tray_check_at =
                         Some(std::time::Instant::now() + Duration::from_millis(500));
                 }
@@ -907,19 +969,33 @@ impl eframe::App for ShellApp {
             let now = std::time::Instant::now();
             if now >= at {
                 self.tray_check_at = None;
+                self.tray_check_attempts = self.tray_check_attempts.saturating_add(1);
                 match self.tray.as_ref().map(|tray| tray.rect()) {
                     Some(Some(_)) => {
                         self.tray_health = window::TrayAvailability::Ready;
                         eprintln!("[tray] 托盘图标已注册到通知区域");
                     }
-                    Some(None) => {
-                        // 从仓库工作目录（Low IL）启动时 tray-icon 的 NIM_ADD 被
-                        // UIPI 挡掉：托盘实际不可见，关闭必须退出，否则窗口找不回来。
-                        self.tray_health = window::TrayAvailability::Unavailable;
-                        eprintln!(
-                            "[tray] 警告：托盘图标未出现在通知区域（进程完整性级别低于 Explorer 或系统策略禁止）；关闭窗口将直接退出（与上游无托盘时一致）"
-                        );
-                    }
+                    Some(None) => match window::tray_check(false, self.tray_check_attempts) {
+                        window::TrayCheck::Retry => {
+                            // P2-5：Explorer 注册可能晚于 500ms，先重试再定案。
+                            self.tray_check_at = Some(now + window::TRAY_RECHECK_INTERVAL);
+                            eprintln!(
+                                "[tray] 自检第 {}/{} 次未发现图标，{}ms 后重试",
+                                self.tray_check_attempts,
+                                window::TRAY_CHECK_ATTEMPTS,
+                                window::TRAY_RECHECK_INTERVAL.as_millis()
+                            );
+                        }
+                        _ => {
+                            // 从仓库工作目录（Low IL）启动时 tray-icon 的 NIM_ADD 被
+                            // UIPI 挡掉：托盘实际不可见，关闭必须退出，否则窗口找不回来。
+                            self.tray_health = window::TrayAvailability::Unavailable;
+                            eprintln!(
+                                "[tray] 警告：托盘图标未出现在通知区域（重试 {} 次后；进程完整性级别低于 Explorer 或系统策略禁止）；关闭窗口将直接退出（与上游无托盘时一致）",
+                                window::TRAY_CHECK_ATTEMPTS - 1
+                            );
+                        }
+                    },
                     None => {}
                 }
             } else {
@@ -1079,17 +1155,23 @@ fn main() -> eframe::Result<()> {
 
     // 单实例：只有交互模式需要；一次性/验收模式（--screenshot / --skia-* /
     // --media-* / --overlay-demo / --events-demo / --list-screens …）豁免，允许并发。
-    // guard 必须活到进程退出（Drop 关闭互斥体句柄），因此绑定在 main 作用域。
-    let _single_instance = if window::should_enforce_single_instance(&args) {
+    // guard 必须活到进程退出（Drop 关互斥体 + 删 instance.pid + 关激活事件），
+    // 因此随 ShellApp 一起持有。
+    let single_instance = if window::should_enforce_single_instance(&args) {
         match window::acquire_single_instance() {
             window::AcquireOutcome::Primary(guard) => Some(guard),
-            window::AcquireOutcome::AlreadyRunning { window: hwnd } => {
-                match hwnd {
-                    Some(hwnd) => eprintln!(
-                        "[single-instance] 已有实例在运行，已激活窗口 hwnd=0x{hwnd:x}；第二个实例退出（退出码 0）"
+            window::AcquireOutcome::AlreadyRunning {
+                window: hwnd,
+                pid,
+                event_signaled,
+                note,
+            } => {
+                match (hwnd, pid) {
+                    (Some(hwnd), Some(pid)) => eprintln!(
+                        "[single-instance] {note}：PID {pid} hwnd=0x{hwnd:x} 事件信号={event_signaled}；第二个实例退出（退出码 0）"
                     ),
-                    None => eprintln!(
-                        "[single-instance] 已有实例在运行（未找到可激活窗口）；第二个实例退出（退出码 0）"
+                    _ => eprintln!(
+                        "[single-instance] {note}（事件信号={event_signaled}）；第二个实例退出（退出码 0，未按标题查找其它程序）"
                     ),
                 }
                 return Ok(());
@@ -1431,6 +1513,17 @@ fn main() -> eframe::Result<()> {
             // 窗口/任务栏最终图标：Windows 从 exe 内嵌 TooDesktop.ico 按系统尺寸取帧，
             // 与 Electron 的 icon 加载路径一致；失败时保留 with_icon 的 PNG 图标。
             let exact_window_icon = icon::exact_window_icon_from(&cc);
+            // P1-1：命名激活事件监听线程（首个实例）。触发后 request_repaint，
+            // `logic()` 下一帧恢复并置前窗口；事件是「按 PID 直接激活」的备选通道。
+            if let Some(activation) = single_instance
+                .as_ref()
+                .and_then(|guard| guard.activation())
+            {
+                let wake_ctx = cc.egui_ctx.clone();
+                window::spawn_activation_watcher(activation, move || wake_ctx.request_repaint());
+            } else {
+                eprintln!("[single-instance] 无命名激活事件（二次启动仍按 PID 直接激活）");
+            }
             mem_profile::log("ShellApp constructed");
             Ok(Box::new(ShellApp {
                 theme: theme_tokens,
@@ -1449,8 +1542,10 @@ fn main() -> eframe::Result<()> {
                 tray: None,
                 tray_pending: screenshot.is_none(),
                 tray_check_at: None,
+                tray_check_attempts: 0,
                 // 托盘尚未创建前视为不可用：此刻关窗直接退出，避免藏进不存在的托盘。
                 tray_health: window::TrayAvailability::Missing,
+                single_instance,
                 store,
                 restore_plan,
                 restore_applied: false,

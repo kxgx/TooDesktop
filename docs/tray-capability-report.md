@@ -322,3 +322,5 @@ Copy-Item $exe "$env:TEMP\TooDesktop-tray-test.exe" -Force
 | `docs/tray-capability-report.md`（新增） | 本报告 |
 | `docs/pixel-ref/icon-parity-report.md` | 托盘行从「后续项」更新为已实现并引用本报告 |
 | `apps/desktop-egui/out/`（忽略产物） | `tray-icon-parity.txt`、`tray-verify-*.png`、`tray-verify-screens.txt`、`tray-verify-screen-hashes.json`、`tray-smoke-ok.txt`、`tray-smoke-lowil.txt`、`tray-smoke-click.txt` |
+
+> **时效说明（复审修复后更新）**：本报告完成于 `74468e1`（托盘+下载批次）。此后窗口生命周期批次实现了「关闭到托盘」与状态落盘，`save_required_state()` 也不再为空；测试计数以全仓最终实测为准（复审时 592 passed / 25 ignored）。本报告保留为当时快照。

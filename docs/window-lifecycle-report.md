@@ -8,23 +8,26 @@
 
 | 项 | 状态 | 证据 |
 | --- | --- | --- |
-| 代码实现 | ✅ 已落盘 | `src/window.rs`（新增）、`src/main.rs`、`src/lib.rs`；`src/logic/store.rs` 仅改文档注释 |
-| 本任务范围单测 | ✅ **25/25 passed** | `cargo test --lib window::tests`（默认不 spawn、不建窗口/互斥体） |
-| 全仓测试（并行语音模块落盘前） | ✅ **0 failed** | lib 540 passed / 8 ignored；bin + 集成 26 passed / 15 ignored；doc 0；日志 `apps/desktop-egui/out/window-cargo-test.log`。该次之后只追加了关闭前 `settle_tray_health()` 小改动，未再跑整仓（见 §7） |
-| 改动文件 `rustfmt --check` | ✅ **0 diff** | `rustfmt --check --edition 2021 --config skip_children=true src/window.rs src/main.rs src/lib.rs src/logic/store.rs`（不跟随模块树；否则会检查到并行语音代理正在改的 `runtime_settings.rs`） |
-| 整仓 `cargo build --release` | ⏸ **被并行 `logic/voice.rs` 阻塞** | 并行语音能力代理正在写 `src/logic/voice.rs` 并在 `logic/mod.rs` 注册；当前该文件 3 个编译错误（`logic/voice.rs:417` E0505 等），不属于本任务，未修改 |
-| `--skia-card` / 12 屏像素基线 | ⏸ **未执行**（按 lead 协调，等树稳定后统一验证） | 验收口径见 §8 |
-| 真实进程冒烟 | ⏸ **未执行**（同上） | 验收步骤/预期日志见 §9 |
+| 代码实现 | ✅ 已落盘（含复审修复） | `src/window.rs`、`src/main.rs`、`src/lib.rs`、`src/logic/job.rs`；`src/logic/store.rs` 仅改文档注释 |
+| 本任务范围单测 | ✅ **31/31 passed**（复审修复后） | `cargo test --lib window::tests`（默认不 spawn、不建窗口/互斥体） |
+| 全仓测试（并行语音模块落盘前） | ✅ **0 failed** | lib 540 passed / 8 ignored；bin + 集成 26 passed / 15 ignored；doc 0；日志 `apps/desktop-egui/out/window-cargo-test.log`（历史记录，见 §7） |
+| 复审修复后 lib 全量 | ✅ **576 passed / 0 failed / 10 ignored** | `cargo test --lib`（TEMP/TMP=`target/av-temp`，8.9s） |
+| 改动文件 `rustfmt --check` | ✅ **0 diff** | `cargo fmt --check`（复审修复后整 crate） |
+| 整仓 `cargo check --release --all-targets` / `cargo build --release` | ✅ **通过** | 复审修复后实测：check 15.8s、build 42.5s（日志见 §12） |
+| `--skia-card` / 12 屏像素基线 | ✅ **已执行，无退化** | `--skia-card` 差异 **912**（基线内）；12 屏 SHA-256 与上一轮 `out/tray-verify-*` **逐字节相同**（见 §8） |
+| 真实进程冒烟 | ⏸ **待 lead 统一执行** | 验收步骤/预期日志见 §9；本次未启动 GUI 进程 |
+| 复审修复（P1-1 / P2-5 / P2-4） | ✅ **已落盘** | 按 PID 身份激活 + 命名事件备选；托盘自检 2 次重试；注释修正。见 §12 |
 
-按 lead 协调：为避免与并行语音能力代理互相踩踏，本次**不跑整仓 build/test**；整仓验证、
-像素基线与真实进程冒烟在两代理都收口后由 lead 统一执行。本报告如实记录可执行部分与待验证口径。
+> 复审修复后的实测结果已回填到 §0/§8；§7 的「被并行语音模块阻塞」是历史记录
+> （当前树已可完整编译/构建）。单实例行为已从 `FindWindowW(null,"TooDesktop")`
+> 改为 PID 身份 + 命名事件，**不再按窗口标题全局查找**。
 
 ## 1. 行为对照表
 
 | 能力 | 上游 `apps/desktop/main/index.ts` | egui 新栈实现 | 状态 |
 | --- | --- | --- | --- |
-| 单实例 | `:284` `!smoke && !app.requestSingleInstanceLock()` → `app.quit()` | `window::acquire_single_instance()`：命名互斥体；第二实例退出码 0 | ✅ 单测覆盖命名/豁免；实机待统一验证 |
-| 二次启动激活已有窗口 | `:289` `second-instance` → `main.show(); main.focus()` | 第二实例 `FindWindowW(None,"TooDesktop")` → `ShowWindow(SW_RESTORE)` → `SetForegroundWindow`，最多等 5s（50ms 轮询） | ✅ 同上 |
+| 单实例 | `:284` `!smoke && !app.requestSingleInstanceLock()` → `app.quit()` | `window::acquire_single_instance()`：命名互斥体；首实例写 `instance.pid`（PID + 创建时间），第二实例退出码 0 | ✅ 单测覆盖命名/豁免/记录解析；实机待统一验证 |
+| 二次启动激活已有窗口 | `:289` `second-instance` → `main.show(); main.focus()` | 第二实例读 `instance.pid` → 进程身份核对（`OpenProcess` + `GetExitCodeProcess` + `GetProcessTimes` 防 PID 复用）→ `EnumWindows` + `GetWindowThreadProcessId` **只在该 PID 的窗口里**选主窗口 → `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`；另发命名事件 `Local\TooDesktop.Activate.v1`，首实例 `logic()` 恢复窗口。记录缺失/失效 → 安静退出，**不回退按标题查找** | ✅ 单测覆盖 PID 解析/失效/不按标题匹配；实机待统一验证 |
 | 截图/验收模式豁免 | 上游 `smoke` 模式不取单实例锁 | `ONE_SHOT_FLAGS`：`--screenshot` / `--skia-card|screen|probe|sweep|icon-sweep` / `--media-demo|bench` / `--overlay-demo` / `--events-demo` / `--tray-icon-parity` / `--list-screens` / `--help` 全部跳过互斥体 | ✅ 单测覆盖每个 flag |
 | 关闭到托盘 | `:587` `main.on('close', event => { if (!quitting && !smoke) { event.preventDefault(); main.hide() } })` | `close_requested` → `ViewportCommand::CancelClose` + `Visible(false)`；`quitting` 后放行 | ✅ 单测覆盖策略；实机待统一验证 |
 | Alt+F4 | Windows 关窗消息 → 上游 `close` 事件 | 与窗口 X 同一 `close_requested` 路径 | ✅ 同上 |
@@ -44,12 +47,17 @@
 
 1. **纯逻辑**（跨平台；单测不创建互斥体/窗口/子进程）
    - 命名互斥体名/宽字符参数/一次性模式判定；
+   - `InstanceRecord` 解析/序列化、`activation_decision()`（失效记录 → 安静退出）、
+     `select_activation_window()`（只接受目标 PID，标题只做 PID 内排序）；
    - `ScreenRect` / `ScreenLayout` / `WindowBounds` / `resolve_restore()` / `BoundsTracker`；
-   - `TrayAvailability` / `CloseAction` / `close_action()`；
+   - `TrayAvailability` / `CloseAction` / `close_action()` / `tray_check()`（自检重试）；
    - Store `window-bounds:v1` 读写。
 2. **Windows 系统调用封装**
    - `CreateMutexW` + `GetLastError()==ERROR_ALREADY_EXISTS`；
-   - `FindWindowW` / `ShowWindow(SW_RESTORE)` / `SetForegroundWindow`；
+   - `instance.pid`：`GetProcessTimes` 记录创建时间；退出前比对 PID 后删除；
+   - `CreateEventW` / `OpenEventW` / `SetEvent` / `WaitForSingleObject`（命名激活事件）；
+   - `EnumWindows` + `GetWindowThreadProcessId` + `GetWindowTextW` + `GetWindowRect`；
+   - `ShowWindow(SW_RESTORE)` / `SetForegroundWindow`；
    - `GetWindowRect` / `IsZoomed` / `IsIconic` / `SetWindowPos` / `ShowWindow(SW_MAXIMIZE)`；
    - `EnumDisplayMonitors` + `GetMonitorInfoW`（取 `rcWork` 工作区）。
 
@@ -57,11 +65,14 @@
 
 ```text
 MUTEX_NAME          = Local\TooDesktop.SingleInstance.v1
+ACTIVATE_EVENT_NAME = Local\TooDesktop.Activate.v1（二次启动注册激活备选）
+INSTANCE_FILE_NAME  = instance.pid（数据目录，退出即删）
 WINDOW_BOUNDS_KEY   = window-bounds:v1
-DEFAULT_WINDOW_SIZE = 1600×1000（外框，与 native_options 的 inner 缺省一致）
+DEFAULT_WINDOW_SIZE = 1600×1000（内容区/内窗口尺寸，实际外框略大）
 MIN_WINDOW_WIDTH/HEIGHT = 320 / 240（低于视为损坏状态）
 MAX_WINDOW_DIMENSION    = 16384
 MIN_VISIBLE_PERCENT     = 25（窗口外框至少 25% 面积在现存工作区内）
+TRAY_CHECK_ATTEMPTS / TRAY_RECHECK_INTERVAL = 3 次 / 250ms（自检重试）
 ```
 
 ### 2.2 `src/main.rs` 接线
@@ -69,11 +80,11 @@ MIN_VISIBLE_PERCENT     = 25（窗口外框至少 25% 面积在现存工作区�
 - **启动最早期**（CLI 解析、`--help`/`--list-screens`/`--tray-icon-parity` 之后，
   覆盖层/媒体/Skia 分支之前）：
   ```rust
-  let _single_instance = if window::should_enforce_single_instance(&args) {
+  let single_instance = if window::should_enforce_single_instance(&args) {
       match window::acquire_single_instance() {
-          Primary(guard) => Some(guard),          // guard 活到 main 返回，Drop 关闭句柄
-          AlreadyRunning { window } => return Ok(()), // 已激活已有窗口，退出码 0
-          Unavailable(error) => { log; None }     // 互斥体不可用 → 按多开放行
+          Primary(guard) => Some(guard), // guard 随 ShellApp 活到进程退出（Drop 删 pid/关句柄）
+          AlreadyRunning { window, pid, event_signaled, note } => return Ok(()), // 按 PID 激活，退出码 0
+          Unavailable(error) => { log; None } // 互斥体不可用 → 按多开放行
       }
   } else { None };
   ```
@@ -83,11 +94,14 @@ MIN_VISIBLE_PERCENT     = 25（窗口外框至少 25% 面积在现存工作区�
   - `window::load_bounds` + `window::resolve_restore` 得到 `RestorePlan`；
   - 日志打印恢复/回退原因。
 - **`ShellApp` 新字段**：`store`、`restore_plan`、`restore_applied`、`bounds_tracker`、
-  `tray_health`、`quitting`。原 `exit_state_saved` 保留为幂等标志。
-- **`logic()` 每帧**：`tick_window()`（首帧应用恢复、之后跟踪外框）→ 托盘安装/自检 →
-  `drain_tray()` → `close_requested` 策略。
+  `tray_health`、`tray_check_attempts`、`single_instance`、`quitting`。
+  原 `exit_state_saved` 保留为幂等标志。
+- **`logic()` 每帧**：`tick_window()`（首帧应用恢复、之后跟踪外框）→ 命名激活事件
+  请求（`restore_from_activation`：`Minimized(false)` + `Visible(true)` + `Focus`）→
+  托盘安装/自检（失败重试 2 次）→ `drain_tray()` → `close_requested` 策略。
 - **`ui()`**：Esc / 顶栏关闭键改调 `request_close()`；F1/侧栏/绘制路径全部不变。
-- **`on_exit()`**：`save_required_state()` 兜底 → 托盘置空 → `skia.shutdown()`。
+- **`on_exit()`**：`save_required_state()` 兜底（含 `downloads().shutdown(2s)` 子进程收尾）
+  → 托盘置空 → `skia.shutdown()`。
 
 ### 2.3 `src/tray.rs`
 
@@ -122,19 +136,52 @@ Store `meta['window-bounds:v1']`（与 `settings`、`desktop-playback:v1` 并列
 - `CreateMutexW` 返回空句柄（权限等）→ `AcquireOutcome::Unavailable`：打印诊断后不限制多开，
   产品功能不受影响（不会因为拿不到锁而无法启动）。
 
-### 3.2 激活已有窗口
+### 3.2 激活已有窗口（按进程身份，不按标题）
 
-- `FindWindowW(None, L"TooDesktop")` 在 `ACTIVATE_TIMEOUT=5000ms` 内每 `50ms` 重试
-  （首个实例可能还在建窗）。
-- 找到后：`ShowWindow(hwnd, SW_RESTORE)`（同时覆盖最小化与隐藏到托盘的窗口）→
-  `SetForegroundWindow(hwnd)`。
-- 日志：
-  ```text
-  [single-instance] 已有实例窗口已置前 hwnd=0x... 之前可见=... 置前成功=1
-  [single-instance] 已有实例在运行，已激活窗口 hwnd=0x...；第二个实例退出（退出码 0）
-  ```
-- 5s 内找不到窗口：仍以退出码 0 退出（`window: None`），避免两个实例同时运行；
-  日志说明未找到可激活窗口。
+首个实例启动成功后：
+
+1. `CreateEventW(null, false, false, L"Local\\TooDesktop.Activate.v1")` 建命名激活事件；
+2. 写 `<数据目录>/instance.pid`：
+   ```text
+   pid=<GetCurrentProcessId()>
+   started=<GetProcessTimes 的创建时间 FILETIME>
+   ```
+   先写 `instance.pid.tmp` 再 `rename`，第二实例不会读到半截记录；
+3. 正常退出：`save_required_state()` 显式调用 `SingleInstance::cleanup()` 删除记录
+   （eframe 默认 `run_and_exit` 在 `on_exit` 后 `std::process::exit(0)`，不会运行字段
+   `Drop`）；guard `Drop` 仍作为兜底。删除前先确认记录里的 PID 仍是自己，避免误删新实例。
+
+第二实例（`ERROR_ALREADY_EXISTS`）流程：
+
+1. 读 `instance.pid` 并解析（容忍 CRLF/空白/注释/旧式裸 PID）；
+2. `activation_decision()`：
+   - 文件缺失/内容无效/`pid=0` → `SilentExit`（原因入日志），**绝不按窗口标题查找**；
+   - `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` 打不开 / `GetExitCodeProcess != STILL_ACTIVE`
+     / `GetProcessTimes` 创建时间与记录不符（PID 被复用）→ `SilentExit`；
+   - 身份有效 → `ByPid`；
+3. 先向命名事件 `SetEvent`（最多等 500ms 等首实例建好事件），首实例的监听线程用
+   `WaitForSingleObject(250ms)` 等待，触发后置位请求并 `request_repaint`，
+   `logic()` 里恢复并置前窗口（覆盖隐藏到托盘的状态）；
+4. 再 `EnumWindows` + `GetWindowThreadProcessId` 收集顶层窗口，纯函数
+   `select_activation_window(candidates, pid)` **只接受该 PID**：
+   - 可见 + 标题 `TooDesktop` 的最大窗口；
+   - 否则该 PID 内标题 `TooDesktop` 的最大窗口（隐藏到托盘）；
+   - 否则该 PID 内任意可见且面积 > 0 的最大窗口；
+5. 找到后 `ShowWindow(hwnd, SW_RESTORE)` + `SetForegroundWindow(hwnd)`；5s 内
+   （50ms 轮询）找不到也以退出码 0 退出。
+
+日志：
+
+```text
+[single-instance] 已向激活事件 Local\TooDesktop.Activate.v1 发信号: true
+[single-instance] 已按进程身份激活已有窗口 hwnd=0x... pid=... 之前可见=... 置前成功=1
+[single-instance] 收到激活请求：恢复并置前主窗口
+[single-instance] instance.pid 对应的进程已不存在或身份不符（PID 可能被复用）；第二实例安静退出（不按窗口标题查找）
+```
+
+> 复审结论 P1-1 的根因（`FindWindowW(null,"TooDesktop")` 会命中同会话的 Electron 原版
+> 窗口）已消除：**代码里不再有按标题的全局窗口查找**，标题只在目标 PID 内部用于
+> 在 `TooDesktop` 主窗口与托盘隐藏窗口之间排序。
 
 ### 3.3 一次性/验收模式豁免
 
@@ -158,11 +205,16 @@ Store `meta['window-bounds:v1']`（与 `settings`、`desktop-playback:v1` 并列
 | 状态 | 含义 | 关闭时 |
 | --- | --- | --- |
 | `Missing` | 尚未创建 / `Tray::install` 返回 `Err` | **Exit** |
-| `Pending` | install 成功，500ms 通知区域自检尚未完成 | 乐观按**可用**；关闭前会立即 `rect()` 定案（`settle_tray_health`） |
+| `Pending` | install 成功，500ms 通知区域自检尚未完成 | 乐观按**可用**；关闭前 `settle_tray_health` 立即 `rect()`，失败再重试 2 次（250ms）后定案 |
 | `Ready` | 自检 `rect()==Some`（图标已注册） | **HideToTray** |
 | `Unavailable` | 自检 `rect()==None`（Low IL/UIPI/系统策略） | **Exit**（避免藏进看不见的托盘；与上游无托盘一致） |
 
 `close_action(TrayAvailability)` 是纯函数；单测覆盖四种状态与 `is_available()` 的一致性。
+
+**P2-5 自检重试**：后台自检（install 后约 500ms）和关闭前 `settle_tray_health` 都按
+`tray_check(registered, attempt)` 决策：首次失败 → `Retry`（250ms 后再查），累计第 3 次
+仍失败才置 `Unavailable`。这样 Explorer 注册慢半拍时不会把「关闭」误判成
+「关闭即退出」，同时把误判窗口限制在约 500ms 内。
 
 ### 4.2 关闭路径
 
@@ -218,7 +270,7 @@ Store `meta['window-bounds:v1']`（与 `settings`、`desktop-playback:v1` 并列
 - 单个键写入失败 → 打印 `[window] 窗口状态保存失败: ...`，不阻塞退出；
 - Store 读写失败不会影响关闭到托盘/单实例。
 
-## 6. 单测清单（25 项，默认不 spawn）
+## 6. 单测清单（31 项，默认不 spawn）
 
 命令：
 
@@ -228,7 +280,7 @@ $env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
 cargo test --lib window::tests
 ```
 
-结果：**25 passed / 0 failed**（`finished in 0.09s`）。
+结果（复审修复后）：**31 passed / 0 failed / 0 ignored**（`finished in 0.11s`）。
 
 | 分组 | 用例 | 覆盖 |
 | --- | --- | --- |
@@ -237,8 +289,14 @@ cargo test --lib window::tests
 | | `mutex_does_not_take_initial_ownership` | `bInitialOwner=0`、激活超时/重试参数 |
 | 单实例模式（2） | `interactive_mode_enforces_single_instance` | 交互/普通参数取锁 |
 | | `one_shot_modes_are_exempt_from_single_instance` | 16 个一次性 flag 单独/混合参数全豁免 |
-| 关闭策略（2） | `close_hides_only_when_tray_is_available` | Ready/Pending→Hide；Missing/Unavailable→Exit |
+| PID 身份（P1-1，5） | `instance_record_round_trips_and_rejects_invalid_text` | `pid=`/`started=` 格式稳定、CRLF/空白/注释/旧裸 PID、PID 0/非数字拒绝 |
+| | `activation_decision_never_falls_back_to_window_title` | 缺失/损坏/PID 不存在/身份不符 → `SilentExit`；有效 → `ByPid`，无按标题分支 |
+| | `activation_window_is_scoped_to_target_pid` | 其它 PID 的同标题窗口不选；目标 PID 隐藏到托盘窗口可恢复；无标题可见窗口兜底 |
+| | `activation_event_name_is_session_local_and_versioned` | `Local\` 命名空间、版本化事件名、监听/发信号超时参数 |
+| | `instance_pid_file_round_trips_and_is_cleaned_up_safely` | 真实写/读 `instance.pid`（PID + 创建时间）；退出清理只删本进程记录，不误删他人记录 |
+| 关闭策略/自检（3） | `close_hides_only_when_tray_is_available` | Ready/Pending→Hide；Missing/Unavailable→Exit |
 | | `tray_availability_predicate_matches_close_policy` | 状态机与决策函数一致性 |
+| | `tray_self_check_retries_before_declaring_unavailable` | P2-5：首次失败 Retry → 第 3 次才 Unavailable；间隔 ≥250ms |
 | 边界校验（11） | `no_saved_state_means_default_startup_size` | 无状态不覆盖默认启动 |
 | | `valid_bounds_on_single_screen_are_restored` | 单屏正常恢复 |
 | | `negative_coordinates_on_secondary_screen_are_valid` | 左侧副屏负 x 合法 |
@@ -294,42 +352,61 @@ doc-tests    : 0 passed / 0 failed
   `settle_tray_health()` 小改动（约 20 行，纯字段匹配 + 赋值），未再跑整仓/`cargo check`；
   改动文件已通过 `rustfmt --check`，最终由统一验证阶段编译确认。
 
-## 8. 像素基线（待统一验证）
+## 8. 像素基线（已执行，无退化）
 
-当前 release 二进制尚未包含本改动（并行语音模块阻塞）。树稳定后执行：
+复审修复后的 release 二进制（`cargo build --release`）实测：
 
 ```powershell
 cd apps\desktop-egui
 $env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
 cargo build --release
-target\release\too-desktop-egui.exe --skia-card out\window-card.png
+target\release\too-desktop-egui.exe --skia-card out\review-fix\card.png
 ```
 
-- `--skia-card` 预期输出「skia-card OK（基线内）: 差异 912 ≤ 已接受基线 912（容差 0）」，
-  且 `out\window-card.png` SHA-256 与 `out\tray-verify-card.png`（上一轮基线）
-  **逐字节相同**。
-- 12 屏（`chat` / `wardrobe` / `show-editor` / `creation-canvas` / `settings-models` /
-  `settings-runtime` / `wizard` / `floating-ball` / `rps` / `music-mode` /
-  `wallpaper-library` / `task-center`）逐屏：
-  ```powershell
-  foreach ($id in @('chat','wardrobe','show-editor','creation-canvas','settings-models','settings-runtime','wizard','floating-ball','rps','music-mode','wallpaper-library','task-center')) {
-    target\release\too-desktop-egui.exe --skia-screen "out\window-$id.png" --screen $id
-  }
-  ```
-  预期全部 PASS（单屏基线 0.52%），且每张 PNG SHA-256 与 `out\tray-verify-<id>.png`
-  （上一轮基线，等于改动前）相同。窗口生命周期改动不触碰 `screens`/Skia 绘制路径，
-  理论上零像素影响；以统一验证的实测哈希为准。
+- `--skia-card` 输出：**差异 912 / 174,666 验证像素（容差 0）**，
+  `skia-card OK（基线内）: 差异 912 ≤ 已接受基线 912`；
+  `out\review-fix\card.png` SHA-256 = `AF38355DA3DA62F4B3A880DB47D1CA41699D2E9A55428A365AA789E90FEB2CDA`，
+  与上一轮基线 `out\tray-verify-card.png` **逐字节相同**。
+- 12 屏逐屏（`--skia-screen`，单屏基线 0.52%）全部退出码 0、PASS，且每张 PNG
+  SHA-256 与 `out\tray-verify-<id>.png`（上一轮基线）**逐字节相同**：
+
+  | 屏 | 差异 / 2,500,000 | 占比 | SHA-256（前 16 位） | 与基线同 |
+  |---|---:|---:|---|---|
+  | chat | 5,529 | 0.2212% | FE02E6C4BC162F9D | ✅ |
+  | wardrobe | 4,055 | 0.1622% | AD805932297A7766 | ✅ |
+  | show-editor | 12,773 | 0.5109% | 13775FC1FC345358 | ✅ |
+  | creation-canvas | 9,485 | 0.3794% | 65C585DE855B8AB2 | ✅ |
+  | settings-models | 4,711 | 0.1884% | E7E40ADFA2D31CEE | ✅ |
+  | settings-runtime | 3,943 | 0.1577% | 6532ACDEFE1C7D15 | ✅ |
+  | wizard | 2,603 | 0.1041% | 784FA03893737FD0 | ✅ |
+  | floating-ball | 2,095 | 0.0838% | D2967CF7089839B0 | ✅ |
+  | rps | 4,508 | 0.1803% | 2997C14EE51B3B13 | ✅ |
+  | music-mode | 4,270 | 0.1708% | 134E7E4DC1A3AF93 | ✅ |
+  | wallpaper-library | 3,299 | 0.1320% | 24C7AFA10AB76D5E | ✅ |
+  | task-center | 4,110 | 0.1644% | 95C812F0086CEEA2 | ✅ |
+
+  产物与日志在 `apps/desktop-egui/out/review-fix/`（`card.png`、`<screen>.png`、
+  `<screen>.log`、`screen-hashes.json`）。
+
+> 窗口生命周期/单实例改动不触碰 `screens`/Skia 绘制路径，实测确认零像素影响。
 
 ## 9. 真实进程冒烟（待统一验证）
 
 建议流程（`%TEMP%` 副本 = 无 Low 标签，托盘可注册；仓库目录 = Low IL，托盘不可见）：
 
-1. **单实例/激活**：
+1. **单实例/激活（按 PID）**：
    - 把 release exe 复制到 `%TEMP%\too-window-smoke\`，`TOO_DATA_DIR` 指到独立临时数据目录，
      `--screen chat` 启动实例 A，等主窗口出现；
+   - 检查数据目录出现 `instance.pid`，内容为 `pid=<A 的 PID>` + `started=<FILETIME>`；
    - `ShowWindow(hwnd, SW_MINIMIZE)`，再启动同一 exe（实例 B）；
-   - 预期 B `ExitCode=0`，日志含 `[single-instance] 已有实例窗口已置前 ... 置前成功=1`
-     和 `第二个实例退出（退出码 0）`；A 仍在运行且不再最小化。
+   - 预期 B `ExitCode=0`，日志含
+     `[single-instance] 已向激活事件 Local\TooDesktop.Activate.v1 发信号: true` 与
+     `[single-instance] 已按进程身份激活已有窗口 hwnd=0x... pid=<A> ... 置前成功=1`；
+     A 仍在运行且不再最小化；
+   - **反例**：保留 A 运行的互斥体，但把 `instance.pid` 改成一个不存在/无关的 PID（或临时改名），
+     再启动 B；预期 B `ExitCode=0` 且日志含 `instance.pid 缺失或内容无效` /
+     `... 进程已不存在或身份不符`，**不会**激活任何同标题窗口（尤其 Electron 原版）；
+   - 退出 A 后确认 `instance.pid` 已删除。
 2. **关闭到托盘 / 托盘恢复**：
    - 向 A 窗口 `PostMessage(WM_CLOSE)`；预期 A 进程存活、窗口 `IsWindowVisible=false`，
      日志含 `[window] 关闭请求 → 隐藏到托盘`；
@@ -360,39 +437,83 @@ target\release\too-desktop-egui.exe --skia-card out\window-card.png
      预期该进程不取互斥体、正常完成（日志 `[single-instance] 一次性/验收模式：跳过单实例锁`），
      不会把 A 当作「已有实例」而提前退出。
 
-本次由于并行语音模块阻塞整仓 release 构建，上述步骤未由本代理执行；树稳定后由 lead
-统一跑并把日志/哈希记录补进本节。
+本次只执行了离屏 `--skia-card` / 12 屏与纯逻辑单测，未启动真实 GUI 进程；上述冒烟
+由 lead 统一执行并把日志/哈希记录补进本节（尤其要覆盖复审结论里的「Electron 原版同标题
+窗口不被误激活」反例）。
 
 ## 10. 遗留与限制
 
-1. **`FindWindowW` 按标题匹配**：若同一会话恰好有一个 `--screenshot` 窗口（标题同为
-   `TooDesktop`）在运行，第二实例可能激活它而不是交互窗口。一次性窗口本就短命；如需更严格，
-   可改用窗口类名/自定义消息或进程 exe 路径过滤（未做，避免影响 winit 默认类名）。
-2. **托盘真实菜单点击未合成**：上一轮托盘报告已说明 muda 菜单点击需内部 command id；
+1. **单实例身份记录的落点**：`instance.pid` 在**数据目录**（`TOO_DATA_DIR` 优先，否则
+   `<repo>/.data/app` 或 `<exeDir>/data`）。若用户用两个不同的 `TOO_DATA_DIR` 启动同一
+   session 的第二实例，互斥体会判「已有实例」但读不到对方的 PID 记录 → 第二实例安静退出
+   （不会误激活，但也不会恢复窗口）。这是安全优先的取舍；如需跨数据目录激活，可改用
+   `%LOCALAPPDATA%\TooDesktop\instance.pid` 的全局落点。
+2. **PID 复用防护依赖创建时间**：`GetProcessTimes` 的 100ns FILETIME 与记录不一致即视为
+   失效；旧式只有 PID 的记录只校验存活（仍不按标题匹配）。进程身份校验失败一律安静退出。
+3. **`SetForegroundWindow` 受前台锁影响**：Windows 可能拒绝把窗口置前（返回 0），但
+   `ShowWindow(SW_RESTORE)` 仍会恢复可见；命名事件备选通道也会让首实例自己
+   `Focus`，通常能拿到前台。日志记录 `置前成功=0/1` 便于诊断。
+4. **托盘真实菜单点击未合成**：上一轮托盘报告已说明 muda 菜单点击需内部 command id；
    本报告给出 `WM_COMMAND` 冒烟路径，但未在本次执行。菜单项 → 动作映射由
    `tray::tests::menu_ids_are_unique_and_map_to_expected_actions` 覆盖。
-3. **`Pending` 的 500ms 窗口期**：托盘 install 成功但自检尚未完成时，关闭路径会先
-   `settle_tray_health()` 立即 `rect()` 定案；仍不能 100% 排除 Explorer 注册延迟造成的误判退出，
-   但「误退出」比「藏进看不见的托盘」更安全。
-4. **多显示器混合 DPI**：全部用物理像素（`GetWindowRect`/`rcWork`/`SetWindowPos`），理论上
+5. **`Pending` 的 500ms 窗口期**：P2-5 已把自检改成「首次失败 + 2 次 250ms 重试」，
+   关闭路径的 `settle_tray_health` 也走同一策略；仍不能 100% 排除 Explorer 注册延迟
+   超过约 1s 的极端误判，但「误退出」比「藏进看不见的托盘」更安全。
+6. **多显示器混合 DPI**：全部用物理像素（`GetWindowRect`/`rcWork`/`SetWindowPos`），理论上
    跨 DPI 屏幕精确；本次未在混合 DPI 实机验证。
-5. **恢复有一帧默认位置**：窗口由 `ViewportBuilder` 先以 1600×1000 创建，首帧
+7. **恢复有一帧默认位置**：窗口由 `ViewportBuilder` 先以 1600×1000 内容区创建，首帧
    `tick_window()` 才 `SetWindowPos` 到保存位置；可能看到极短闪动。若需要无闪，可在
    `ViewportBuilder` 阶段用保存值（需处理 DPI 点/像素换算），本次未做。
-6. **Store 不可用时无窗口记忆**：启动日志明确降级；关闭到托盘/单实例仍工作。
-7. **非 Windows**：`window.rs` 提供纯逻辑与 non-Windows stub（无 Win32 单实例/几何），
+8. **Store 不可用时无窗口记忆**：启动日志明确降级；关闭到托盘/单实例仍工作。
+9. **非 Windows**：`window.rs` 提供纯逻辑与 non-Windows stub（无 Win32 单实例/几何），
    本产品当前只发布 Windows；macOS/Linux 未验证。
-8. **单实例只覆盖交互模式**：`--screenshot`/`--skia-*` 等按任务要求豁免，多个采集进程可并发。
+10. **单实例只覆盖交互模式**：`--screenshot`/`--skia-*` 等按任务要求豁免，多个采集进程可并发。
 
 ## 11. 文件清单
 
 | 文件 | 变更 |
 | --- | --- |
-| `apps/desktop-egui/src/window.rs` | **新增**：窗口生命周期纯逻辑 + Win32 封装 + 25 项单测 |
-| `apps/desktop-egui/src/main.rs` | 单实例接线、Store/恢复计划、ShellApp 字段、关闭策略、外框跟踪、on_exit 保存 |
+| `apps/desktop-egui/src/window.rs` | 窗口生命周期纯逻辑 + Win32 封装 + **31 项**单测；复审修复：PID 身份/命名事件/不按标题查找、托盘自检重试、`DEFAULT_WINDOW_SIZE` 注释 |
+| `apps/desktop-egui/src/main.rs` | 单实例接线（guard 随 ShellApp）、激活事件监听/恢复、Store/恢复计划、关闭策略、外框跟踪、托盘自检重试、退出时下载器 `shutdown(2s)` |
+| `apps/desktop-egui/src/logic/job.rs` | **新增**：公共 Job Object helper（`KILL_ON_JOB_CLOSE`），下载/导入复用 |
+| `apps/desktop-egui/src/logic/download.rs` | 复审修复 P1-2/P2-6：子进程入 Job、`shutdown(timeout)`、跳过已完成行；单测 14 passed |
 | `apps/desktop-egui/src/lib.rs` | 注册 `pub mod window;` |
 | `apps/desktop-egui/src/logic/store.rs` | 仅模块文档注释：说明 `window-bounds:v1` 由 `crate::window` 维护 |
-| `apps/desktop-egui/out/window-cargo-test.log` | 全仓测试日志（改动后、并行语音模块落盘前） |
+| `apps/desktop-egui/out/window-cargo-test.log` | 全仓测试日志（历史，改动后、并行语音模块落盘前） |
+| `apps/desktop-egui/out/review-fix/` | 复审修复后的 `--skia-card` / 12 屏产物、日志与哈希 |
 | `docs/window-lifecycle-report.md` | 本报告 |
 
 未改动 `apps/desktop-egui/src/tray.rs`、`screens`/Skia 绘制、任何 TS/工作流文件。
+
+## 12. 复审修复（P1-1 / P2-5 / P2-4）
+
+### 12.1 修改点
+
+| 项 | 修改 |
+| --- | --- |
+| **P1-1 单实例不再按标题查找** | 删除 `FindWindowW(null,"TooDesktop")` 激活路径。首实例写 `<数据目录>/instance.pid`（`pid=` + `started=` 创建时间，临时文件 + rename）；`save_required_state()` 显式 `cleanup()` 删除（eframe `process::exit` 不跑 Drop，Drop 仅兜底），删除前核对 PID。第二实例 `activation_decision()` 校验进程存在/创建时间，再用 `EnumWindows` + `GetWindowThreadProcessId` 只筛该 PID 的窗口（`select_activation_window`），最后 `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`。记录缺失/无效/进程不存在 → **安静退出**，不回退按标题。 |
+| **P1-1 命名事件备选** | `Local\TooDesktop.Activate.v1`（自动重置）：首实例 `CreateEventW` + 后台监听线程 `WaitForSingleObject(250ms)` → 置位 + `request_repaint`，`logic()` 里 `Minimized(false)+Visible(true)+Focus`；第二实例 `OpenEventW(EVENT_MODIFY_STATE)` + `SetEvent`（最多等 500ms 等事件创建）。 |
+| **P1-2 子进程 Job** | 新增公共 `logic/job.rs`（`CreateJobObjectW` + `KILL_ON_JOB_CLOSE` + `AssignProcessToJobObject` + `TerminateJobObject`，照 `voice.rs` 范式）。`run_core_stream` 在持有 Job 锁时「复查 closed → spawn → assign → 入共享槽」，shutdown 串行取 Job 终止，避免退出竞态新开 Job。 |
+| **P1-2 退出清理** | `Downloader::shutdown(timeout)`：`closed=true` → 取消 → 杀当前 `Child`（有界等待）→ `TerminateJobObject` → join worker（`is_finished` 轮询，超时返回 false）；幂等、未启动安全。`main.rs` 的 `save_required_state()` 最前调用 `downloads().shutdown(2s)`；退出期间跳过 `finished` 回调，避免再 spawn `too-core hardware`。 |
+| **P2-5 托盘自检重试** | `tray_check(registered, attempt)` 纯函数；后台自检与关闭前 `settle_tray_health` 都是「首次失败 + 2 次 250ms 重试」后才 `Unavailable`。 |
+| **P2-4 注释** | `DEFAULT_WINDOW_SIZE` 注释改为「内容区尺寸（内窗口），实际外框含标题栏/边框，略大于此值」。 |
+
+### 12.2 新增测试
+
+- `window::tests` 25 → **31**（6 个新用例：PID 记录往返/无效、激活决策不按标题、
+  窗口筛选只认目标 PID、事件名约束、`instance.pid` 真实落盘/退出清理、托盘自检重试）。
+- `logic::download::tests` **14 passed / 3 ignored**（新增
+  `shutdown_is_idempotent_and_stops_worker_with_fake_child`、
+  `completed_plan_rows_skip_core_and_mark_done`；注入 `FakeChild`/假核心，默认不 spawn）。
+- `logic::job::tests` **2 passed**（空 Job 创建/终止；受限环境记录跳过）。
+- 复审修复后 `cargo test --lib` 全量：**576 passed / 0 failed / 10 ignored**（8.9s）。
+
+### 12.3 已知限制
+
+- Job 分配可能因父进程已有不允许嵌套的 Job 而失败；此时日志告警，退出仍会直接
+  `Child::kill`（`too-core` 当前不派生子进程，实测无孤儿风险）。
+- `shutdown` 的 join 预算 2s；超时只返回 false 记录日志，子进程已先终止。
+- 真实 GUI/托盘/双实例冒烟与前台锁行为待 lead 统一执行（§9）。
+- 不同 `TOO_DATA_DIR` 的双实例互斥生效但无法互相激活（见 §10.1）。
+
+> **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
