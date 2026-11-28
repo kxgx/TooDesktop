@@ -16,10 +16,10 @@
 
 | 项 | 结果 |
 |---|---|
-| 新增/相关默认测试 | **38 个 P4a 用例全绿**：native 12、playback 15、lively 11、desktop 命令接线 1；另有真实运行器 `#[ignore]` 1 个 |
-| 真实运行器手工验证 | ✅ `too-desktop-runtime.exe` 启动 → `ready` → `probe` → 正常退出（§6.1） |
-| `cargo test`（本工作树，P4a 完成时） | lib **293 passed / 4 ignored**；2 个失败属于并行 P4b 的 `logic::events`（§7.4，非 P4a 文件） |
-| `cargo fmt --check` | P4a 文件 0 diff；全 crate 仍有 P4b 的 `overlay.rs`/`events*.rs`/`overlay_demo.rs` 差异（§7.4） |
+| 新增/相关默认测试 | **40 个 P4a 用例全绿**：native 12、playback 16、lively 11、desktop 命令接线 1；另有真实运行器 `#[ignore]` 1 个 |
+| 真实运行器手工验证 | ✅ `too-desktop-runtime.exe` 启动 → `ready` → `probe` → 正常退出（§6.2） |
+| `cargo test`（最终全 crate，独立 `CARGO_TARGET_DIR`） | lib **296 passed / 4 ignored / 0 failed**；bin 2 passed；集成 13 ignored；exit 0 |
+| `cargo fmt --check` | ✅ 0 diff（P4b 收口后全 crate） |
 | 默认测试是否 spawn | **否**；所有进程/管道均注入假实现；唯一真实运行器用例 `#[ignore]` |
 | 屏幕像素 | 未改任何绘制代码；「运行方式」屏没有壁纸相关动态显示，无需接值（§5.2）；`--skia-card` 912 与 10 屏基线见 §7.3 |
 | 数据/契约 | 未改 SQLite schema/DDL；未改 `packages/contracts`；命令/错误文案逐字对齐 TS |
@@ -222,11 +222,11 @@ cargo test --lib logic::desktop
 | 模块 | 用例 |
 |---|---|
 | `logic::native`（12） | 路径优先级/环境覆盖；请求超时值；ready/journal/restored/action 解析；无效/超长行 fault；5 s 就绪超时文案；错误码逐字映射；请求成功/服务端错误；请求超时；断开拒绝在途请求；restored 消费；无子进程 close 幂等；退出文案模板 |
-| `logic::playback`（15） | 壁纸 apply→Advance→stop；准备失败；演出完成恢复；3 s 演出 7 s 守护；30 s 上限且不动桌面；原生崩溃/恢复未确认；取消演出等待恢复；Lively 崩溃；命令 play/stop/next；媒体失败回滚；恢复失败保留活动模式；tick 推进/失败关自动播放；动作编译；playlist 快照；常量/阶段 |
+| `logic::playback`（16） | 壁纸 apply→Advance→stop；准备失败；演出完成恢复；3 s 演出 7 s 守护；30 s 上限且不动桌面；无背景演出不依赖 Lively；原生崩溃/恢复未确认；取消演出等待恢复；Lively 崩溃；命令 play/stop/next；媒体失败回滚；恢复失败保留活动模式；tick 推进/失败关自动播放；动作编译；playlist 快照；常量/阶段 |
 | `logic::lively`（11） | 路径优先级；缺 Lively 降级不 panic；per 命令序列/截图确认；duplicate/span 映射；空目标；旧布局未清空；音量/暂停缓存；看门狗；关闭引擎；后台配置+备份；错误文案 |
 | `logic::desktop`（+1） | 命令接线：play/next/stop 都经过媒体宿主 |
 
-P4a 默认测试总计 **38 通过**（另有 1 个 `#[ignore]`）。
+P4a 默认测试总计 **40 通过**（另有 1 个 `#[ignore]`）。
 
 ### 6.2 真实运行器手工验证（`#[ignore]`）
 
@@ -261,17 +261,29 @@ P4a 以假 `LivelyRunner` 验证完整命令序列与失败路径。真实 Livel
 
 ### 7.1 `cargo test`
 
-P4a 模块定向：**38 passed / 0 failed**（native 12 + playback 15 + lively 11 + desktop 1；另 1 ignored）。
-全 crate 结果与并行 P4b 状态见 §7.4。
+最终全 crate（独立 `CARGO_TARGET_DIR=target/p4a-verify`，避免共享 target 的指纹串扰）：
+
+```text
+lib:               296 passed / 0 failed / 4 ignored
+bin too-desktop:   2 passed
+集成 assets_ffmpeg: 2 ignored
+集成 assets_smb:   1 ignored
+集成 media_ffmpeg: 10 ignored
+doc-tests:         0
+exit 0
+```
+
+P4a 定向：**40 passed / 0 failed**（native 12 + playback 16 + lively 11 + desktop 1；另 1 ignored）。
+P4b 的 28 个用例也在同一最终树里通过（lib 总计 296）。
 
 ### 7.2 `cargo fmt --check`
 
-P4a 四个文件已 `rustfmt --edition 2021`，`cargo fmt --check` 对它们 0 diff；
-全 crate 仍会被 P4b 的 4 个文件阻塞（§7.4）。
+最终全 crate `cargo fmt --check` **exit 0**（P4a 四个文件本就已 rustfmt；P4b 收口时补齐其余文件）。
 
 ### 7.3 `--skia-card` 与 10 屏离屏回归
 
-release 构建：`cargo build --release` 25.59 s（P4a 完成时，含并行 P4b 代码）。
+最终 release 构建（独立 `CARGO_TARGET_DIR=target/p4a-verify`，含 P4a/P4b 最终源码）：
+`cargo build --release` 首建 2m02s（该 target 首次编译依赖；默认 target 增量构建为 25.59 s）。
 
 ```text
 target\release\too-desktop-egui.exe --skia-card out\skia-card-p4a.png
@@ -298,19 +310,22 @@ target\release\too-desktop-egui.exe --skia-screen out\p4a-<screen>.png --screen 
 10 屏数字与 P2/P3 报告逐项相同（容差 0，基线 0.52%），说明 P4a 未引入任何像素退化；
 P4a 未改屏幕绘制/主题/字体代码，唯一接触的屏幕相关文件是 `logic/desktop.rs`（数据/命令层）。
 
-### 7.4 全 crate gate（P4a 完成时）
+### 7.4 全 crate gate（最终）
 
-P4a 完成时工作树里并行进行 P4b（`overlay.rs`、`logic/events.rs`、`events_demo.rs`、
-`overlay_demo.rs`、`main.rs/lib.rs` 的 demo 注册）。P4a 的四个文件单独检查均通过；
-全 crate 的最终结果以 P4b 收口后的复跑为准，见下节。P4a 侧复核方式：
+P4a 完成时与 P4b 共享了 `target/` 与隔离检查副本，曾出现 cargo 指纹串扰（把隔离副本的
+编译产物当成新树，导致旧的 `models` 路径断言失败）。最终验收改为独立
+`CARGO_TARGET_DIR=apps/desktop-egui/target/p4a-verify`：
 
-```powershell
-cargo test  --lib logic::native    # 12 passed + 1 ignored
-cargo test  --lib logic::playback  # 15 passed
-cargo test  --lib logic::lively    # 11 passed
-cargo test  --lib logic::desktop   # 15 passed（含 +1 命令接线）
-cargo fmt --check                  # P4a 文件 0 diff
-```
+| Gate | 最终结果 |
+|---|---|
+| `cargo test` | lib **296 passed / 0 failed / 4 ignored**；bin 2 passed；集成 13 ignored；**exit 0** |
+| `cargo fmt --check` | **exit 0**（全 crate 0 diff） |
+| `cargo build --release` | exit 0（独立 target 首建 2m02s） |
+| `--skia-card` | **912**（与 P2/P3 基线逐值相同；工具按设计 exit 1） |
+| 10 屏离屏 | 与 P2/P3 **逐项相同**，全部 PASS（§7.3） |
+| `#[ignore]` 真实运行器 | 1 passed（`ready`/`probe`/`close`，§6.2） |
+
+P4b 收口后的 `logic::events` 两个用例也已转绿（在同一最终树里运行）。
 
 ---
 
@@ -326,9 +341,8 @@ cargo fmt --check                  # P4a 文件 0 diff
 4. **演出结束与自动播放的跨模块接线**：P4a 提供 `PlaybackController::tick` 和
    `RuntimeEvent::Completed`，窗口层需要按 1 s 周期驱动；`desktop.settings` /
    `desktop.outfit.apply` 的媒体重应用仍在窗口层接线（P4b）。
-5. **P4b 并行文件**：`src/overlay.rs`、`src/logic/events.rs`、`src/events_demo.rs`、
-   `src/overlay_demo.rs` 由另一子代理收尾中；P4a 完成时全 crate 的 `cargo fmt --check`
-   与 `cargo test` 被其格式差异/2 个 `logic::events` 用例阻塞（详见 §7.4）。P4a 文件本身 0 diff。
+5. **并行收口记录**：P4b 已收口（`overlay.rs`/`logic/events.rs`/`events_demo.rs`/`overlay_demo.rs`），
+   最终全 crate `cargo test` / `cargo fmt --check` 均绿（§7.4）。P4a 未修改这些文件。
 6. **真实 Lively 与多屏验收**：本机未安装引擎，见 §6.3。
 
 ---

@@ -515,17 +515,17 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 | 退出条件 | 单屏/多屏壁纸、一次完整演出、取消恢复与 Electron 版行为一致；崩溃后桌面恢复 |
 
 > **状态（logic-p4a，2026-11-28）**：P4a（原生运行器客户端、桌面播放状态机、Lively 壁纸后端、
-> `desktop.play/stop/next` 命令接线）✅；P4b（演出覆盖层/`EventCoordinator`/视频面）由并行子任务
-> 收尾。详见 `docs/p4a-native-playback-report.md`。
+> `desktop.play/stop/next` 命令接线）✅；P4b（演出覆盖层/`EventCoordinator`/视频面）已由并行
+> 子任务收口（下）。详见 `docs/p4a-native-playback-report.md`。
 
 | P4a 交付 | 状态 |
 |---|---|
 | `logic/native.rs`：`TOO_DESKTOP_RUNTIME` → 打包 → 开发 triple 定位；`CREATE_NO_WINDOW`；stdin/stdout JSON-lines；5 s ready；请求超时 15/130/4 s；`backend_unavailable` 与中文文案逐字；关闭/崩溃事件；`Drop` 2.5 s 级联终止 | ✅（13 用例，含 1 个 `#[ignore]` 真机启动/`probe`/退出，已手工跑通） |
-| `logic/playback.rs`：`Idle→Preparing→Running→Restoring`；壁纸/演出计划；playlist 播放/切段；30 s 上限 + 34 s 守护；取消/恢复；原生崩溃 guardian 恢复；Lively 看门狗 | ✅（15 用例；媒体宿主端口可注入假 Native/Lively/时钟/视频面） |
+| `logic/playback.rs`：`Idle→Preparing→Running→Restoring`；壁纸/演出计划；playlist 播放/切段；30 s 上限 + 34 s 守护；取消/恢复；原生崩溃 guardian 恢复；Lively 看门狗 | ✅（16 用例；媒体宿主端口可注入假 Native/Lively/时钟/视频面） |
 | `logic/lively.rs`：CLI 参数数组（setwp/closewp/app/screenshot/setprop）；旧布局清空 + 截图确认；播放列表快照；看门狗；`--shutdown` 退出恢复；后台偏好+备份；缺 Lively 优雅降级 | ✅（11 用例；真实 Lively 留 P4c，本机 `.runtime/lively` 为空） |
 | 命令接线：`desktop.play/stop/next/autoplay` 走 `PlaybackController`（P2 校验/落盘 → 媒体宿主 → 失败回滚）；`Application::open_media` | ✅（+1 命令接线用例；`Application::open` 默认仍 `StateOnlyHost`，P2 行为不变） |
 | 「设置 → 运行方式」壁纸相关显示 | ✅ 无需改：该屏动态字段仅运行方式/权限/六项模型，无壁纸/引擎状态；未改绘制，像素不变 |
-| 测试/像素 | ✅ 默认测试不 spawn；P4a 38 用例全绿；`--skia-card` 912；10 屏离屏数字与 P2/P3 逐项相同（0.52% 基线内 PASS） |
+| 测试/像素 | ✅ 默认测试不 spawn；P4a 40 用例全绿；`--skia-card` 912；10 屏离屏数字与 P2/P3 逐项相同（0.52% 基线内 PASS） |
 | 遗留 | ⬜ P4b 视频面/`DisplayProvider` 真实多屏接线/P4c 便携 Lively 与 .NET 检查/`desktop.settings`、`outfit.apply` 媒体重应用（窗口层）；真实 Lively 验收 |
 
 > **状态（logic-p4b，2026-11-28）**：P4b（`EventCoordinator` 时间线/动作执行、透明 alpha 视频覆盖层、
@@ -628,3 +628,4 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 - UI 规格：`docs/ui-spec.md:427-456`；`apps/desktop-egui/src/settings_models.rs:1-15,106-126,656-995,1036-1146`。
 - 体积实测：`apps/desktop-egui/target/release/too-desktop-egui.exe` 22.6 MB；`.runtime/node/node.exe` 88.5 MB；`out/` 15.3 MB（构建 JS，不代表发行包）。
 - 既有 Rust：`native/too-core`（README:101 项测试）、`native/launcher`、`native/desktop-runtime`、`apps/desktop-egui`。
+
