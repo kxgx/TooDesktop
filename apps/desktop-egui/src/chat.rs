@@ -238,6 +238,25 @@ fn card(
 /// 由 `skia_painter::live::SkiaHost` 在 eframe 的 `PaintCallback` 里调用；
 /// 离屏验收入口是 `too-desktop-egui --skia-screen <out.png> --screen chat`。
 pub fn draw(p: &mut Painter) {
+    draw_base(p, true, true);
+}
+
+/// 同一屏的「弹层底图」：供覆盖在聊天页之上的弹层屏（任务中心）复用。
+///
+/// 原版在任意 `.health-backdrop` / `dialog[open]` 存在时有三处可见差异：
+/// 1. 顶栏导览问号（`TourButton`）不渲染（`guided-tour.tsx` 的 `dialogOpen()` 把
+///    `.health-backdrop` 也算了进去），右侧工具组分隔线从 1347.2 右移到 1379.2；
+/// 2. `Drawer` 挂载时把焦点移到关闭按钮 → 侧栏「聊天」激活行的 `:focus-visible`
+///    焦点环消失（`docs/pixel-ref/task-center-dark.png` 实测确认）；
+/// 3. 侧栏/主区被 `inert`（不影响像素）。
+///
+/// 其余区域与 [`draw`] 逐像素一致（`out/task-center-background.png` 对
+/// `docs/pixel-ref/chat-dark.png` 的差异只有焦点环 1,300 px）。
+pub fn draw_under_overlay(p: &mut Painter) {
+    draw_base(p, false, false);
+}
+
+fn draw_base(p: &mut Painter, tour: bool, focus: bool) {
     // ---- 外壳底色（§3.0）----
     p.fill_rect(rect(0.0, 0.0, 1600.0, 1000.0), c::CANVAS);
     p.fill_rect(rect(0.0, 0.0, 1600.0, 44.0), c::SHELL);
@@ -247,14 +266,17 @@ pub fn draw(p: &mut Painter) {
     hair_h(p, 0.0, 1600.0, 43.2, c::LINE); // 顶栏底边
     hair_v(p, 44.0, 1000.0, 223.2, c::LINE); // 侧栏右边
 
-    draw_appbar(p);
-    draw_sidebar(p);
+    draw_appbar(p, tour);
+    draw_sidebar(p, focus);
     draw_stage(p);
     draw_chat(p);
 }
 
 /// 顶栏：wordmark + 面包屑 + 右侧工具组（帮助/主题/运行状态）。
-fn draw_appbar(p: &mut Painter) {
+///
+/// `tour=false` 时不画导览问号，并把工具组分隔线右移 32px（弹层打开态，
+/// 见 [`draw_under_overlay`]）；主题/状态图标由右对齐定位，位置不变。
+fn draw_appbar(p: &mut Painter, tour: bool) {
     // wordmark：图标 21×21 + 字标 + 4×4 粉点（DOM: SPAN x=58.188，line-height 13）
     let (tw, th, rgba) = brand_icon_rgba();
     p.image_rgba(rect(30.19, 11.1, 51.19, 32.1), *tw, *th, rgba, 1.0);
@@ -280,8 +302,12 @@ fn draw_appbar(p: &mut Painter) {
     );
 
     // 工具组分隔竖线 + 三个图标按钮
-    hair_v(p, 13.6, 29.6, 1347.0, c::LINE);
-    icon(p, "CircleHelp", 1365.5, 14.1, 15.0, c::TEXT_MUTED);
+    if tour {
+        hair_v(p, 13.6, 29.6, 1347.0, c::LINE);
+        icon(p, "CircleHelp", 1365.5, 14.1, 15.0, c::TEXT_MUTED);
+    } else {
+        hair_v(p, 13.6, 29.6, 1379.2, c::LINE);
+    }
     icon(p, "Moon", 1398.0, 14.6, 14.0, c::TEXT_MUTED);
     icon(p, "Settings2", 1430.0, 14.6, 14.0, c::TEXT_MUTED);
     // 运行状态点（3.2×2.4 CSS = 4×3 物理像素，warning = 有需要处理的问题）
@@ -289,7 +315,10 @@ fn draw_appbar(p: &mut Painter) {
 }
 
 /// 左侧栏：主导航 5 项（聊天 active+焦点环）+ 底栏（任务中心/设置）。
-fn draw_sidebar(p: &mut Painter) {
+///
+/// `focus=false` 时不画「聊天」行的 `:focus-visible` 焦点环（弹层打开时焦点被
+/// `Drawer` 移走，见 [`draw_under_overlay`]）。
+fn draw_sidebar(p: &mut Painter, focus: bool) {
     let icons = [
         "UsersRound",
         "MessageCircleHeart",
@@ -305,12 +334,14 @@ fn draw_sidebar(p: &mut Painter) {
             // 焦点环：CSS `outline: 2px solid var(--focus); outline-offset: 2px`。
             // outline 的圆角 = border-radius(8) + outline-offset(3.2) = 11.2；
             // 参考图实测环带像素吸附为恰好 2 物理像素（描边 1.6 CSS）。
-            p.stroke_rrect(
-                rect(5.8, y - 3.2, 217.4, y + 41.2),
-                Corners::all(11.2),
-                1.6,
-                c::FOCUS,
-            );
+            if focus {
+                p.stroke_rrect(
+                    rect(5.8, y - 3.2, 217.4, y + 41.2),
+                    Corners::all(11.2),
+                    1.6,
+                    c::FOCUS,
+                );
+            }
         }
         let icon_c = if i == 1 {
             c::ACCENT_TEXT

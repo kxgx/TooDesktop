@@ -1,0 +1,98 @@
+# 跨平台可移植性复查报告（最终版）
+
+日期：2026-11-28 ｜ 对象：TooDesktop 新栈（egui + Skia GPU + ffmpeg + Rust 逻辑）与旧栈（Electron + Node）对照 ｜ 维度：Windows / macOS / Linux × x64 / ARM64
+
+## 1. 结论摘要
+
+1. **新栈把「Windows 专属」边界收缩到了桌面集成层**：界面渲染、文字排版、媒体播放、模型/下载/素材、聊天与角色数据、助手侧车协议、诊断、本机 API 均已跨平台可编译/可移植；旧栈的 Chromium 沙箱、MSBuild 原生模块矩阵等问题随栈消失。
+2. **「像素级一致」只对 Windows 成立**。参考基线由 Windows 的 DirectWrite + Skia m152（ClearType 亚像素）决定；macOS 自 Mojave 起系统关闭亚像素抗锯齿，Linux 由 FreeType/fontconfig 决定覆盖率模型——**跨平台逐像素相等原理上不可达**。承诺范围见 §4。
+3. **Windows ARM64 已实测打通**：`too-core`、`too-desktop-runtime`、`too-launcher`、`too-desktop-egui`（含 arm64 Skia 预编译）四组件在 x64 主机上交叉构建成功（`docs/arm64-verification.md`），无需 ARM64 硬件即可产出发布物；真机运行仍待设备验证。
+4. **最重的三个阻碍全部在旧栈的桌面集成层**：Windows 桌面层级（WorkerW/Progman + SetParent）、Lively 壁纸引擎、Shell COM 桌面图标探测。三者都是产品差异化能力，且 macOS 无公开等价 API、Linux 仅 X11 可争取。
+5. 现实可达范围：**通用产品功能（界面/模型/聊天/下载/助手/媒体）三平台 x64+arm64 可做**；**桌面魔法（壁纸/桌面覆盖/图标演出）仅 Windows**。
+
+## 2. 证据来源
+
+| 输入 | 内容 |
+|---|---|
+| `docs/portability-inventory.md` | 旧栈 134 条平台绑定 API（file:line）、20 行功能矩阵、18 条待验证问题、成本分级 |
+| `docs/portability-egui-draft.md` | 新栈逐组件平台依赖（Skia 后端、DirectWrite/CoreText/FreeType、ffmpeg、too-core 的 Windows 依赖） |
+| `docs/arm64-verification.md` | 四组件 ARM64 交叉构建实测（工具链/产物/坑） |
+| `docs/media-ffmpeg-report.md` | 媒体能力矩阵（含 alpha）与分发方案 |
+| `docs/skia-canvas-report.md` + `docs/pixel-baseline.md` | 像素基线（Windows 门）与 Skia GPU 接入 |
+| `docs/memory-profile-report.md` | 资源实测（空闲 116.5 MiB、空壳下限 87.8 MiB） |
+
+## 3. 平台 × 架构 支持性矩阵
+
+图例：✅ 直接支持 ｜ 🟡 需平台后端/重标定 ｜ ❌ 无等价物或不可行 ｜ ❓ 待真机验证
+
+| 功能域 | Win x64 | Win ARM64 | mac x64 | mac ARM64 | Linux x64 | Linux ARM64 | 说明 |
+|---|---|---|---|---|---|---|---|
+| 界面渲染（egui/Skia GPU） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | mac 需 Ganesh/Metal（GL 已弃用）；Linux 需开 `x11`/`wayland` feature 且 GL/Vulkan |
+| 文字**逐像素**对齐 Windows 基线 | ✅ | ❓ | ❌ | ❌ | ❌ | ❌ | 光栅器不同，原理不可达（§4） |
+| 文字排版结构（基线/字距/换行） | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 需换 CoreText/FreeType 参数重标定 |
+| 视频播放 / 透明覆盖层 | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | ffmpeg 三平台可用；透明窗口合成需逐平台实现 |
+| 音频（播放/录音/语音引擎） | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 新栈媒体层音频未实现；旧栈 .NET 语音引擎为 Windows |
+| 硬件检测（GPU/显存） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | too-core 用 DXGI；mac 需 Metal/IOKit、Linux 需 NVML/sysfs |
+| 模型下载/校验/解压/导入 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | too-core 当前内含 Windows 依赖，需 `cfg` 拆分（列出后约 1-2 天） |
+| 数据/Store/角色/聊天/记忆 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | rusqlite bundled（全平台预编译可编） |
+| 助手侧车（Pi/IPC） | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 协议已 Rust 化；管道实现需 Unix socket 等价（约 2-3 天） |
+| 本机 HTTP API / 诊断 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 纯 std 实现，无平台依赖 |
+| 打包/更新（PE/安装器） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | `windows-pe.ts` 需 Mach-O/ELF 分支 |
+| 桌面层级（壁纸/覆盖/图标下） | ✅ | ❓ | ❌ | ❌ | 🟡（仅 X11） | 🟡（仅 X11） | macOS 无公开 API；Wayland 无窗口定位 |
+| Lively 壁纸引擎 | ✅ | 🟡（x64 模拟） | ❌ | ❌ | ❌ | ❌ | Windows .NET/WPF 程序；跨平台需自研壁纸宿主 |
+| 桌面图标探测/演出 | ✅ | ❓ | ❌ | ❌ | ❌ | ❌ | Shell COM；无跨平台等价模型 |
+| 应用图标（exe/窗口） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | 新栈已嵌入 Windows 资源；mac 需 .icns、Linux 需 .desktop |
+
+## 4. 像素承诺的适用范围（三分）
+
+| 定义 | 内容 | 适用范围 |
+|---|---|---|
+| **A 平台内自洽** | 与该平台本地 Chromium 原版逐像素一致 | **Windows 已达成**（结构 0 差异、文字主路径 0；仅渲染器级残差）；mac/Linux 需在对应平台重采参考图并重做字体标定 |
+| **B 跨平台逐像素一致** | 各平台之间像素完全相同 | **原理不可达**（字体光栅器/AA 模型不同） |
+| **C 结构一致** | 几何、色值、图标、排版、命中区一致 | **全平台可承诺**，验收用结构断言（位移扫描/色块取样/文案逐字） |
+
+发布门（建议）：Windows 像素门用 A（现基线 ≤0.52% 且无位移）；mac/Linux 用 C + 平台内 A（有参考图时）。
+
+## 5. Windows ARM64 打包链验证结论
+
+实测（x64 主机交叉构建，全部 exit=0）：
+
+| 组件 | 产物 | 大小 | 备注 |
+|---|---|---|---|
+| `too-desktop-egui`（含 Skia GPU） | `too-desktop-egui.exe` | 30.64 MB | arm64 Skia 预编译包已存在（`skia-binaries-…-aarch64-pc-windows-msvc-ganesh-gl-…`） |
+| `too-core` | `too-core.exe` | 3.68 MB | 纯 msvc 通道，零运行时 DLL |
+| `too-desktop-runtime` | `too-desktop-runtime.exe` | 1.12 MB | 证明可不走 gnullvm/libunwind |
+| `too-launcher` | `too-launcher.exe` | 0.22 MB | 纯 windows crate |
+
+工具链：`rustup target add aarch64-pc-windows-msvc` + LLVM（clang，用于 ring）+ VS ARM64 库。
+已知坑：中文长路径使 clang 临时文件失败 → 短路径 `CARGO_TARGET_DIR`；Skia arm64 预编译需按目标三元组缓存。
+**真机运行（骁龙 X 等）未验证**——需设备上跑启动/截图/媒体冒烟。
+
+## 6. 平台绑定 API 清单（摘要）
+
+- 旧栈完整清单：`docs/portability-inventory.md`（134 条；其中不可行 26 条集中在 Lively/桌面层/图标/.lnk/Windows 验收脚本）。
+- 新栈新增绑定：Windows 命名管道 IPC（sidecar）、DACL 收窄（token 文件）、DXGI（too-core 硬件检测）、Win32 分层窗口（overlay `WS_EX_LAYERED`）、`CreateFileMappingW`（字体 mmap）、GUI 子系统（PE 头）、图标资源嵌入（rc.exe）。
+- 结论：新栈绑定集中在**平台适配层**（约 6 个模块），业务层无平台 API。
+
+## 7. 改造成本分级（若要移植到 mac/Linux）
+
+| 项 | 成本 | 说明 |
+|---|---|---|
+| Skia GPU 后端切换（Metal/Vulkan） | 中（1-2 周） | 依赖后续平台可用版本；需重做颜色/AA 标定 |
+| 文字排版重标定（CoreText/FreeType） | 中（1-2 周） | 结构一致可保证，像素一致不可保证 |
+| too-core `cfg` 拆分（Windows 依赖解耦） | 小（1-2 天） | 下载/解压/校验已是跨平台，DXGI 部分隔离 |
+| 助手侧车 Unix socket 通道 | 小（2-3 天） | 协议已 Rust 化，换传输层 |
+| 透明覆盖层窗口（mac/Linux） | 中（1 周） | 逐平台窗口合成 |
+| 媒体（ffmpeg）三平台 | 小（2-3 天） | 分发各自静态构建 |
+| 打包/更新（Mach-O/ELF） | 中（1 周） | PE 解析分支 + 各平台安装器 |
+| 桌面层级/壁纸/图标演出 | **极大/不可行** | macOS 无公开 API；Linux 仅 X11 且需自研壁纸宿主 |
+
+## 8. 待验证问题（关键项）
+
+1. mac/Linux 上 Skia GPU 后端与 egui 的实际帧率/内存（本机无环境）。
+2. macOS Retina 2× 下结构一致性的像素面积与参考（2.56×）校准。
+3. Windows ARM64 真机：Skia GL（Adreno）、ffmpeg、透明覆盖层、图标显示。
+4. Linux Wayland 下窗口定位/覆盖层可用性（预计不可行，仅 X11）。
+5. too-core 拆分后 arm64/非 Windows 编译矩阵纳入 CI。
+
+—— 本报告随 `docs/portability-inventory.md`（旧栈）、`docs/portability-egui-draft.md`（新栈）、`docs/arm64-verification.md`（ARM64 实测）共同构成可移植性交付物。

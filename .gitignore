@@ -55,3 +55,9 @@ fontcache-v1/
 .fontcache-v1/
 apps/desktop-egui/.fontcache-v1/
 dist-egui/
+native/media-spike/
+native/text-spike/
+docs/pixel-ref/
+docs/media-evidence/
+apps/desktop-egui/tools/
+target/test-tmp/

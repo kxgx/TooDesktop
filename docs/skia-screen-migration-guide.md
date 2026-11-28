@@ -28,6 +28,17 @@
 > `docs/pixel-ref/music-mode-report.md`；§2 的 58–63 条是顶层 `<dialog>`/原生表单控件新踩的坑
 > （`::backdrop` 8-bit 压暗/弹窗 border-box 吸附/弹窗打开改变底屏/letter-spacing 实际值/
 > checkbox 圆盘与 800 字重 `✓`/禁用按钮整层 opacity/多代理并行构建）。
+> 先例 9（第九屏）：「任务中心」右侧抽屉（覆盖在聊天页之上，空任务默认态）已迁移，容差 0 差异
+> **4,110 / 2,500,000（0.1644%）**，双通道 PNG SHA 相同，报告
+> `docs/pixel-ref/task-center-report.md`；§2 的 64–71 条是「非 dialog 的覆盖层抽屉」新踩的坑
+> （独立实例写 data-theme 被外观 effect 改回/导览 shade 压暗整屏/焦点环属于状态/
+> `.health-backdrop` 也隐藏导览问号/`--scrim` 只压暗 44..976 且 alpha 136/右贴边分数 border-box/
+> 覆盖层底图必须与既有参考图同源）。
+> 先例 10（第十屏）：「我的壁纸」库页（列表态 + 底部播放条）已迁移，容差 0 差异
+> **3,299 / 2,500,000（0.1320%）**，双通道 PNG SHA 相同，报告
+> `docs/pixel-ref/wallpaper-library-report.md`；§2 的 72–80 条是「库页 + 缩略图网格」屏新踩的坑
+> （内置样本被 `source:'sample'` 过滤/SVG 被 flex 压缩后是等比居中/10px 行基线差 1 设备像素/
+> 封面按「无角标文字帧」烘焙/同色边框按钮用单次填充/3×3 状态点吸附成 4×3）。
 > 基座与画笔能力：`docs/skia-canvas-report.md`；像素验收裁定：`docs/pixel-baseline.md`。
 > 本文只记「迁移一屏实际要做的事 + 已经踩过的坑」，不含基座原理。
 
@@ -389,6 +400,110 @@
     验收时 `cargo fmt --check` 用 `rustfmt --check --config skip_children=true <本屏文件>`，
     因为整 crate 的 fmt 会被并行屏的 WIP 文件影响。
 
+> 以下 8 条来自第九块迁移屏「任务中心」抽屉（`docs/pixel-ref/task-center-report.md`）：
+
+64. **独立实例采集深色主题必须走原版外观控件，不能只手写
+    `document.documentElement.dataset.theme`**：原版 appearance effect 会按系统主题（本机浅色）
+    把它改回去，且顶栏 Moon/Sun 图标按 JS 的 `appearance.resolved` 选——手写 dataset 后拍出来的
+    是「深色底 + Sun 图标」，与 `chat-dark.png` 差 1,779 px。正确做法：
+    `page.locator('.appearance-control select').selectOption('dark')`，再断言
+    `dataset.theme==='dark' && select.value==='dark'`。同类「参考图与另一屏同源」的采集都要
+    走应用自己的状态入口，不要直接改 DOM 属性。
+65. **导览层（`.guided-tour-shade`）会压暗整屏：拍参考图前要轮询到「连续 ≥2 s hidden」**。
+    导航/数据变化后导览可能延迟 ~1 s 才启动；只检查一次就截图，底图与既有参考图差 **98.42%**
+    （整屏被 `--modal-backdrop` 压暗，肉眼只看到“偏暗”）。把「等导览消失」封装成轮询
+    （250 ms 间隔、连续 2 s 隐藏才返回），底图与参考图都过这一关。
+66. **焦点环属于「状态」不是「装饰」：`Drawer` 挂载会把焦点移到关闭按钮**（
+    `panel.querySelector('button').focus()`），侧栏「聊天」激活行的 `:focus-visible` 2px 焦点环
+    因此消失。复用其它已验收屏做底图时，必须给「弹层打开态」提供去掉焦点环的变体
+    （本屏 `chat::draw_under_overlay`；与坑 59 的「打开弹窗改变底屏 DOM」同族）。
+    证据：`out/task-center-background.png` 对 `chat-dark.png` 只差焦点环 1,300 px + 2 px delta=1。
+67. **任务中心这类 `Drawer` 不是 `<dialog>`，但同样会隐藏导览问号**：`guided-tour.tsx` 的
+    `dialogOpen()` 选择器是 `dialog[open], [role=dialog][aria-modal=true], [role=alertdialog],
+    .health-backdrop` —— 抽屉根节点正是 `.health-backdrop`。因此顶栏 `TourButton` 不渲染，
+    工具组分隔线从 1347.2 右移到 **1379.2**（右对齐组里月亮/设置/状态点位置不变）。
+    只按「dialog[open]」判断会漏掉这类覆盖层。
+68. **`.health-backdrop` 不是整屏遮罩，`--scrim` 也不是 58%**：
+    `top:44px;bottom:24px` 让 `--titlebar-height` / `--statusbar-height` 两条带保持原亮度；
+    `--scrim:#0008` 的 8-bit alpha 是 **136**（不是 `--modal-backdrop` 的 148）。
+    实测 `round(base×(255−136)/255)` 与 Skia SrcOver 逐像素一致：chat 屏 5,529 的残差压暗后
+    自然衰减到 2,860，且 **2,860 全部落在 chat 屏自身的差异掩膜内（ours ∧ ¬chat = 0）**——
+    这是「压暗合成没有新增差异」的强证据（α 差 1 会在纯色区产生几十万像素差）。
+69. **右贴边抽屉的 `border-box` 左缘是分数设备像素**：390 宽的 `.health-panel` DOM x=1210 →
+    设备 1512.5，Chromium 吸附到设备列 **1513**（CSS 1210.4），底板从 1514 起。用
+    `pixels::rect_px` 画「填充 1210..1600 + 左边框 1210..1210.8」正好得到「边框占 1513、
+    填充从 1514 起」的实测结果；按 DOM 未吸附矩形画填充会在左缘多一道半覆盖列。
+    另：抽屉宽 390（不是 `.health-panel` 基类的 415）、`padding:0 22px 24px`、
+    关闭按钮 28×28（不是 `.studio-modal .icon-button` 的 32×32）、标题 12px/500。
+70. **覆盖层屏的底图必须与既有参考图同源**：任务中心没有独立路由（底图 = 当前页），采集时要用
+    与 `chat-dark.png` 完全相同的 DOM 种子（`capture-reference-chat.mjs` 的 `seedConversation`），
+    并在打开抽屉后确认种子节点仍在（React 重渲染可能清掉注入节点：本屏实测 9 行仍在）。
+    否则「差异」里会混入底图状态差，无法把残差归因到抽屉本身。参考图里 `generationJobs=[]`
+    是独立数据目录的默认值，换机器复验前先确认没有历史任务（有任务卡时本屏基线不适用）。
+71. **杀软假阳性会让 `cargo test`/`cargo build` 卡在构建脚本链接（LNK1104）**：本机火绒把
+    `target/release/build/too-desktop-egui/<hash>/out/too_desktop_egui-<hash>.exe`（62 MB）
+    隔离后，链接该构建脚本报 `LNK1104: 无法打开文件 …`；`del`/`rename` 同样被拒，且
+    `Get-Process`/`tasklist` 找不到任何占用进程——同时
+    `C:\ProgramData\Huorong\Sysdiag\Quarantine\` 会多出一个同尺寸（+16 字节头）的新文件。
+    这不是代码问题：用 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL=1`（换构建脚本指纹路径）
+    即可继续构建/测试；长期解法是给 `target/` 加杀软白名单。**不要**为此删 `target/` 或改
+    `build.rs`，也不要误判成「并行屏 WIP 挡住测试」（那是坑 63 的编译错，这里是链接错）。
+
+> 以下 9 条来自第十块迁移屏「我的壁纸」库页（`docs/pixel-ref/wallpaper-library-report.md`）：
+
+72. **「我的壁纸」的数据种子不能用内置样本的 `source:'sample'`**：壁纸库把内置内容过滤掉
+    （`desktop-library.tsx:48`：`assets.filter(a => a.kind!=='audio' && a.source!=='sample')`），
+    独立数据目录里 `resources/samples/*.png` 若以 sample 入库，「我的壁纸」一张都不显示（落到空态）。
+    用渲染进程的 `window.too.request({type:'assets.import', paths})` 走原版导入（`source:'import'`），
+    脚本要可重入（比较 `.desktop-cover` 数量，够了就跳过）。
+    另：仓库 `resources/samples/` 的文件名是 **GBK 乱码**（UTF-8 名被按 GBK 解码，含私有区替换
+    字符；如 `… 路 ……png` 里的「路」就是 `·` 的乱码），三个文件用 iconv 反解后分别是
+    `浮光 · 苔绿.png` / `潮汐 · 雾蓝.png` / `暮色 · 赤陶.png`；采集前按原名复制进数据目录，
+    否则参考图里是乱码标题。
+73. **参考帧的深色主题要让 React 状态本身是 dark（坑 64 的第二种做法）**：
+    `document.documentElement.dataset.theme='dark'` 只在 appearance 的 layout-effect 不再触发时有效；
+    实测运行中会被写回 `light`，且顶栏外观图标按 JS 状态选（浅色时是 Sun）。做法：
+    `localStorage.setItem('too-desktop.appearance.v1','dark')` → `page.reload()` → 等 `.app-shell`
+    → 断言 `dataset.theme==='dark'`；截图前再断言一次。独立数据目录预置
+    `tuling/settings.json`（`setupDone:true`）跳过首启向导（坑 22）。
+74. **`too-asset://` 虽是 `supportFetchAPI+corsEnabled` 的特权协议，渲染进程 `fetch()` 仍失败**：
+    `fetch('too-asset://media/<id>/thumb')` 报 `TypeError: Failed to fetch`。取缩略图改从原版
+    自己写盘的文件读：`<TOO_DATA_DIR>/assets/<file>.thumb.png`（与 `<img>` 显示的同一份字节），
+    `<id>→<file>` 用 sqlite `assets` 表（Node 22 内置 `node:sqlite` 即可，无需加依赖）。
+75. **被 flex 压缩的 SVG 是「等比 + 居中」，不是拉伸**：`.search-field`（`display:flex`）里
+    14×14 的 lucide Search 被 input 的固有宽度压成 **12.4125×14** 的盒子，但 SVG 默认
+    `preserveAspectRatio="xMidYMid meet"` → 图形按 `min(w,h)` 等比缩放（12.4125）并垂直居中
+    （`(14−12.4125)/2 = 0.79375`）。按 14×14 等比画多 107 px、按横向压缩画多 90 px；
+    正解是 `size=12.4125、x=snap(1378)、y=182.4`（含居中偏移）。
+76. **10px 文本行的基线比 1.16em 公式低 1 设备像素**：本屏 8 个 10px 区域（3 个封面角标
+    `静态` / 3 个尺寸行 `1920 × 1080` / 播放条副文 / 计数 `0`）里 7 个质心一致 dy=+1.000
+    （第 8 个量太小、扫描不敏感，同一修正后也归零），12/11/13px 行都是 0。
+    在屏内 `text_base` 对 size=10 补 1 设备像素（不要改全局 `pixels::baseline`）。
+77. **同色边框 + 背景的按钮：单次 `fill_rrect` 最准，不要把坑 11 的卡片写法搬过来**：
+    `导入壁纸` 的 border-color 与 background 同为 `--primary-bg`（圆角 8px、边框 1 设备像素）。
+    同一参考帧实测：单次 `fill_rrect` 圆角边缘 **100 px（max 13）**；`border_rrect_over`
+    （填边框色 + 填内圆）100 px（max 14）；`fill_rrect` + `stroke_rrect`（边框环带）反而
+    **116 px（max 68）**——Chromium 对「边框色 == 背景色」的按钮没有把两次覆盖率叠加出来，
+    环带写法会在整圈多出半覆盖。结论：**同色边框用单次填充；边框色与底色不同（卡片）才用两遍覆盖。**
+78. **3×3 的小方块会被 Chromium 吸附成 4×3 设备像素，7×7 圆点的圆心要按帧取**：
+    `i.status-mark`（3×3 CSS）画成设备列 1805..1808、行 15..17；`raw()` 会留半覆盖
+    （11 px，max 111），`rect()`（四边吸附）后归零。`.settings-dot`（7×7 圆）圆心本屏实测
+    (200.8,947.6)，比衣橱屏的 (200.6,947.4) 右/下各 0.2——同一 DOM 在不同帧的栅格化有差，
+    以本屏参考图质心为准（别跨屏复制像素级常量）。
+79. **库页的两条布局前提要先读 CSS 再画**：① `.app-footer` 在非 generating 页是
+    `display:none`（`redesign.css`），所以工作区高 **892**、播放条 64、**不要画 24px 底栏**；
+    ② 窗口恰 1600 CSS 宽时 `@media(min-width:1600px)` 命中，`.desktop-cover-grid` 是 **4 列**
+    （列宽 (1312−3×18)/4 = 314.5，第三列左缘 921 → 设备 **1151.25** 分数起点）。
+80. **封面缩略图按「无角标文字帧」烘焙，文字画在烘焙底盒上**：缩略图 640×360、CSS 目标框
+    314.5×176.9（分数设备起点）且被 12px 圆角裁剪，Chromium 的 GPU 缩放核不可复现（坑 13/55）。
+    采集时先拍参考帧，再把 `.desktop-cover-kind` 的文字设为 `color:transparent`（**保留底盒**）
+    并隐藏其 SVG，拍第二张；按整设备像素（floor 左/上、ceil 右/下）裁 394×222，Rust 侧
+    `draw_image_rect` 到同样的整设备矩形（1:1）→ 封面（含圆角/1px 边框环/角标底盒）**逐像素 0**，
+    角标文字与图标仍由 Skia 绘制在底盒上（**不要重绘底盒**，否则 AA 边缘二次合成）。
+    同类图标的 `<rect>`/`<circle>` 要先转成 path `d` 再进 `assets/icons.json`（只存 d）：
+    圆角矩形用 `M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z`，
+    圆用两段 A 弧。
+
 ---
 
 ## 3. 验收标准与证据（每屏必做）
@@ -399,7 +514,8 @@
    实测参考：设置屏文字 1,371 px、聊天屏文字 932 px（30 个文字区域中 13 个逐像素 0；
    其余主残差是 wordmark 字体实例与数字相位）、配置向导首屏文字 971 px（20 个区域中 9 个
    逐像素 0；主残差是硬件行 Latin 数字与 5 个步标数字的 hinting 相位）、创作画布文字
-   943 px（wordmark 337 / `动作描述` 221 / `768P` 147；纯 CJK 主路径 0）——「文字 0」指
+   943 px（wordmark 337 / `动作描述` 221 / `768P` 147；纯 CJK 主路径 0）、我的壁纸文字
+   429 px（36 个区域中 **28 个逐像素 0**；343 是字标实例差，其余 7 个区域合计 86）——「文字 0」指
    **主路径**（纯 CJK/短行）为 0，不是整类归零。
 2. **无结构位移**：`python tools/shift-scan-screen.py` 对每个元素做 ±2 设备像素扫描，
    最优位移应全部 (0,0)；`python tools/text-centroid.py` 的 `dx/dy` 应全部 <0.15 设备像素
@@ -466,6 +582,20 @@ python tools\shift-scan-screen.py out\<screen>.png
 > （图标吸附、`#root` 圆角裁剪、图像采样核拟合）≈1 小时；报告/工具 ≈1 小时 →
 > 合计 **≈0.5 个工作日**。差异构成：image 3,818、arc 660、icon 30，**text/border 0**
 > （4,508 = 0.1803%）；16 个文字区域逐像素 0；双通道 PNG SHA 与逐像素完全相同。
+>
+> 第九屏（任务中心抽屉）实测：采集/几何 ≈40 分钟（独立实例 + 深色外观控件 + 导览 shade 坑 +
+> 同源 chat 种子 + 焦点环状态）；绘制层 ≈40 分钟（约 350 行，抽屉 6 个图元组 + 遮罩）；
+> 归零/验收 ≈0.5 小时（首轮即 **4,110 = 0.1644%**，只因分类确认 0 结构位移而无需返工）；
+> 报告/工具 ≈1 小时 → 合计 **≈0.4 个工作日**。差异构成：抽屉 364（icon 206 / arc 124 /
+> text 34 / **border 0 / fill 0**）+ 继承聊天屏底图 2,860、顶栏 852、状态栏条带 34；
+> 11 个文字区域 9 个逐像素 0；双通道 PNG SHA 相同。
+>
+> 第十屏（我的壁纸库页）实测：采集/几何 ≈50 分钟（独立实例 + 深色 reload + 内置样本过滤 +
+> GBK 文件名还原 + DOM 全量 + 无文字帧）；绘制层 ≈1 小时（约 780 行，封面位图烘焙 + 4 列网格 +
+> 播放条原生 range）；归零/验收 3 轮 ≈1 小时（10px 行基线 +1 设备像素、SVG 等比居中、
+> 状态点吸附、同色边框单次填充；首轮 6,871 = 0.2748%）；报告/工具 ≈1 小时 →
+> 合计 **≈0.6 个工作日**。差异构成：icon 2,320、text 429、image 389、rect 100、dot 61、
+> **line 0、未归类 0**（3,299 = 0.1320%）；39 个文字区域 38 个质心为 0；双通道 PNG SHA 相同。
 
 > 迁移后单屏没有「双份维护」：egui 绘制函数已删除；仍被 chat 屏使用的 egui 画笔
 > 统一挪到 `src/egui_pen.rs`，几何基线（`snap/rect_px/baseline`）在 `src/pixels.rs`，

@@ -71,10 +71,13 @@ pub const SIDEBAR_SCREENS: &[&str] = &[
     "creation-canvas",
     "settings-models",
     "settings-runtime",
+    "wallpaper-library",
+    "task-center",
 ];
 
-/// 顶栏覆盖三键的屏幕：六个外壳屏 + 向导（`setup-head`）+ 音乐模式
-/// （弹窗后面仍是同一外壳，原版三键由 Windows 覆盖在页面之上，模态不拦截）。
+/// 顶栏覆盖三键的屏幕：六个外壳屏 + 我的壁纸 + 任务中心（弹层后面仍是同一外壳）
+/// + 向导（`setup-head`）+ 音乐模式（弹窗后面仍是同一外壳，原版三键由 Windows
+/// 覆盖在页面之上，模态不拦截）。
 pub const TITLEBAR_SCREENS: &[&str] = &[
     "wardrobe",
     "chat",
@@ -84,6 +87,8 @@ pub const TITLEBAR_SCREENS: &[&str] = &[
     "settings-runtime",
     "wizard",
     "music-mode",
+    "wallpaper-library",
+    "task-center",
 ];
 
 /// 一个 CSS 像素矩形（左闭右开，边界外不命中）。
@@ -141,13 +146,13 @@ pub enum NavItem {
     Characters,
     /// 聊天（→ chat）。
     Chat,
-    /// 我的壁纸（原版桌面壁纸库；10 屏基线未包含）。
+    /// 我的壁纸（→ wallpaper-library：桌面壁纸库页面）。
     Wallpapers,
     /// AI 创作（→ creation-canvas）。
     Creation,
     /// 演出工作室（→ show-editor）。
     ShowEditor,
-    /// 任务中心（原版是右侧弹层，不是页面）。
+    /// 任务中心（原版是覆盖在当前页之上的右侧抽屉；本工程按屏幕渲染）。
     Tasks,
     /// 设置（→ settings-models）。
     Settings,
@@ -190,26 +195,23 @@ impl NavItem {
         }
     }
 
-    /// 点击后要切换到的屏幕 id；`None` = 本轮 10 屏基线里没有对应屏幕。
+    /// 点击后要切换到的屏幕 id；`None` = 本轮基线里没有对应屏幕。
     pub fn screen_id(self) -> Option<&'static str> {
         match self {
             Self::Characters => Some("wardrobe"),
             Self::Chat => Some("chat"),
-            Self::Wallpapers => None,
+            Self::Wallpapers => Some("wallpaper-library"),
             Self::Creation => Some("creation-canvas"),
             Self::ShowEditor => Some("show-editor"),
-            Self::Tasks => None,
+            // 原版是覆盖在当前页之上的右侧抽屉；本工程按屏幕渲染（底图为聊天页）。
+            Self::Tasks => Some("task-center"),
             Self::Settings => Some("settings-models"),
         }
     }
 
-    /// 没有对应屏幕时的产品原因（开发面板回执用）。
+    /// 没有对应屏幕时的产品原因（开发面板回执用）。当前 7 项都有目标屏。
     pub fn unavailable_reason(self) -> Option<&'static str> {
-        match self {
-            Self::Wallpapers => Some("原版是桌面壁纸库页面，本轮 10 屏基线未包含"),
-            Self::Tasks => Some("原版是右侧任务中心弹层，不是独立页面"),
-            _ => None,
-        }
+        None
     }
 
     /// 命中矩形（与各屏绘制几何一致）。
@@ -360,14 +362,16 @@ pub fn screen_is_registered(screen_id: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// 5 个已迁移页面：中心点命中对应项，并路由到正确屏幕。
+    /// 已映射的侧栏项：中心点命中对应项，并路由到正确屏幕。
     #[test]
     fn mapped_sidebar_centers_route_to_target_screens() {
         let expected = [
             (NavItem::Characters, "wardrobe"),
             (NavItem::Chat, "chat"),
+            (NavItem::Wallpapers, "wallpaper-library"),
             (NavItem::Creation, "creation-canvas"),
             (NavItem::ShowEditor, "show-editor"),
+            (NavItem::Tasks, "task-center"),
             (NavItem::Settings, "settings-models"),
         ];
         for (item, target) in expected {
@@ -386,14 +390,19 @@ mod tests {
         }
     }
 
-    /// 我的壁纸 / 任务中心仍要可点击（原版有反馈），但本轮没有对应屏幕。
+    /// 我的壁纸已迁移为独立屏幕（与任务中心一样没有「无屏」项了）。
     #[test]
-    fn unmapped_sidebar_items_are_hit_but_have_no_screen() {
-        for item in [NavItem::Wallpapers, NavItem::Tasks] {
+    fn every_sidebar_item_routes_to_a_screen() {
+        assert_eq!(
+            NavItem::Wallpapers.screen_id(),
+            Some("wallpaper-library"),
+            "我的壁纸应路由到壁纸库屏"
+        );
+        for item in NavItem::ALL {
             let (x, y) = item.rect().center();
             assert_eq!(hit_test(x, y), Some(ShellHit::Sidebar(item)));
-            assert_eq!(item.screen_id(), None);
-            assert!(item.unavailable_reason().is_some());
+            assert!(item.screen_id().is_some(), "{} 没有目标屏", item.label());
+            assert!(item.unavailable_reason().is_none());
         }
     }
 
@@ -536,6 +545,15 @@ mod tests {
             hit_test_for_screen("music-mode", wx, wy),
             Some(ShellHit::Window(WindowControl::Close))
         );
+        // 任务中心是聊天页之上的抽屉：底图仍是同一外壳，侧栏与顶栏三键都可用。
+        assert_eq!(
+            hit_test_for_screen("task-center", sx, sy),
+            Some(ShellHit::Sidebar(NavItem::Chat))
+        );
+        assert_eq!(
+            hit_test_for_screen("task-center", wx, wy),
+            Some(ShellHit::Window(WindowControl::Close))
+        );
 
         for def in screens::SCREENS {
             let want_sidebar = SIDEBAR_SCREENS.contains(&def.id);
@@ -565,7 +583,7 @@ mod tests {
         let bottom: Vec<&str> = NavItem::BOTTOM.iter().map(|item| item.label()).collect();
         // show-editor 的底栏文案是两个独立常量（没有 `SIDEBAR_BOTTOM` 数组）。
         let show_editor_bottom = [crate::show_editor::T_TASKS, crate::show_editor::T_SETTINGS];
-        let cases: [(&str, &[&str], &[&str]); 6] = [
+        let cases: [(&str, &[&str], &[&str]); 7] = [
             (
                 "chat",
                 crate::chat::SIDEBAR_NAV,
@@ -595,6 +613,11 @@ mod tests {
                 "settings-runtime",
                 crate::runtime_settings::SIDEBAR_NAV,
                 crate::runtime_settings::SIDEBAR_BOTTOM,
+            ),
+            (
+                "wallpaper-library",
+                crate::wallpaper_library::SIDEBAR_NAV,
+                crate::wallpaper_library::SIDEBAR_BOTTOM,
             ),
         ];
         for (module, drawn_nav, drawn_bottom) in cases {

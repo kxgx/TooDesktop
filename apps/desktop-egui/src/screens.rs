@@ -108,6 +108,20 @@ pub const SCREENS: &[ScreenDef] = &[
         skia: Some(crate::music_mode::draw),
         reference: Some("docs/pixel-ref/music-mode-dark.png"),
     },
+    ScreenDef {
+        id: "wallpaper-library",
+        label: "我的壁纸",
+        note: "桌面壁纸库：类型筛选 + 搜索 + 内置壁纸缩略图网格",
+        skia: Some(crate::wallpaper_library::draw),
+        reference: Some("docs/pixel-ref/wallpaper-library-dark.png"),
+    },
+    ScreenDef {
+        id: "task-center",
+        label: "任务中心",
+        note: "覆盖在聊天页之上的右侧任务抽屉（空任务默认态）",
+        skia: Some(crate::task_center::draw),
+        reference: Some("docs/pixel-ref/task-center-dark.png"),
+    },
 ];
 
 /// 按 id 查找屏幕（大小写不敏感，允许下划线/下划线连字符互换）。
@@ -272,8 +286,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ten_target_screens_registered() {
-        assert_eq!(SCREENS.len(), 10);
+    fn all_target_screens_registered() {
+        assert_eq!(SCREENS.len(), 12);
         let ids: Vec<&str> = SCREENS.iter().map(|s| s.id).collect();
         for expect in [
             "chat",
@@ -286,6 +300,8 @@ mod tests {
             "floating-ball",
             "rps",
             "music-mode",
+            "wallpaper-library",
+            "task-center",
         ] {
             assert!(ids.contains(&expect), "缺少屏幕 {expect}");
         }
@@ -408,6 +424,30 @@ mod tests {
         );
     }
 
+    /// 「任务中心」抽屉由 Skia 绘制（聊天页底图 + 遮罩 + 右侧 390px 面板空任务态）。
+    #[test]
+    fn task_center_is_skia_migrated() {
+        let def = find_screen("task-center").expect("task-center 已注册");
+        assert!(def.skia.is_some(), "task-center 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/task-center-dark.png"),
+            "task-center 必须有像素验收参考图"
+        );
+    }
+
+    /// 「我的壁纸」库页由 Skia 绘制（内置壁纸缩略图网格 + 类型筛选/搜索 + 播放条）。
+    #[test]
+    fn wallpaper_library_is_skia_migrated() {
+        let def = find_screen("wallpaper-library").expect("wallpaper-library 已注册");
+        assert!(def.skia.is_some(), "wallpaper-library 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/wallpaper-library-dark.png"),
+            "wallpaper-library 必须有像素验收参考图"
+        );
+    }
+
     /// 迁移进度守卫：其余屏幕尚未迁移时不得悄悄挂上 Skia 绘制函数（避免半成品进屏）。
     #[test]
     fn only_migrated_screens_are_skia_for_now() {
@@ -424,6 +464,8 @@ mod tests {
                     | "music-mode"
                     | "floating-ball"
                     | "rps"
+                    | "wallpaper-library"
+                    | "task-center"
             ) {
                 assert!(def.skia.is_none(), "{} 尚未迁移到 Skia 画笔", def.id);
             }
