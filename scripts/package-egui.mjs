@@ -1,0 +1,94 @@
+// 组装新栈（egui/Skia）便携包：TooDesktop-Portable-<version>-x64.zip
+//
+// 用法（在仓库根）:
+//   node scripts/package-egui.mjs [--out dist-egui] [--no-zip]
+//
+// 可用环境变量覆盖输入（CI 与本地通用）:
+//   EGUI_APP_EXE     默认 apps/desktop-egui/target/release/too-desktop-egui.exe
+//   TOO_CORE_EXE     默认 native/too-core/target/release/too-core.exe
+//   TOO_RUNTIME_EXE  默认 native/desktop-runtime/target/x86_64-pc-windows-msvc/release/too-desktop-runtime.exe
+//   TOO_FFMPEG_DIR   默认 C:\ffmpeg\bin（需要 ffmpeg.exe 与 ffprobe.exe）
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+
+const root = resolve(import.meta.dirname, '..')
+const argOut = process.argv.indexOf('--out')
+const outDir = resolve(root, argOut > 0 ? process.argv[argOut + 1] : 'dist-egui')
+const noZip = process.argv.includes('--no-zip')
+const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+const pkgName = `TooDesktop-Portable-${version}-x64`
+const pkgDir = join(outDir, pkgName)
+
+const inputs = {
+  app: process.env.EGUI_APP_EXE || join(root, 'apps/desktop-egui/target/release/too-desktop-egui.exe'),
+  core: process.env.TOO_CORE_EXE || join(root, 'native/too-core/target/release/too-core.exe'),
+  runtime: process.env.TOO_RUNTIME_EXE || join(root, 'native/desktop-runtime/target/x86_64-pc-windows-msvc/release/too-desktop-runtime.exe'),
+  ffmpegDir: process.env.TOO_FFMPEG_DIR || 'C:\\ffmpeg\\bin',
+}
+
+const missing = []
+for (const [key, value] of Object.entries(inputs)) {
+  if (key === 'ffmpegDir') {
+    for (const name of ['ffmpeg.exe', 'ffprobe.exe']) if (!existsSync(join(value, name))) missing.push(join(value, name))
+  } else if (!existsSync(value)) missing.push(value)
+}
+if (missing.length) {
+  console.error('缺少打包输入:\n  ' + missing.join('\n  '))
+  process.exit(1)
+}
+
+rmSync(pkgDir, { recursive: true, force: true })
+mkdirSync(join(pkgDir, 'resources/too-core'), { recursive: true })
+mkdirSync(join(pkgDir, 'resources/ffmpeg'), { recursive: true })
+mkdirSync(join(pkgDir, 'native'), { recursive: true })
+mkdirSync(join(pkgDir, 'docs'), { recursive: true })
+
+const copy = (from, to) => {
+  mkdirSync(dirname(to), { recursive: true })
+  copyFileSync(from, to)
+  return statSync(to).size
+}
+
+const manifest = []
+manifest.push(['TooDesktop.exe', copy(inputs.app, join(pkgDir, 'TooDesktop.exe'))])
+manifest.push(['resources/too-core/too-core.exe', copy(inputs.core, join(pkgDir, 'resources/too-core/too-core.exe'))])
+manifest.push(['native/too-desktop-runtime.exe', copy(inputs.runtime, join(pkgDir, 'native/too-desktop-runtime.exe'))])
+manifest.push(['resources/ffmpeg/ffmpeg.exe', copy(join(inputs.ffmpegDir, 'ffmpeg.exe'), join(pkgDir, 'resources/ffmpeg/ffmpeg.exe'))])
+manifest.push(['resources/ffmpeg/ffprobe.exe', copy(join(inputs.ffmpegDir, 'ffprobe.exe'), join(pkgDir, 'resources/ffmpeg/ffprobe.exe'))])
+manifest.push(['docs/theme.json', copy(join(root, 'docs/theme.json'), join(pkgDir, 'docs/theme.json'))])
+
+// 使用说明：通用简洁，不含开发机路径。
+writeFileSync(
+  join(pkgDir, '使用说明.txt'),
+  [
+    'TooDesktop 便携版（新界面，Rust 引擎）',
+    '',
+    '启动：双击 TooDesktop.exe。首次启动会在本目录生成 data 文件夹保存设置与模型。',
+    '部署：可放在本地磁盘或网络共享盘直接运行，不需要安装。',
+    '显卡：桌面互动与本地模型需要可用的显卡驱动。',
+    '模型：在「设置 → 模型」中下载或导入，文件保存在 data/app/models。',
+    '媒体：播放/演出使用随包附带的 ffmpeg，可播放常见视频与带透明通道的 WebM/ProRes。',
+    '',
+    `版本：${version}`,
+  ].join('\r\n'),
+  'utf8',
+)
+
+writeFileSync(
+  join(pkgDir, 'package-manifest.json'),
+  JSON.stringify({ name: pkgName, version, builtAt: new Date().toISOString(), files: manifest.map(([path, bytes]) => ({ path, bytes })) }, null, 2),
+  'utf8',
+)
+
+const total = manifest.reduce((sum, [, bytes]) => sum + bytes, 0)
+for (const [path, bytes] of manifest) console.log(`${(bytes / 1048576).toFixed(2).padStart(8)} MB  ${path}`)
+console.log(`${(total / 1048576).toFixed(1)} MB total -> ${pkgDir}`)
+
+if (!noZip) {
+  const zip = join(outDir, `${pkgName}.zip`)
+  rmSync(zip, { force: true })
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Compress-Archive -Path '${pkgDir}' -DestinationPath '${zip}' -CompressionLevel Optimal -Force`], { stdio: 'inherit' })
+  if (result.status !== 0) process.exit(result.status ?? 1)
+  console.log(`zip: ${zip} (${(statSync(zip).size / 1048576).toFixed(1)} MB)`)
+}

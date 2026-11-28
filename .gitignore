@@ -54,3 +54,4 @@ apps/desktop-egui/target-*/
 fontcache-v1/
 .fontcache-v1/
 apps/desktop-egui/.fontcache-v1/
+dist-egui/

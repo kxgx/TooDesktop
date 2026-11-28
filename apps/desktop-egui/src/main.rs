@@ -10,6 +10,9 @@
 //! `--screenshot` 模式：渲染指定屏幕到窗口（默认 1600×1000）后，用
 //! Windows API（PrintWindow/BitBlt）截取客户区 PNG 并退出；供逐像素对比
 //! （`pxdiff`）验收管线使用。
+// 正式版不显示控制台窗口：Windows 上 GUI 应用不应带终端；
+// 调试构建保留控制台便于看日志。
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //!
 //! 交互模式：`Esc` 关闭窗口，`F1` 打开/收起开发面板；屏幕本身用 `--screen` 的
 //! 初始值，点击已绘制侧栏项切屏、点击顶栏右上三键最小化/最大化(还原)/关闭

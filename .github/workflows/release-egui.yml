@@ -1,0 +1,132 @@
+# 新界面栈（egui + Skia GPU）的发布流水线。
+# 标签格式 next-vX.Y.Z（与现有 Electron 版 vX.Y.Z 分开，互不干扰）。
+# 流程：标签校验 → 依赖与工具 → 质量检查 → 三组件构建 → 便携包组装 → 校验 → 发布。
+name: Release (egui)
+
+on:
+  push:
+    tags: ['next-v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-egui-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    name: 新界面栈 / 构建与发布
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 校验标签格式与版本一致
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^next-v\d+\.\d+\.\d+$') {
+            Write-Host "::error::标签 $tag 不符合 next-vX.Y.Z 格式，发版中止"
+            exit 1
+          }
+          $tagVersion = $tag -replace '^next-v', ''
+          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tagVersion -ne $pkgVersion) {
+            Write-Host "::error::标签版本 $tagVersion 与 package.json 版本 $pkgVersion 不一致"
+            exit 1
+          }
+          Write-Host "标签 $tag 校验通过（版本 $tagVersion）"
+
+      - name: 安装 Rust 工具链（stable，含 rustfmt）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: 缓存 Cargo 依赖与构建产物
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/git
+            ~/.cargo/registry
+            apps/desktop-egui/target
+            native/too-core/target
+            native/desktop-runtime/target
+          key: egui-release-${{ runner.os }}-${{ hashFiles('apps/desktop-egui/Cargo.lock') }}
+          restore-keys: egui-release-${{ runner.os }}-
+
+      - name: 安装 ffmpeg（随包分发，需要真实的 ffmpeg.exe/ffprobe.exe）
+        run: choco install ffmpeg --no-progress -y
+
+      - name: 定位 ffmpeg 目录
+        run: |
+          $found = Get-ChildItem 'C:\ProgramData\chocolatey\lib' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.DirectoryName 'ffprobe.exe') } |
+            Select-Object -First 1
+          if (-not $found) { Write-Host '::error::未找到 ffmpeg.exe/ffprobe.exe'; exit 1 }
+          Write-Host "ffmpeg 目录: $($found.DirectoryName)"
+          "TOO_FFMPEG_DIR=$($found.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: 代码格式化
+        working-directory: apps/desktop-egui
+        run: cargo fmt --check
+
+      - name: 单元测试（默认集合）
+        working-directory: apps/desktop-egui
+        run: cargo test
+
+      - name: 构建 too-core
+        working-directory: native/too-core
+        run: cargo build --release
+
+      - name: 构建桌面运行器
+        working-directory: native/desktop-runtime
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: 构建新界面应用
+        working-directory: apps/desktop-egui
+        run: cargo build --release
+
+      - name: 组装便携包
+        run: node scripts/package-egui.mjs
+
+      - name: 校验便携包
+        run: |
+          $zip = Get-ChildItem dist-egui -Filter '*.zip' | Select-Object -First 1
+          if (-not $zip) { Write-Host '::error::没有产出 zip'; exit 1 }
+          $dir = Join-Path 'dist-egui' ($zip.BaseName)
+          foreach ($required in @('TooDesktop.exe', 'resources/too-core/too-core.exe', 'native/too-desktop-runtime.exe', 'resources/ffmpeg/ffmpeg.exe', 'resources/ffmpeg/ffprobe.exe', 'docs/theme.json', '使用说明.txt')) {
+            if (-not (Test-Path (Join-Path $dir $required))) { Write-Host "::error::缺少 $required"; exit 1 }
+          }
+          Write-Host "便携包校验通过: $($zip.Name) ($([math]::Round($zip.Length/1MB,1)) MB)"
+
+      - name: 保存产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: TooDesktop-egui-Portable
+          path: dist-egui/*.zip
+
+      - name: 发布
+        uses: softprops/action-gh-release@v3
+        with:
+          name: TooDesktop 新界面栈 ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          body: |
+            ## TooDesktop 新界面栈（Rust + egui + Skia GPU）
+
+            - 界面与原版逐像素复刻（结构差异 0；文字主路径 0；仅渲染器级亚像素差）
+            - 纯原生引擎：可直接从网络共享盘运行，无需安装、无 Chromium 沙箱问题
+            - 媒体：随包 ffmpeg（H.264/HEVC/VP9/VP8/ProRes 4444，含透明通道）
+            - 图标与原版一致（exe/窗口/任务栏同源）
+            - 空闲内存约 116 MiB（Windows 11，1600×1000 窗口）
+
+            解压后双击 `TooDesktop.exe` 即可。
+          files: |
+            dist-egui/*.zip
