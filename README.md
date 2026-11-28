@@ -87,6 +87,7 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 从 [Releases](https://github.com/kxgx/TooDesktop/releases) 下载 `next-v*` 标签下的 `TooDesktop-Portable-*-x64.zip`：
 
 1. 解压到任意目录（本地磁盘或网络共享盘均可）。
+   干净系统请先安装 **Microsoft Visual C++ 2015-2022 Redistributable (x64)**（`VCRUNTIME140.dll` / `MSVCP140.dll`）；多数系统已自带，缺失时程序无法启动。
 2. 双击 `TooDesktop.exe`。首次保存设置或下载模型时会在程序目录生成 `data/` 文件夹。
 
 ### 从源码构建（Rust 版）
@@ -133,7 +134,7 @@ pnpm install
 
 ## 运行组件
 
-**Rust 版**只需三样（便携包已内置）：
+**Rust 版**的运行时组件（便携包已内置；另需系统的 VC++ 运行库，见上）：
 
 | 组件 | 来源 | 用于 |
 | --- | --- | --- |
@@ -242,6 +243,7 @@ scripts                     构建、打包、发布脚本
   - 便携包随附的 ffmpeg 为 GPL 构建，遵循其许可；源码获取方式见 THIRD_PARTY.md（GPLv3 §6 的书面要约/同源获取说明）。
   - 随附中文字体子集来自 Noto Sans SC（SIL OFL-1.1）。
 - 「图零零」的名称、形象、视频和声音不在 MIT 许可范围内。
+
 
 
 

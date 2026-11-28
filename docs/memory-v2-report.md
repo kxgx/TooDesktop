@@ -442,3 +442,6 @@ target/release/too-desktop-egui.exe --floatball-shot out/mem-v2/final/release/fl
 4. 悬浮球共享渲染在主窗口隐藏/最小化时依赖 2 s 超时回退 CPU；极端情况下（隐藏时改 DPI）
    该帧为 CPU AA 差异，主窗口恢复后自动回到 GPU 共享路径。已在代码/报告中记录。
 5. 测试二进制被火绒拦截，需在受信任环境复跑 `cargo test --release`（本机无法执行）。
+
+
+> **复审补充（`e294ffa` 后）**：① 采样脚本用 `MainWindowHandle` 置顶时命中的实际是悬浮球窗口（`TooDesktop.FloatingBall.v1`），主窗口置顶复测 WS=123.23 / Private=123.49，与报告区间一致，绝对值可信；② `show_main_window` 已加 `FloatBallHost::refresh()`，主窗口恢复可见时会立即切回共享 GPU 渲染（不再等下一次球事件）；③ 文档前置：干净系统需要 x64 VC++ 2015-2022 Redistributable（已写入 README/使用说明/Release 正文）。

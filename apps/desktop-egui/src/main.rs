@@ -767,6 +767,10 @@ impl ShellApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        // 主窗口重新可见后，悬浮球从 CPU 回退切回共享 GPU 渲染（隐藏期间可能已降级）。
+        if let Some(host) = &self.floatball_host {
+            host.refresh();
+        }
         self.status = format!("{source}：显示并置前主窗口");
         eprintln!("[window] {source}：恢复并置前主窗口");
         ctx.request_repaint();

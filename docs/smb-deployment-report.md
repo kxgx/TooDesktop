@@ -135,3 +135,5 @@ X:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64\TooDesktop.exe
 # 4) 单实例：再执行同一条命令，应在 <1 s 内 exit 0 并置前已有窗口
 # 5) 退出：进程主窗口 PostMessage WM_CLOSE；托盘禁用时加 $env:TOO_TRAY_DISABLE='1'
 ```
+
+> **复审补充**：本报告实测对象为 **0.1.4 x64 便携包**（代码 `1f0bc88`）；0.1.5 未在 SMB 重跑。残留 1 个 `TooDesktop.exe`（41,682,432 B）因疑似安全软件持句柄未能删除（尝试 `del/rmdir/rename/attrib`、断开重连映射均失败），建议在火绒排除该共享路径或重启后 `rd /s /q` 清理。清理过程误删的 `Z:` 映射已恢复。
