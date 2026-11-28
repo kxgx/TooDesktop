@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use eframe::egui;
 use eframe::egui_glow;
-use skia_safe::{gpu, ColorType, SurfaceProps};
+use skia_safe::{gpu, AlphaType, ColorType, ImageInfo, SurfaceProps};
 
 use super::painter::Painter;
 
@@ -130,6 +130,44 @@ impl SkiaLive {
             ));
         }
         Ok(())
+    }
+
+    /// 在**同一个** Ganesh `DirectContext` 上离屏渲染悬浮球帧（RGBA premultiplied）。
+    ///
+    /// 只由主窗口渲染线程的 `PaintCallback` 调用（GL 上下文 current）。`size` 是设备像素
+    /// 边长，`dpi` 用于把 56 CSS 球的几何放大到物理像素。渲染完恢复 GL 纹理绑定，
+    /// 不干扰后续 egui 绘制。
+    pub fn render_orb_offscreen(
+        &mut self,
+        size: i32,
+        dpi: f32,
+    ) -> Result<(u32, u32, Vec<u8>), String> {
+        if size <= 0 {
+            return Err(format!("悬浮球帧尺寸非法: {size}"));
+        }
+        crate::mem_profile::log("floatball orb offscreen begin");
+        self.ctx.reset(None);
+        let info = ImageInfo::new((size, size), ColorType::RGBA8888, AlphaType::Premul, None);
+        let mut surface = gpu::surfaces::render_target(
+            &mut self.ctx,
+            gpu::Budgeted::Yes,
+            &info,
+            0,
+            gpu::SurfaceOrigin::TopLeft,
+            Some(&self.props),
+            None,
+            None,
+        )
+        .ok_or_else(|| format!("悬浮球离屏 render_target 创建失败（{size}x{size}）"))?;
+        crate::mem_profile::log("floatball orb offscreen surface ready");
+        crate::floating_ball_window::render::draw_orb_window(surface.canvas(), dpi, None);
+        self.ctx.flush_and_submit();
+        crate::mem_profile::log("floatball orb offscreen drawn");
+        let (width, height, rgba) = super::gpu::read_rgba(&mut surface)?;
+        crate::mem_profile::log("floatball orb offscreen read back");
+        drop(surface);
+        self.ctx.reset_gl_texture_bindings();
+        Ok((width as u32, height as u32, rgba))
     }
 }
 
@@ -267,6 +305,62 @@ impl SkiaHost {
                     }
                     st.frames += 1;
                 });
+            })),
+        });
+    }
+
+    /// 在主窗口渲染线程处理悬浮球帧请求：复用**同一个** Ganesh `DirectContext`，
+    /// 离屏渲染 70×70 帧后把 BGRA 像素回传给悬浮球窗口线程（见
+    /// [`crate::floating_ball_window::OrbBridge`]）。
+    ///
+    /// 回调只在本帧有请求时挂载；空闲时不增加任何绘制或分配。
+    pub fn paint_orb_requests(
+        &self,
+        ui: &mut egui::Ui,
+        bridge: Arc<crate::floating_ball_window::OrbBridge>,
+    ) {
+        if !bridge.has_pending() {
+            return;
+        }
+        let id = self.id;
+        ui.painter().add(egui::PaintCallback {
+            rect: ui.ctx().content_rect(),
+            callback: Arc::new(egui_glow::CallbackFn::new(move |_info, _painter| {
+                for request in bridge.take() {
+                    crate::mem_profile::log("floatball orb request callback begin");
+                    let result = with_session(
+                        id,
+                        |st| -> Result<crate::floating_ball_window::render::OrbFrame, String> {
+                            if st.live.is_none() {
+                                if let Some(error) = st.error.clone() {
+                                    return Err(error);
+                                }
+                                match SkiaLive::new() {
+                                    Ok(live) => st.live = Some(live),
+                                    Err(error) => {
+                                        st.error = Some(error.clone());
+                                        return Err(error);
+                                    }
+                                }
+                            }
+                            let live = st
+                                .live
+                                .as_mut()
+                                .ok_or_else(|| "主窗口 Skia 会话尚未建立".to_string())?;
+                            let (width, height, rgba) =
+                                live.render_orb_offscreen(request.size, request.dpi)?;
+                            Ok(crate::floating_ball_window::render::OrbFrame {
+                                width,
+                                height,
+                                bgra_premul:
+                                    crate::floating_ball_window::render::rgba_premul_to_bgra(&rgba),
+                            })
+                        },
+                    )
+                    .unwrap_or_else(|| Err("主窗口 Skia 会话尚未建立".to_string()));
+                    let _ = request.reply.send(result);
+                    crate::mem_profile::log("floatball orb request callback done");
+                }
             })),
         });
     }

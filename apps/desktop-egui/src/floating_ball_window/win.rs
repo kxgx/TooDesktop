@@ -5,8 +5,9 @@
 //! `WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST` 达到
 //! 上游 Electron `BrowserWindow` 的透明/无边框/置顶/任务栏不显示/不抢焦点语义。
 //!
-//! 注意：窗口线程里 Skia Ganesh 上下文（`SkiaGpu`）只在本线程创建和销毁；主窗口
-//! 的 GL 上下文不会跨线程访问。GPU 不可用时回退 CPU raster（远程桌面等环境）。
+//! 注意：窗口线程不再自建 WGL/Ganesh 上下文；默认把帧渲染请求交给主窗口的
+//! Skia 渲染线程（同一个 GL 上下文），见 [`super::OrbBridge`]。GPU 不可用或主窗口
+//! 暂时不渲染时回退 CPU raster（远程桌面/最小化等环境）。
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -44,7 +45,7 @@ use super::render::{OrbFrame, OrbRenderer};
 use super::{
     ball_size_px, clamp_ball, context_menu, display_from_monitor, drag_moved, normalize_ball,
     resolve_ball, shape_rows, ContextAction, DisplayInfo, FloatBallEvent, FloatBallOptions,
-    WorkArea, CMD_HIDE, CMD_REFRESH, CMD_SHOW, CMD_STOP,
+    OrbBridge, WorkArea, CMD_HIDE, CMD_REFRESH, CMD_SHOW, CMD_STOP,
 };
 use crate::logic::store::contracts::InteractionPosition;
 
@@ -70,11 +71,20 @@ pub(crate) fn spawn(
     latest: Arc<Mutex<Option<InteractionPosition>>>,
     exit_tx: Sender<()>,
     wake: egui::Context,
+    bridge: Arc<OrbBridge>,
 ) -> Result<JoinHandle<()>, String> {
     std::thread::Builder::new()
         .name("too-desktop-floatball".into())
         .spawn(move || {
-            let result = run(options, &events, hwnd_slot.clone(), pending, latest, &wake);
+            let result = run(
+                options,
+                &events,
+                hwnd_slot.clone(),
+                pending,
+                latest,
+                &wake,
+                &bridge,
+            );
             if let Err(error) = result {
                 emit(&events, &wake, FloatBallEvent::Unavailable(error));
             }
@@ -91,8 +101,10 @@ fn run(
     pending: Arc<Mutex<Vec<u32>>>,
     latest: Arc<Mutex<Option<InteractionPosition>>>,
     wake: &egui::Context,
+    bridge: &Arc<OrbBridge>,
 ) -> Result<(), String> {
     force_message_queue();
+    crate::mem_profile::log("floatball thread start");
     let monitors = crate::overlay::enumerate_monitors()
         .map_err(|error| format!("枚举显示器失败（悬浮球无法定位）: {error}"))?;
     let displays: Vec<DisplayInfo> = monitors.iter().map(display_from_monitor).collect();
@@ -136,6 +148,7 @@ fn run(
         pos_hint,
         size_hint,
         scale_hint,
+        bridge.clone(),
     )));
     let cell_ptr = &*cell as *const RefCell<Runtime>;
     let hwnd = unsafe {
@@ -161,6 +174,7 @@ fn run(
         ));
     }
     hwnd_slot.store(hwnd as isize, Ordering::Release);
+    crate::mem_profile::log("floatball window created");
     // 某些合成/分层窗口在 CreateWindowEx 后 GetWindowText 读不到创建标题；
     // 显式再设一次，保证窗口标题（上游 `TooDesktop · 桌面互动`）可被诊断工具读到。
     unsafe {
@@ -425,6 +439,7 @@ struct Runtime {
     visible: bool,
     finished: bool,
     renderer: OrbRenderer,
+    bridge: Arc<OrbBridge>,
     frame: Option<LayeredFrame>,
     dragging: Option<DragState>,
     /// 拖动中收到 DPI/显示器变化：拖动结束后补一次 refresh。
@@ -448,6 +463,7 @@ impl Runtime {
         pos: super::BallRect,
         size: i32,
         scale: f64,
+        bridge: Arc<OrbBridge>,
     ) -> Self {
         Self {
             hwnd: std::ptr::null_mut(),
@@ -461,6 +477,7 @@ impl Runtime {
             visible: false,
             finished: false,
             renderer: OrbRenderer::new(),
+            bridge,
             frame: None,
             dragging: None,
             pending_refresh: false,
@@ -537,12 +554,13 @@ impl Runtime {
         if recreate {
             self.frame = Some(LayeredFrame::new(size, size)?);
         }
-        let frame = self.renderer.render(scale)?;
+        let frame = self.renderer.render(scale, &self.bridge)?;
         self.frame
             .as_ref()
             .expect("分层帧已创建")
             .present(hwnd, pos.x, pos.y, &frame)?;
         apply_shape(hwnd, size, size)?;
+        crate::mem_profile::log("floatball layered present done");
         if let Some(position) = self.normalized_for_pos(area) {
             if let Ok(mut latest) = self.latest.lock() {
                 *latest = Some(position);

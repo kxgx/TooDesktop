@@ -404,6 +404,83 @@ pub struct FloatBallOptions {
     pub force_show: bool,
 }
 
+/// 悬浮球帧请求 → 主窗口 Skia 渲染线程的跨线程桥。
+///
+/// 悬浮球窗口线程**不再**自建 WGL/Ganesh 上下文；它把「按当前 DPI 渲染一帧」的请求
+/// 放进队列并 `request_repaint`，主窗口的 `PaintCallback`（eFrame 的 GL 上下文 current）
+/// 在**同一个** Ganesh `DirectContext` 上离屏渲染 70×70 帧，再把 BGRA 像素回传。
+pub struct OrbBridge {
+    requests: Mutex<Vec<OrbRequest>>,
+    wake: egui::Context,
+}
+
+/// 一条悬浮球帧请求。
+pub(crate) struct OrbRequest {
+    /// 设备像素边长。
+    pub(crate) size: i32,
+    /// DPI 缩放（1.25 = 125%）。
+    pub(crate) dpi: f32,
+    /// 像素回传通道。
+    pub(crate) reply: mpsc::Sender<Result<render::OrbFrame, String>>,
+}
+
+impl OrbBridge {
+    /// 新建（`wake` 用来唤醒主窗口渲染线程）。
+    pub fn new(wake: egui::Context) -> Self {
+        Self {
+            requests: Mutex::new(Vec::new()),
+            wake,
+        }
+    }
+
+    /// 是否有尚未处理的请求（主窗口 `ui` 每帧检查；只读锁）。
+    pub fn has_pending(&self) -> bool {
+        self.requests
+            .lock()
+            .map(|pending| !pending.is_empty())
+            .unwrap_or(false)
+    }
+
+    /// 悬浮球窗口线程调用：排队并等待主窗口渲染线程回传像素。
+    ///
+    /// 主窗口隐藏/最小化时 eframe 可能不跑 `ui`：2s 超时后返回错误，调用方本帧回退
+    /// CPU raster（下一次主窗口可见时自动恢复共享渲染，不永久降级）。
+    pub(crate) fn request(&self, scale: f64) -> Result<render::OrbFrame, String> {
+        let size = ball_size_px(scale);
+        let (reply, response) = mpsc::channel();
+        {
+            let mut pending = self
+                .requests
+                .lock()
+                .map_err(|_| "悬浮球帧请求队列损坏".to_string())?;
+            pending.push(OrbRequest {
+                size,
+                dpi: scale as f32,
+                reply,
+            });
+        }
+        self.wake.request_repaint();
+        match response.recv_timeout(Duration::from_secs(2)) {
+            Ok(result) => result,
+            Err(_) => {
+                // 主窗口隐藏/最小化不跑 ui：清掉超时请求，避免下次可见时补渲染一堆陈旧帧。
+                if let Ok(mut pending) = self.requests.lock() {
+                    pending.clear();
+                }
+                Err("主窗口渲染线程 2s 内未响应悬浮球帧请求".to_string())
+            }
+        }
+    }
+
+    /// 主窗口渲染线程取走全部待处理请求。
+    pub(crate) fn take(&self) -> Vec<OrbRequest> {
+        self.requests
+            .lock()
+            .map(|mut pending| std::mem::take(&mut *pending))
+            .unwrap_or_default()
+    }
+}
+
 /// 主机命令码（经 `PostMessageW(WM_APP_HOST, code)` 投递）。
 pub(crate) const CMD_SHOW: u32 = 1;
 /// 隐藏窗口。
@@ -421,6 +498,7 @@ pub struct FloatBallHost {
     latest: Arc<Mutex<Option<InteractionPosition>>>,
     exit_rx: Receiver<()>,
     join: Option<JoinHandle<()>>,
+    bridge: Arc<OrbBridge>,
 }
 
 impl FloatBallHost {
@@ -439,6 +517,7 @@ impl FloatBallHost {
             let hwnd = Arc::new(AtomicIsize::new(0));
             let pending = Arc::new(Mutex::new(Vec::new()));
             let latest = Arc::new(Mutex::new(options.saved.clone()));
+            let bridge = Arc::new(OrbBridge::new(wake.clone()));
             let join = win::spawn(
                 options,
                 event_tx,
@@ -447,6 +526,7 @@ impl FloatBallHost {
                 latest.clone(),
                 exit_tx,
                 wake,
+                bridge.clone(),
             )?;
             Ok(Self {
                 events,
@@ -455,8 +535,14 @@ impl FloatBallHost {
                 latest,
                 exit_rx,
                 join: Some(join),
+                bridge,
             })
         }
+    }
+
+    /// 主窗口渲染线程用的帧请求桥。
+    pub fn bridge(&self) -> Arc<OrbBridge> {
+        self.bridge.clone()
     }
 
     /// 取出自上次调用以来的事件。
@@ -558,6 +644,12 @@ pub struct ShotReport {
     pub bbox: Option<[u32; 4]>,
     /// 是否在 AA 预算内（预算 0 = 必须逐像素相同）。
     pub within_budget: bool,
+    /// CPU raster 回退路径的透明帧 PNG（对照用；默认窗口路径是共享主窗口 GPU 上下文）。
+    pub raster_png: PathBuf,
+    /// CPU raster 合成帧 vs 屏幕裁剪的差异像素数（独立于上面的 GPU 验收口径）。
+    pub raster_diff_pixels: u64,
+    /// CPU raster 最大通道差。
+    pub raster_max_channel_delta: u8,
 }
 
 /// `--floatball-shot <png>`：离屏渲染球窗口内容，并与 `--skia-screen floating-ball`
@@ -581,16 +673,35 @@ pub fn shot(out: &Path) -> Result<ShotReport, String> {
         .ok_or_else(|| "合成 RGBA 缓冲区尺寸不一致".to_string())?;
     let screen_image = image::RgbaImage::from_raw(width, height, frames.screen.pixels.clone())
         .ok_or_else(|| "屏幕裁剪 RGBA 缓冲区尺寸不一致".to_string())?;
+    // CPU raster 对照（回退路径）：同样做 transparent→shell 合成后与屏幕裁剪比。
+    if frames.raster.width != width || frames.raster.height != height {
+        return Err(format!(
+            "CPU raster 帧尺寸不一致：{}×{} vs {width}×{height}",
+            frames.raster.width, frames.raster.height
+        ));
+    }
+    let raster_image = image::RgbaImage::from_raw(width, height, frames.raster.straight.clone())
+        .ok_or_else(|| "CPU raster RGBA 缓冲区尺寸不一致".to_string())?;
+    let raster_composed = render::composite_over_shell(&frames.raster.straight, width, height);
+    let raster_composed_image = image::RgbaImage::from_raw(width, height, raster_composed)
+        .ok_or_else(|| "CPU raster 合成 RGBA 缓冲区尺寸不一致".to_string())?;
 
     let stats = crate::pxdiff::compare(&composed_image, &screen_image, 0)
         .map_err(|error| format!("逐像素比较失败: {error}"))?;
     let heatmap = crate::pxdiff::render_heatmap(&composed_image, &screen_image, 0)
         .map_err(|error| format!("热力图生成失败: {error}"))?;
+    let raster_stats = crate::pxdiff::compare(&raster_composed_image, &screen_image, 0)
+        .map_err(|error| format!("CPU raster 逐像素比较失败: {error}"))?;
+    let raster_heatmap = crate::pxdiff::render_heatmap(&raster_composed_image, &screen_image, 0)
+        .map_err(|error| format!("CPU raster 热力图生成失败: {error}"))?;
 
     let png = out.to_path_buf();
     let screen_png = sibling_path(out, "-screen");
     let composed_png = sibling_path(out, "-composited");
     let diff_png = sibling_path(out, "-diff");
+    let raster_png = sibling_path(out, "-raster");
+    let raster_composed_png = sibling_path(out, "-raster-composited");
+    let raster_diff_png = sibling_path(out, "-raster-diff");
     if let Some(dir) = out.parent() {
         if !dir.as_os_str().is_empty() {
             std::fs::create_dir_all(dir)
@@ -609,6 +720,23 @@ pub fn shot(out: &Path) -> Result<ShotReport, String> {
     heatmap
         .save(&diff_png)
         .map_err(|error| format!("热力图写入失败 {}: {error}", diff_png.display()))?;
+    raster_image
+        .save(&raster_png)
+        .map_err(|error| format!("CPU raster PNG 写入失败 {}: {error}", raster_png.display()))?;
+    raster_composed_image
+        .save(&raster_composed_png)
+        .map_err(|error| {
+            format!(
+                "CPU raster 合成帧 PNG 写入失败 {}: {error}",
+                raster_composed_png.display()
+            )
+        })?;
+    raster_heatmap.save(&raster_diff_png).map_err(|error| {
+        format!(
+            "CPU raster 热力图写入失败 {}: {error}",
+            raster_diff_png.display()
+        )
+    })?;
 
     let within_budget = stats.diff_pixels <= SHOT_AA_BUDGET_PIXELS && stats.max_channel_delta <= 1;
     println!(
@@ -616,6 +744,10 @@ pub fn shot(out: &Path) -> Result<ShotReport, String> {
         width,
         height,
         png.display()
+    );
+    println!(
+        "[floatball-shot] GPU 窗口帧 BGRA-premul FNV-1a 指纹 = 0x{:016x}（运行期 TOO_MEM_PROFILE 的 floatball frame 应一致）",
+        frames.window_hash
     );
     println!(
         "[floatball-shot] 屏幕裁剪 {} → {}（--skia-screen floating-ball 的球区域）",
@@ -634,6 +766,15 @@ pub fn shot(out: &Path) -> Result<ShotReport, String> {
             .unwrap_or_else(|| "无".into()),
         SHOT_AA_BUDGET_PIXELS,
         if within_budget { "PASS" } else { "FAIL" }
+    );
+    println!(
+        "[floatball-shot] CPU raster（回退路径）合成 vs 屏幕：差异 {} / {}（{:.4}%），最大通道差 {} → {}；热力图 {}",
+        raster_stats.diff_pixels,
+        raster_stats.total_pixels,
+        raster_stats.diff_ratio * 100.0,
+        raster_stats.max_channel_delta,
+        raster_composed_png.display(),
+        raster_diff_png.display()
     );
     if frames.opaque_diff_pixels != 0 {
         println!(
@@ -654,6 +795,9 @@ pub fn shot(out: &Path) -> Result<ShotReport, String> {
         max_channel_delta: stats.max_channel_delta,
         bbox: stats.bbox,
         within_budget,
+        raster_png,
+        raster_diff_pixels: raster_stats.diff_pixels,
+        raster_max_channel_delta: raster_stats.max_channel_delta,
     })
 }
 

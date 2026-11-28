@@ -36,9 +36,12 @@ use std::time::Duration;
 
 use too_desktop_egui::chat_live::{ChatAction, ChatLive};
 use too_desktop_egui::logic::agent_service::{
-    AgentRuntime, UnconfiguredModel, MSG_BUSY, MSG_NOT_READY,
+    AgentRuntime, AgentState, CharacterPermission, UnconfiguredModel, MSG_BUSY, MSG_NOT_READY,
+    MSG_READY,
 };
-use too_desktop_egui::logic::sidecar::NoopSidecarObserver;
+use too_desktop_egui::logic::characters::{CharacterFile, CHARACTERS_V2};
+use too_desktop_egui::logic::chat::BUILTIN_CHARACTER;
+use too_desktop_egui::logic::sidecar::{NoopSidecarObserver, SidecarPaths};
 use too_desktop_egui::logic::store::contracts::InteractionPosition;
 use too_desktop_egui::logic::store::Store;
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
@@ -516,6 +519,45 @@ const WARMUP_FRAMES: u32 = 5;
 const REF_DPI: f32 = 1.25;
 const REF_SIZE_PX: (u32, u32) = (2000, 1250);
 
+/// 助手运行时的**轻量启动状态**（懒加载用）。
+///
+/// 只做两件不落盘的事：侧车组件路径是否存在、`characters.v2.json` 里 active
+/// 角色的 `permission`。**不创建** `characters/` 目录、不打开第二个 Store，
+/// 也不构造 `AgentRuntime`。返回值与 `AgentRuntime::open` + `status()` 的启动态
+/// 逐字段一致（detail 文案、权限档、available），所以空闲聊天屏像素不变。
+fn probe_agent_boot() -> (bool, CharacterPermission) {
+    let available = SidecarPaths::discover().available();
+    let permission = read_active_permission(&too_desktop_egui::logic::models::data_dir());
+    (available, permission)
+}
+
+/// 只读解析 active 角色的权限档（与 `CharacterLibrary::active()` + `prefs()` 同语义，
+/// 但文件缺失/损坏时**不**创建目录、不迁移、不写回）。缺省「只聊天」。
+fn read_active_permission(data_root: &std::path::Path) -> CharacterPermission {
+    let path = data_root.join("characters").join(CHARACTERS_V2);
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return CharacterPermission::Chat;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return CharacterPermission::Chat;
+    };
+    let Ok(data) = CharacterFile::from_value(&value) else {
+        return CharacterPermission::Chat;
+    };
+    // `CharacterLibrary::active()` 只在 characters 里找到同 id 时返回 Some；
+    // `AgentRuntime::open` 对 None 走内置角色。
+    let active = data
+        .characters
+        .iter()
+        .find(|character| character.id == data.active)
+        .map(|character| character.id.as_str())
+        .unwrap_or(BUILTIN_CHARACTER);
+    data.prefs
+        .get(active)
+        .and_then(|prefs| prefs.permission)
+        .unwrap_or(CharacterPermission::Chat)
+}
+
 /// egui 桌面壳。
 struct ShellApp {
     theme: theme::Theme,
@@ -572,6 +614,8 @@ struct ShellApp {
     floatball_position: Option<InteractionPosition>,
     /// 真实独立窗口线程（仅启动成功时 Some）。
     floatball_host: Option<floating_ball_window::FloatBallHost>,
+    /// 悬浮球帧渲染桥：窗口线程 → 主窗口 Skia 渲染线程（共享同一个 GL 上下文）。
+    floatball_bridge: Option<Arc<floating_ball_window::OrbBridge>>,
     /// 最近一次 Ready 的窗口几何（隐藏后再次显示时恢复状态文案）。
     floatball_geometry: Option<(u32, u32, i32, i32, String, isize)>,
     /// 设置面板状态（降级原因在这里展示）。
@@ -582,8 +626,14 @@ struct ShellApp {
     floatball_settings_open: bool,
     /// `--floatball-exit-secs` 冒烟自动退出时刻。
     floatball_exit_at: Option<std::time::Instant>,
-    /// 助手运行时（P8，交互模式；构造不 spawn，首次发送且模型可用才启动侧车）。
+    /// 助手运行时（P8；**懒加载**：首次发送/确认/改权限才 open，启动不建 Store/目录）。
     agent: Option<AgentRuntime>,
+    /// 助手运行时尚未打开；首次需要时由 [`ShellApp::ensure_agent`] 打开。
+    agent_pending: bool,
+    /// 启动时轻量探测的侧车组件可用性（只做路径检查）。
+    agent_boot_available: bool,
+    /// 启动时轻量探测的 active 角色权限档（只读 characters.v2.json）。
+    agent_boot_permission: CharacterPermission,
     /// 聊天屏输入/流式/确认层（P8；空闲态不绘制新像素）。
     chat_live: ChatLive,
 }
@@ -727,6 +777,44 @@ impl ShellApp {
         self.floatball_enabled || self.floatball_force_show
     }
 
+    /// 懒加载助手运行时：首次需要（发送/确认/取消/改权限）才打开。
+    ///
+    /// 启动只做 [`probe_agent_boot`] 的只读探测；`StoreDesktop`（第二个 SQLite 连接）
+    /// 与 `characters/` 目录都在这里才创建。打开后立即同步 `ChatLive`，之后的每帧
+    /// 事件泵与同步走原有路径。
+    fn ensure_agent(&mut self) -> Option<&mut AgentRuntime> {
+        if self.agent.is_none() && self.agent_pending {
+            self.agent_pending = false;
+            mem_profile::log("AgentRuntime::open begin (lazy, first use)");
+            match AgentRuntime::open(
+                too_desktop_egui::logic::models::data_dir(),
+                Arc::new(UnconfiguredModel),
+                Arc::new(NoopSidecarObserver),
+            ) {
+                Ok(runtime) => {
+                    mem_profile::log("AgentRuntime::open done (lazy, first use)");
+                    self.agent_boot_available = runtime.status().available;
+                    self.chat_live.sync(&runtime.status(), runtime.state());
+                    self.agent = Some(runtime);
+                }
+                Err(error) => {
+                    mem_profile::log("AgentRuntime::open failed (lazy, first use)");
+                    eprintln!(
+                        "[agent] 助手运行时初始化失败（聊天降级）：{}",
+                        error.message
+                    );
+                    self.chat_live.sync_agent(
+                        &AgentState::new(self.agent_boot_permission, false),
+                        false,
+                        false,
+                        MSG_NOT_READY,
+                    );
+                }
+            }
+        }
+        self.agent.as_mut()
+    }
+
     /// 首帧/托盘开启时启动真实独立窗口线程。
     fn start_floatball(&mut self, ctx: &egui::Context) {
         if self.floatball_host.is_some() {
@@ -738,20 +826,30 @@ impl ShellApp {
         if !self.floatball_effective_visible() || self.quitting {
             return;
         }
+        // 诊断/剖析：跳过独立窗口线程（用于测第二 GPU/Skia 上下文的固定成本）。
+        if mem_profile::flag("TOO_FLOATBALL_DISABLE") {
+            self.floatball_status = floating_ball_window::FloatBallStatus::Disabled;
+            mem_profile::log("floatball disabled by TOO_FLOATBALL_DISABLE");
+            return;
+        }
         let options = floating_ball_window::FloatBallOptions {
             saved: self.floatball_position.clone(),
             enabled: self.floatball_enabled,
             force_show: self.floatball_force_show,
         };
+        mem_profile::log("floatball host start begin");
         match floating_ball_window::FloatBallHost::start(options, ctx.clone()) {
             Ok(host) => {
+                self.floatball_bridge = Some(host.bridge());
                 self.floatball_host = Some(host);
                 self.floatball_status = floating_ball_window::FloatBallStatus::Starting;
+                mem_profile::log("floatball host start done (thread spawned)");
                 eprintln!("[floatball] 正在创建独立窗口（56×56 CSS，透明/置顶/不抢焦点）");
             }
             Err(error) => {
                 eprintln!("[floatball] 无法创建独立窗口，已降级为不创建悬浮球: {error}");
                 self.floatball_status = floating_ball_window::FloatBallStatus::Unavailable(error);
+                self.floatball_bridge = None;
             }
         }
         ctx.request_repaint();
@@ -876,6 +974,7 @@ impl ShellApp {
                 self.floatball_status = FloatBallStatus::Unavailable(reason);
                 self.floatball_geometry = None;
                 self.floatball_host = None;
+                self.floatball_bridge = None;
                 self.sync_floatball_tray_label();
                 ctx.request_repaint();
             }
@@ -890,6 +989,7 @@ impl ShellApp {
                 // 线程意外结束（非本进程退出）时释放句柄，下一次开启会重建窗口。
                 if !self.quitting {
                     self.floatball_host = None;
+                    self.floatball_bridge = None;
                 }
                 ctx.request_repaint();
             }
@@ -981,6 +1081,7 @@ impl ShellApp {
         if let Some(mut host) = self.floatball_host.take() {
             host.stop();
         }
+        self.floatball_bridge = None;
     }
 
     /// P1-1：首个实例收到命名激活事件（第二实例已按 PID 找到窗口的直接路径之外
@@ -1409,27 +1510,35 @@ impl eframe::App for ShellApp {
         }
         if self.tray_pending {
             self.tray_pending = false;
-            match tray::Tray::install(ctx.clone(), self.floatball_effective_visible()) {
-                Ok(tray) => {
-                    eprintln!(
-                        "[tray] 系统托盘已创建：图标=icon-32.png tooltip={} 菜单项={}（上游 4 项 + 悬浮球联动 1 项）",
-                        tray::TRAY_TOOLTIP,
-                        tray::TRAY_MENU.len() + 1
-                    );
-                    self.tray = Some(tray);
-                    // 自检完成前乐观按「可用」处理（见 window::TrayAvailability::Pending）。
-                    self.tray_health = window::TrayAvailability::Pending;
-                    // 约 500ms 后核对一次：图标确实进了通知区域吗？
-                    self.tray_check_attempts = 0;
-                    self.tray_check_at =
-                        Some(std::time::Instant::now() + Duration::from_millis(500));
-                }
-                Err(error) => {
-                    // 与上游一致：没有托盘就不驻留，主窗口关闭即退出。
-                    self.tray_health = window::TrayAvailability::Missing;
-                    eprintln!(
-                        "[tray] 系统托盘创建失败（主窗口继续运行；关闭窗口将直接退出）: {error}"
-                    );
+            // 诊断/剖析：不建托盘（用于测 tray-icon 的通知区域/菜单固定成本）。
+            if mem_profile::flag("TOO_TRAY_DISABLE") {
+                self.tray_health = window::TrayAvailability::Missing;
+                mem_profile::log("tray disabled by TOO_TRAY_DISABLE");
+            } else {
+                mem_profile::log("tray install begin");
+                match tray::Tray::install(ctx.clone(), self.floatball_effective_visible()) {
+                    Ok(tray) => {
+                        mem_profile::log("tray install done");
+                        eprintln!(
+                            "[tray] 系统托盘已创建：图标=icon-32.png tooltip={} 菜单项={}（上游 4 项 + 悬浮球联动 1 项）",
+                            tray::TRAY_TOOLTIP,
+                            tray::TRAY_MENU.len() + 1
+                        );
+                        self.tray = Some(tray);
+                        // 自检完成前乐观按「可用」处理（见 window::TrayAvailability::Pending）。
+                        self.tray_health = window::TrayAvailability::Pending;
+                        // 约 500ms 后核对一次：图标确实进了通知区域吗？
+                        self.tray_check_attempts = 0;
+                        self.tray_check_at =
+                            Some(std::time::Instant::now() + Duration::from_millis(500));
+                    }
+                    Err(error) => {
+                        // 与上游一致：没有托盘就不驻留，主窗口关闭即退出。
+                        self.tray_health = window::TrayAvailability::Missing;
+                        eprintln!(
+                            "[tray] 系统托盘创建失败（主窗口继续运行；关闭窗口将直接退出）: {error}"
+                        );
+                    }
                 }
             }
         }
@@ -1514,6 +1623,20 @@ impl eframe::App for ShellApp {
         }
 
         let current = self.current_screen;
+        // 懒加载期间组件可用性可能在运行中变化（安装/移除完整版）：只读路径探测，
+        // 仅在变化时同步一次（不能每帧 sync，否则会清掉输入态/局部错误）。
+        if self.agent.is_none() && self.agent_pending {
+            let available = SidecarPaths::discover().available();
+            if available != self.agent_boot_available {
+                self.agent_boot_available = available;
+                self.chat_live.sync_agent(
+                    &AgentState::new(self.agent_boot_permission, false),
+                    available,
+                    false,
+                    if available { MSG_READY } else { MSG_NOT_READY },
+                );
+            }
+        }
         // P8：助手事件泵 + 聊天屏状态同步（每帧；不 spawn、不碰磁盘）。
         if let Some(agent) = &mut self.agent {
             if agent.pump() {
@@ -1569,42 +1692,54 @@ impl eframe::App for ShellApp {
             });
         }
 
+        // 悬浮球窗口的帧请求：在**本帧**追加一个 Skia PaintCallback，复用主窗口同一个
+        // Ganesh 上下文离屏渲染（不新建 WGL/GL 上下文）。只在有请求时挂载。
+        if let Some(bridge) = &self.floatball_bridge {
+            if bridge.has_pending() {
+                self.skia.paint_orb_requests(ui, bridge.clone());
+            }
+        }
+
         if let Some(action) = chat_action {
             match action {
                 ChatAction::Send(text) => {
-                    if let Some(agent) = &mut self.agent {
-                        match agent.service_mut().send(&text) {
-                            Ok(()) => self.chat_live.accept_sent(),
-                            Err(error) => {
-                                // 忙/等待确认时保留草稿；其它失败（组件缺失）已进聊天记录。
-                                if error == MSG_BUSY || error.contains("确认") {
-                                    self.chat_live.set_local_error(error);
-                                } else {
-                                    self.chat_live.accept_sent();
-                                    self.chat_live.set_local_error(error);
-                                }
+                    // 懒加载：第一次发送才打开助手运行时（第二个 Store/characters 目录）。
+                    let result = self
+                        .ensure_agent()
+                        .map(|agent| agent.service_mut().send(&text));
+                    match result {
+                        Some(Ok(())) => self.chat_live.accept_sent(),
+                        Some(Err(error)) => {
+                            // 忙/等待确认时保留草稿；其它失败（组件缺失）已进聊天记录。
+                            if error == MSG_BUSY || error.contains("确认") {
+                                self.chat_live.set_local_error(error);
+                            } else {
+                                self.chat_live.accept_sent();
+                                self.chat_live.set_local_error(error);
                             }
                         }
-                    } else {
-                        self.chat_live.accept_sent();
-                        self.chat_live.set_local_error(MSG_NOT_READY);
+                        None => {
+                            self.chat_live.accept_sent();
+                            self.chat_live.set_local_error(MSG_NOT_READY);
+                        }
                     }
                 }
                 ChatAction::Cancel => {
-                    if let Some(agent) = &mut self.agent {
+                    if let Some(agent) = self.ensure_agent() {
                         agent.cancel();
                     }
                 }
                 ChatAction::Confirm(allow) => {
-                    if let Some(agent) = &mut self.agent {
+                    if let Some(agent) = self.ensure_agent() {
                         agent.answer_confirm(allow);
                     }
                 }
                 ChatAction::SetPermission(permission) => {
-                    if let Some(agent) = &mut self.agent {
-                        if let Err(error) = agent.set_permission(permission) {
-                            self.chat_live.set_local_error(error);
-                        }
+                    let result = self
+                        .ensure_agent()
+                        .map(|agent| agent.set_permission(permission));
+                    if let Some(Err(error)) = result {
+                        self.chat_live.set_local_error(error);
                     }
                 }
             }
@@ -2131,25 +2266,51 @@ fn main() -> eframe::Result<()> {
                 eprintln!("[single-instance] 无命名激活事件（二次启动仍按 PID 直接激活）");
             }
             mem_profile::log("ShellApp constructed");
-            // P8：助手运行时（交互模式）。构造只读角色设置/打开 Store，不 spawn 侧车；
-            // 没有在线模型时 `send` 也不会启动 Node（见 `logic::agent_service`）。
-            let mut agent = None;
-            if screenshot.is_none() {
-                match AgentRuntime::open(
-                    too_desktop_egui::logic::models::data_dir(),
-                    Arc::new(UnconfiguredModel),
-                    Arc::new(NoopSidecarObserver),
-                ) {
-                    Ok(runtime) => agent = Some(runtime),
-                    Err(error) => eprintln!(
-                        "[agent] 助手运行时初始化失败（聊天降级）：{}",
-                        error.message
-                    ),
-                }
-            }
+            // P8：助手运行时**懒加载**（2026-11-29 空闲内存专项）：
+            // - 启动只做只读探测（侧车路径 + characters.v2.json 的 active permission），
+            //   不打开第二个 Store、不创建 characters/ 目录；
+            // - 首次发送/确认/改权限时 `ensure_agent()` 才 `AgentRuntime::open`；
+            // - `TOO_AGENT_EAGER=1` 恢复旧行为（启动即 open），用于 A/B 测量与回滚。
             let mut chat_live = ChatLive::new();
-            if let Some(runtime) = &agent {
-                chat_live.sync(&runtime.status(), runtime.state());
+            let mut agent = None;
+            let mut agent_pending = false;
+            let mut agent_boot_available = false;
+            let mut agent_boot_permission = CharacterPermission::Chat;
+            if screenshot.is_none() && !mem_profile::flag("TOO_AGENT_DISABLE") {
+                if mem_profile::flag("TOO_AGENT_EAGER") {
+                    mem_profile::log("AgentRuntime::open begin (eager)");
+                    match AgentRuntime::open(
+                        too_desktop_egui::logic::models::data_dir(),
+                        Arc::new(UnconfiguredModel),
+                        Arc::new(NoopSidecarObserver),
+                    ) {
+                        Ok(runtime) => {
+                            mem_profile::log("AgentRuntime::open done (eager)");
+                            chat_live.sync(&runtime.status(), runtime.state());
+                            agent = Some(runtime);
+                        }
+                        Err(error) => eprintln!(
+                            "[agent] 助手运行时初始化失败（聊天降级）：{}",
+                            error.message
+                        ),
+                    }
+                } else {
+                    let (available, permission) = probe_agent_boot();
+                    agent_boot_available = available;
+                    agent_boot_permission = permission;
+                    agent_pending = true;
+                    chat_live.sync_agent(
+                        &AgentState::new(permission, false),
+                        available,
+                        false,
+                        if available { MSG_READY } else { MSG_NOT_READY },
+                    );
+                    mem_profile::log(&format!(
+                        "agent lazy boot (read-only probe; available={available}, permission={permission:?})"
+                    ));
+                }
+            } else if mem_profile::flag("TOO_AGENT_DISABLE") {
+                mem_profile::log("agent disabled by TOO_AGENT_DISABLE");
             }
             Ok(Box::new(ShellApp {
                 theme: theme_tokens,
@@ -2182,6 +2343,7 @@ fn main() -> eframe::Result<()> {
                 floatball_force_show,
                 floatball_position,
                 floatball_host: None,
+                floatball_bridge: None,
                 floatball_geometry: None,
                 floatball_status: if floatball_enabled || floatball_force_show {
                     floating_ball_window::FloatBallStatus::Starting
@@ -2192,6 +2354,9 @@ fn main() -> eframe::Result<()> {
                 floatball_settings_open: false,
                 floatball_exit_at,
                 agent,
+                agent_pending,
+                agent_boot_available,
+                agent_boot_permission,
                 chat_live,
             }))
         }),

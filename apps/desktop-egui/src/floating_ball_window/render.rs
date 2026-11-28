@@ -36,11 +36,15 @@ pub(crate) struct OpaqueFrame {
     pub pixels: Vec<u8>,
 }
 
-/// `--floatball-shot` 的三帧。
+/// `--floatball-shot` 的三帧（+ CPU raster 对照帧）。
 pub(crate) struct ShotFrames {
     pub window: StraightFrame,
     pub screen: OpaqueFrame,
     pub opaque_diff_pixels: u64,
+    /// CPU raster 回退路径的透明帧（straight RGBA；仅对照，不是默认窗口路径）。
+    pub raster: StraightFrame,
+    /// GPU 窗口帧（BGRA premul）的 FNV-1a 指纹，用于与运行期共享渲染帧对比。
+    pub window_hash: u64,
 }
 
 /// 真实窗口内容（BGRA premul，`UpdateLayeredWindow` 的 DIB 格式）。
@@ -180,41 +184,106 @@ pub(crate) fn draw_orb_window(
 // 真实窗口渲染（BGRA premul）
 // ---------------------------------------------------------------------------
 
-/// 窗口渲染器：优先 Ganesh/GL（与 `--skia-screen` 同一光栅化），失败回退 CPU raster。
+/// 窗口渲染器：默认 **共享主窗口 Skia 上下文**（不新建 WGL/Ganesh 上下文）。
+///
+/// 2026-11-29 空闲内存专项：独立悬浮球窗口原来在窗口线程里常驻一个 WGL 上下文 +
+/// Ganesh `DirectContext`（GPU 驱动为这个 70×70 的球常驻约 22 MiB 工作集 / 36 MiB
+/// 私有内存）。现在把「渲染一帧」的请求交给主窗口渲染线程，在**同一个** Ganesh
+/// `DirectContext` 上离屏渲染（[`super::OrbBridge`]），像素仍来自 GPU 光栅路径。
+///
+/// 开关（诊断/回滚）：
+/// - `TOO_FLOATBALL_GPU=1`：恢复旧行为（窗口线程常驻 GPU 上下文）；
+/// - `TOO_FLOATBALL_RASTER=1`：强制 CPU raster（无 WGL 环境/主窗口长期不渲染时的回退）。
 pub(crate) enum OrbRenderer {
-    /// GPU 渲染；`None` 表示已经失败并切到 raster。
+    /// 共享主窗口的 Ganesh 上下文（默认）。
+    Shared,
+    /// 常驻 GPU 上下文（旧行为；`TOO_FLOATBALL_GPU=1`）；`None` = 已失败并切到 raster。
     Gpu(Option<SkiaGpu>),
-    /// CPU raster 回退（远程桌面/无 WGL 环境）。
+    /// CPU raster 回退（`TOO_FLOATBALL_RASTER=1` 或 GPU 不可用）。
     Raster,
 }
 
 impl OrbRenderer {
     pub(crate) fn new() -> Self {
-        match SkiaGpu::new() {
-            Ok(gpu) => Self::Gpu(Some(gpu)),
-            Err(error) => {
-                eprintln!("[floatball] GPU Skia 不可用，窗口回退 CPU raster: {error}");
-                Self::Raster
-            }
+        if crate::mem_profile::flag("TOO_FLOATBALL_RASTER") {
+            crate::mem_profile::log(
+                "floatball OrbRenderer CPU raster (forced by TOO_FLOATBALL_RASTER)",
+            );
+            return Self::Raster;
         }
-    }
-
-    /// 按当前 DPI 渲染一帧（透明底）。
-    pub(crate) fn render(&mut self, scale: f64) -> Result<OrbFrame, String> {
-        let dpi = scale as f32;
-        let size = ball_size_px(scale);
-        if let Self::Gpu(gpu) = self {
-            if let Some(context) = gpu.as_mut() {
-                match render_gpu_frame(context, size, dpi) {
-                    Ok(frame) => return Ok(frame),
-                    Err(error) => {
-                        eprintln!("[floatball] GPU 帧渲染失败，回退 CPU raster: {error}");
-                        *self = Self::Raster;
-                    }
+        if crate::mem_profile::flag("TOO_FLOATBALL_GPU") {
+            crate::mem_profile::log("floatball OrbRenderer GPU init begin (persistent)");
+            match SkiaGpu::new() {
+                Ok(gpu) => {
+                    crate::mem_profile::log("floatball OrbRenderer GPU ready (persistent)");
+                    return Self::Gpu(Some(gpu));
+                }
+                Err(error) => {
+                    eprintln!("[floatball] GPU Skia 不可用，窗口回退 CPU raster: {error}");
+                    return Self::Raster;
                 }
             }
         }
-        render_raster_frame(size, dpi)
+        crate::mem_profile::log(
+            "floatball OrbRenderer shared main Skia context (no extra GL context)",
+        );
+        Self::Shared
+    }
+
+    /// 按当前 DPI 渲染一帧（透明底）。
+    ///
+    /// `bridge` 只用于 [`Self::Shared`]：把渲染请求送到主窗口渲染线程并等待像素回传。
+    pub(crate) fn render(
+        &mut self,
+        scale: f64,
+        bridge: &super::OrbBridge,
+    ) -> Result<OrbFrame, String> {
+        let dpi = scale as f32;
+        let size = ball_size_px(scale);
+        let frame = match self {
+            Self::Shared => match bridge.request(scale) {
+                Ok(frame) => frame,
+                Err(error) => {
+                    // 主窗口隐藏/最小化时不跑 `ui`：本帧回退 CPU raster，下一次可见时自动恢复。
+                    eprintln!("[floatball] 共享 Skia 渲染不可用（{error}），本帧回退 CPU raster");
+                    render_raster_frame(size, dpi)?
+                }
+            },
+            Self::Gpu(gpu) => match gpu.as_mut() {
+                Some(context) => match render_gpu_frame(context, size, dpi) {
+                    Ok(frame) => frame,
+                    Err(error) => {
+                        eprintln!("[floatball] GPU 帧渲染失败，回退 CPU raster: {error}");
+                        *self = Self::Raster;
+                        render_raster_frame(size, dpi)?
+                    }
+                },
+                None => render_raster_frame(size, dpi)?,
+            },
+            Self::Raster => render_raster_frame(size, dpi)?,
+        };
+        static FIRST_RENDER: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(true);
+        if FIRST_RENDER.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            let mode = match self {
+                Self::Shared => "GPU shared-main-context",
+                Self::Gpu(_) => "GPU persistent",
+                Self::Raster => "raster",
+            };
+            crate::mem_profile::log(&format!(
+                "floatball first frame rendered ({mode} {}x{})",
+                frame.width, frame.height
+            ));
+        }
+        if crate::mem_profile::enabled() {
+            eprintln!(
+                "[mem] floatball frame {}x{} fnv=0x{:016x}",
+                frame.width,
+                frame.height,
+                frame_hash(&frame)
+            );
+        }
+        Ok(frame)
     }
 }
 
@@ -223,15 +292,35 @@ fn render_gpu_frame(gpu: &mut SkiaGpu, size: i32, dpi: f32) -> Result<OrbFrame, 
     draw_orb_window(surface.canvas(), dpi, None);
     gpu.flush();
     let (width, height, rgba_premul) = gpu::read_rgba(&mut surface)?;
-    let mut bgra = Vec::with_capacity(rgba_premul.len());
-    for px in rgba_premul.chunks_exact(4) {
-        bgra.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
-    }
     Ok(OrbFrame {
         width: width as u32,
         height: height as u32,
-        bgra_premul: bgra,
+        bgra_premul: rgba_premul_to_bgra(&rgba_premul),
     })
+}
+
+/// RGBA premultiplied → BGRA premultiplied（`UpdateLayeredWindow` 的 DIB 格式）。
+pub(crate) fn rgba_premul_to_bgra(rgba: &[u8]) -> Vec<u8> {
+    let mut bgra = Vec::with_capacity(rgba.len());
+    for px in rgba.chunks_exact(4) {
+        bgra.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
+    }
+    bgra
+}
+
+/// 悬浮球帧像素的 FNV-1a 指纹（诊断：比对"窗口线程实际拿到的帧"与 `--floatball-shot`
+/// 的 GPU 窗口帧是否逐字节一致）。
+pub(crate) fn frame_hash(frame: &OrbFrame) -> u64 {
+    bytes_hash(&frame.bgra_premul)
+}
+
+pub(crate) fn bytes_hash(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in bytes {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 fn render_raster_frame(size: i32, dpi: f32) -> Result<OrbFrame, String> {
@@ -300,23 +389,14 @@ pub(crate) fn render_shot_frames(dpi: f32, size: i32) -> Result<ShotFrames, Stri
         0,
     );
 
-    let mut straight = Vec::with_capacity(window_premul.len());
-    for px in window_premul.chunks_exact(4) {
-        let alpha = px[3] as u32;
-        let straight_channel = |value: u8| -> u8 {
-            if alpha == 0 {
-                0
-            } else {
-                ((value as u32 * 255 + alpha / 2) / alpha).min(255) as u8
-            }
-        };
-        straight.extend_from_slice(&[
-            straight_channel(px[0]),
-            straight_channel(px[1]),
-            straight_channel(px[2]),
-            px[3],
-        ]);
-    }
+    let straight = rgba_premul_to_straight(&window_premul);
+    let window_hash = bytes_hash(&rgba_premul_to_bgra(&window_premul));
+
+    // CPU raster 对照（GPU 不可用时的回退路径；用于量化它与 GPU 屏幕裁剪的 AA 差异）。
+    // 用同一套绘制指令 + 同一 `SurfaceProps` 光栅，量化它与 GPU 屏幕裁剪的 AA 差异。
+    let raster_frame = render_raster_frame(size, dpi)?;
+    let raster_rgba = bgra_premul_to_rgba(&raster_frame.bgra_premul);
+    let raster_straight = rgba_premul_to_straight(&raster_rgba);
 
     Ok(ShotFrames {
         window: StraightFrame {
@@ -330,7 +410,39 @@ pub(crate) fn render_shot_frames(dpi: f32, size: i32) -> Result<ShotFrames, Stri
             pixels: screen_crop,
         },
         opaque_diff_pixels,
+        raster: StraightFrame {
+            width: raster_frame.width,
+            height: raster_frame.height,
+            straight: raster_straight,
+        },
+        window_hash,
     })
+}
+
+/// RGBA premultiplied → straight-alpha RGBA（`alpha==0` 时通道归零）。
+fn rgba_premul_to_straight(premul: &[u8]) -> Vec<u8> {
+    let mut straight = Vec::with_capacity(premul.len());
+    for px in premul.chunks_exact(4) {
+        let alpha = px[3] as u32;
+        let channel = |value: u8| -> u8 {
+            if alpha == 0 {
+                0
+            } else {
+                ((value as u32 * 255 + alpha / 2) / alpha).min(255) as u8
+            }
+        };
+        straight.extend_from_slice(&[channel(px[0]), channel(px[1]), channel(px[2]), px[3]]);
+    }
+    straight
+}
+
+/// BGRA premultiplied（`UpdateLayeredWindow` 的 DIB 格式）→ RGBA premultiplied。
+fn bgra_premul_to_rgba(bgra: &[u8]) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity(bgra.len());
+    for px in bgra.chunks_exact(4) {
+        rgba.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
+    }
+    rgba
 }
 
 fn crop_rgba(

@@ -123,6 +123,11 @@ windows-sys = { version = "0.59", features = [
 embed-resource = "3"
 
 [profile.release]
+# 2026-11-29 空闲内存专项实测（同代码 A/B 构建）：
+# - `strip = "symbols"`：release 默认 `debug=false`，PE 符号表本就是 0，无可去；
+# - `lto = "thin"`：.text 增大，exe 41,689,600 → 42,194,944 B（+0.48 MiB），
+#   空闲 WorkingSet 反而 +0.5~0.9 MiB（122.6~122.9 → 123.3~123.5）。
+# 收益为负，未采用；保持 release 默认的 strip=false / 无 LTO。
 strip = false
 
 
