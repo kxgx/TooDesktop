@@ -40,6 +40,7 @@ import { copyFileSync, createReadStream, mkdirSync, existsSync, readFileSync, re
 import { Readable } from 'node:stream'
 import type { Server } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { AppError, Store, type MediaInfo } from '../../../packages/core/store.ts'
 import { Application } from '../../../packages/core/application.ts'
 import { startApi } from '../../../packages/core/api.ts'
@@ -80,6 +81,19 @@ import { H3SetupManager } from '../../../packages/generation/setup.ts'
 import h3RuntimeCatalog from '../../../config/h3-runtime.json' with { type: 'json' }
 import h3ModelCatalog from '../../../config/h3-models.json' with { type: 'json' }
 const here = dirname(fileURLToPath(import.meta.url)), developmentRoot = join(here, '../..')
+// Chromium 沙箱在 SMB/网络盘上无法启动子进程（GPU/渲染进程 launch-failed，随后 FATAL 退出，窗口都来不及创建）。
+// 必须在启动最早期识别网络路径（UNC 前缀或映射网络盘）并对本次进程禁用沙箱；本地盘环境不受影响。
+function onNetworkPath(target: string) {
+  if (target.startsWith('\\\\')) return true
+  const drive = /^([A-Za-z]:)/.exec(target)?.[1]
+  if (!drive) return false
+  // .NET 枚举名恒为英文（Network/Fixed），不受系统语言与控制台代码页影响；
+  // 不可用 fsutil/系统工具的本地化输出做判断（中文 Windows 下会被误解码）。
+  try { return /^Network/mi.test(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[System.IO.DriveInfo]::new('${drive}').DriveType.ToString()`], { encoding: 'utf8', windowsHide: true, timeout: 5000 })) } catch { return false }
+}
+{
+  if (onNetworkPath(process.execPath) || onNetworkPath(here)) app.commandLine.appendSwitch('no-sandbox')
+}
 app.setName('TooDesktop'); app.setAppUserModelId('app.toodesktop.windows')
 // The separate process that owns every desktop-layer window (docs/contracts/desktop-host-v1.md).
 const hostMode = process.argv.includes(desktopHostFlag)
@@ -164,7 +178,7 @@ function makeWindow(options: Electron.BrowserWindowConstructorOptions, payload: 
   win.webContents.on('console-message', details => rendererConsole(payload.kind, details.level, details.message, details.lineNumber, details.sourceId))
   win.webContents.on('render-process-gone', (_event, details) => {
     diagnostics.record('error', 'renderer', '渲染进程退出', { surface: payload.kind, reason: details.reason, exitCode: details.exitCode })
-    if (payload.kind === 'main' && details.reason === 'launch-failed') relaunchWithoutSandbox(`exit ${details.exitCode ?? 'unknown'}`)
+    if (payload.kind === 'main' && details.reason === 'launch-failed' && !smoke) relaunchWithoutSandbox(`exit ${details.exitCode ?? 'unknown'}`)
   })
   win.on('unresponsive', () => diagnostics.record('warn', 'renderer', '窗口长时间无响应', { surface: payload.kind }))
   win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => { if (isMainFrame) diagnostics.record('error', 'renderer', '页面加载失败', { surface: payload.kind, code, description, url }) })
@@ -624,6 +638,7 @@ else void app.whenReady().then(async () => {
     } catch (error) { console.error(error); app.exit(1) }
   } else { void core.start() }
 }).catch(error => {
+  if (sandboxRelaunched) return
   console.error(error)
   const report = diagnostics.createFailureReport(error, { platform: process.platform, architecture: process.arch, windows: process.getSystemVersion(), packaged: app.isPackaged, versions: process.versions })
   const choice = dialog.showMessageBoxSync({ type: 'error', title: 'TooDesktop 启动失败', message: 'TooDesktop 无法完成启动', detail: `${error instanceof Error ? error.message : String(error)}\n\n诊断报告已保存到：\n${diagnostics.reportPath}`, buttons: ['复制诊断信息', '退出'], defaultId: 0, cancelId: 1, noLink: true })
