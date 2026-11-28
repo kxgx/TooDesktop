@@ -21,11 +21,13 @@
 //! - 启动恢复沿用 TS 的「不恢复自动播放/不重放互动演出」规则（`desktop-playback.ts:28-40`）。
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::api::{ApiOptions, LocalApi};
 use super::assets::AssetService;
 use super::characters::{
     BuiltinInfo, CharacterAppearanceArgs, CharacterDialogPort, CharacterDraftArgs,
@@ -38,6 +40,7 @@ use super::chat::{
     self as chat_logic, ChatSessionAppendArgs, ChatSessionAttachArgs, ChatSessionCharacterArgs,
     ChatSessionListArgs, ChatSessionMessagesArgs,
 };
+use super::diagnostics::{collect_environment, DiagnosticLevel, DiagnosticLog, DiagnosticOptions};
 use super::generation::{
     DefaultOutputImport, GenerationEvent, GenerationJob, GenerationProject, GenerationRuntime,
 };
@@ -48,6 +51,9 @@ use super::memory::{
     MemoryTidyArgs, MemoryUndoArgs, MemoryUsedArgs, MemoryVectorsArgs, MemoryVectorsSaveArgs,
 };
 use super::playback::{MediaRuntime, PlaceholderVideoSurface, PlaybackController, SystemClock};
+use super::sidecar::{
+    SidecarClient, SidecarError, SidecarObserver, SidecarOptions, MAX_MESSAGE_UTF16,
+};
 use super::store::contracts::CODE_INVALID_REQUEST;
 use super::store::contracts::{
     is_custom_outfit_id, is_uuid, spec_id, trim, CustomOutfit, DesktopItem, DesktopMode,
@@ -1114,6 +1120,60 @@ pub struct EventPackageExportArgs {
     pub id: String,
 }
 
+/// `assistant.request`（P7）：把一条宿主请求转给 Node 侧车（GUI-only）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssistantRequestArgs {
+    /// `control` / `native-tool` / `run` / `history` / `steer` / `fork`。
+    #[serde(rename = "type")]
+    pub request_type: super::sidecar::RequestType,
+    /// 会话 id（uuid）。
+    pub session_id: String,
+    /// 任务 id（uuid；`control`/`history` 可省略）。
+    #[serde(default)]
+    pub task_id: Option<String>,
+    /// 宿主负载（由宿主 zod 校验）。
+    #[serde(default)]
+    pub data: Option<Value>,
+    /// 单请求超时（毫秒；缺省 10 分钟）。
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+/// `assistant.cancel`（P7）：只发不等回复。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssistantCancelArgs {
+    /// 会话 id（uuid）。
+    pub session_id: String,
+    /// 任务 id（uuid）。
+    pub task_id: String,
+}
+
+/// `assistant.events`（P7）：取走宿主事件（默认 200，最多 1000）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssistantEventsArgs {
+    /// 本次最多取走多少条。
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+/// `diagnostics.log`（P7）：GUI 主动写一条结构化诊断。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DiagnosticsLogArgs {
+    /// 级别。
+    pub level: super::diagnostics::DiagnosticLevel,
+    /// 模块名。
+    pub scope: String,
+    /// 事件文案。
+    pub message: String,
+    /// 有限上下文。
+    #[serde(default)]
+    pub details: Option<Value>,
+}
+
 // ---------------------------------------------------------------------------
 // 作品包端口（P5a）
 // ---------------------------------------------------------------------------
@@ -1429,6 +1489,36 @@ pub enum Command {
     /// 记下这次召回用到的记忆（P6）。
     #[serde(rename = "memory.used")]
     MemoryUsed(MemoryUsedArgs),
+    /// 助手侧车是否可用/在运行（P7）。
+    #[serde(rename = "assistant.status")]
+    AssistantStatus,
+    /// 启动助手宿主并等待 ready（P7；幂等）。
+    #[serde(rename = "assistant.start")]
+    AssistantStart,
+    /// 一条宿主请求（P7；GUI-only）。
+    #[serde(rename = "assistant.request")]
+    AssistantRequest(AssistantRequestArgs),
+    /// 取消一个助手任务（P7；只发不等回复）。
+    #[serde(rename = "assistant.cancel")]
+    AssistantCancel(AssistantCancelArgs),
+    /// 关闭助手宿主（P7）。
+    #[serde(rename = "assistant.close")]
+    AssistantClose,
+    /// 取走宿主事件（P7）。
+    #[serde(rename = "assistant.events")]
+    AssistantEvents(AssistantEventsArgs),
+    /// 启动本机 HTTP API（P7）。
+    #[serde(rename = "api.start")]
+    ApiStart,
+    /// 本机 HTTP API 状态（P7）。
+    #[serde(rename = "api.status")]
+    ApiStatus,
+    /// 写一条结构化诊断（P7；GUI-only）。
+    #[serde(rename = "diagnostics.log")]
+    DiagnosticsLog(DiagnosticsLogArgs),
+    /// 生成并落盘诊断报告（P7；GUI-only）。
+    #[serde(rename = "diagnostics.report")]
+    DiagnosticsReport,
 }
 
 impl Command {
@@ -1582,6 +1672,34 @@ impl Command {
             "memory.vectors" => Ok(Command::MemoryVectors(args!(MemoryVectorsArgs))),
             "memory.vectors.save" => Ok(Command::MemoryVectorsSave(args!(MemoryVectorsSaveArgs))),
             "memory.used" => Ok(Command::MemoryUsed(args!(MemoryUsedArgs))),
+            "assistant.status" => {
+                require_no_extra(&map, "assistant.status")?;
+                Ok(Command::AssistantStatus)
+            }
+            "assistant.start" => {
+                require_no_extra(&map, "assistant.start")?;
+                Ok(Command::AssistantStart)
+            }
+            "assistant.request" => Ok(Command::AssistantRequest(args!(AssistantRequestArgs))),
+            "assistant.cancel" => Ok(Command::AssistantCancel(args!(AssistantCancelArgs))),
+            "assistant.close" => {
+                require_no_extra(&map, "assistant.close")?;
+                Ok(Command::AssistantClose)
+            }
+            "assistant.events" => Ok(Command::AssistantEvents(args!(AssistantEventsArgs))),
+            "api.start" => {
+                require_no_extra(&map, "api.start")?;
+                Ok(Command::ApiStart)
+            }
+            "api.status" => {
+                require_no_extra(&map, "api.status")?;
+                Ok(Command::ApiStatus)
+            }
+            "diagnostics.log" => Ok(Command::DiagnosticsLog(args!(DiagnosticsLogArgs))),
+            "diagnostics.report" => {
+                require_no_extra(&map, "diagnostics.report")?;
+                Ok(Command::DiagnosticsReport)
+            }
             other => Err(invalid_request(&format!("不支持的命令 {other}"))),
         }
     }
@@ -1661,6 +1779,14 @@ pub struct Application {
     chat_root: std::path::PathBuf,
     /// 角色包文件对话框端口（窗口层实现，默认不弹）。
     character_dialog: std::sync::Arc<dyn CharacterDialogPort>,
+    /// 结构化诊断端口（P7；`<data>/logs`，脱敏/轮转/报告）。
+    diagnostics: Arc<DiagnosticLog>,
+    /// 助手 Node 侧车客户端（P7；惰性 spawn）。
+    sidecar: SidecarClient,
+    /// 本机 HTTP API（P7；`api.start` 后存在）。
+    api: Option<LocalApi>,
+    /// API 选项（测试可注入短超时）。
+    api_options: ApiOptions,
 }
 
 impl Application {
@@ -1709,6 +1835,20 @@ impl Application {
         let characters = CharacterLibrary::new(store.root().join("characters"));
         let memory = MemoryStore::new(store.root().join("tuling").join("memory"));
         let chat_root = store.root().join("tuling");
+        let diagnostics = Arc::new(DiagnosticLog::new(
+            store.root(),
+            env!("CARGO_PKG_VERSION"),
+            default_lively_profile(store.root()),
+            default_app_paths(),
+            DiagnosticOptions::default(),
+        ));
+        let sidecar = SidecarClient::discover(
+            store.root().join(super::sidecar::ASSISTANT_DIR),
+            SidecarOptions::default(),
+            Arc::new(DiagnosticSidecarObserver {
+                diagnostics: diagnostics.clone(),
+            }),
+        );
         Self {
             store,
             playback,
@@ -1720,6 +1860,10 @@ impl Application {
             memory,
             chat_root,
             character_dialog: std::sync::Arc::new(NoCharacterDialog),
+            diagnostics,
+            sidecar,
+            api: None,
+            api_options: ApiOptions::default(),
         }
     }
 
@@ -1874,11 +2018,135 @@ impl Application {
         self.playback.phase()
     }
 
+    /// 诊断日志（P7）。
+    pub fn diagnostics(&self) -> &DiagnosticLog {
+        &self.diagnostics
+    }
+
+    /// 助手侧车客户端（P7；状态/事件轮询）。
+    pub fn sidecar(&self) -> &SidecarClient {
+        &self.sidecar
+    }
+
+    /// 本机 HTTP API（P7；未启动为 `None`）。
+    pub fn api(&self) -> Option<&LocalApi> {
+        self.api.as_ref()
+    }
+
+    /// 注入 API 选项（测试缩短读取/命令超时）。
+    pub fn with_api_options(mut self, options: ApiOptions) -> Self {
+        self.api_options = options;
+        self
+    }
+
+    /// 处理本机 API 排队的命令（UI 节拍调用）。返回本次执行条数。
+    pub fn api_pump(&mut self) -> usize {
+        let mut pending = Vec::new();
+        if let Some(api) = self.api.as_ref() {
+            while let Some(command) = api.next_command() {
+                pending.push(command);
+            }
+        }
+        let count = pending.len();
+        for item in pending {
+            let reply = self.handle(&item.command);
+            item.reply(reply);
+        }
+        count
+    }
+
+    /// 写一条诊断（失败静默，不影响主流程）。
+    fn diagnostic(
+        &self,
+        level: DiagnosticLevel,
+        scope: &str,
+        message: &str,
+        details: Option<Value>,
+    ) {
+        self.diagnostics.record(level, scope, message, details);
+    }
+
+    /// `api.start`：启动本机 HTTP API（幂等）。
+    fn api_start(&mut self) -> Result<Value, StoreError> {
+        if let Some(api) = self.api.as_ref() {
+            return Ok(serde_json::json!({
+                "running": true,
+                "endpoint": api.endpoint(),
+                "port": api.port(),
+                "protocol": super::api::PROTOCOL,
+                "status": api.status(),
+            }));
+        }
+        let root = self.store.root().to_path_buf();
+        match LocalApi::start(&root, self.api_options.clone()) {
+            Ok(api) => {
+                let status = api.status();
+                let endpoint = api.endpoint().to_string();
+                let port = api.port();
+                self.diagnostic(
+                    DiagnosticLevel::Info,
+                    "api",
+                    "本机接口已启动",
+                    Some(serde_json::json!({
+                        "endpoint": status.endpoint.clone(),
+                        "port": status.port,
+                        "tokenFile": status.token_file.clone(),
+                        "tokenFileSecured": status.token_file_secured,
+                    })),
+                );
+                self.api = Some(api);
+                Ok(serde_json::json!({
+                    "running": true,
+                    "endpoint": endpoint,
+                    "port": port,
+                    "protocol": super::api::PROTOCOL,
+                    "status": status,
+                }))
+            }
+            Err(error) => {
+                self.diagnostic(
+                    DiagnosticLevel::Error,
+                    "api",
+                    "本机接口启动失败",
+                    Some(serde_json::json!({ "error": error.to_string() })),
+                );
+                Err(StoreError::new(
+                    "api_error",
+                    format!("本机接口启动失败：{error}"),
+                ))
+            }
+        }
+    }
+
+    /// `api.status`：未启动时返回 `{running:false,protocol:1}`。
+    fn api_status_json(&self) -> Value {
+        match self.api.as_ref() {
+            Some(api) => serde_json::to_value(api.status()).unwrap_or_else(
+                |_| serde_json::json!({ "running": false, "protocol": super::api::PROTOCOL }),
+            ),
+            None => serde_json::json!({
+                "running": false,
+                "protocol": super::api::PROTOCOL,
+            }),
+        }
+    }
+
     /// 执行一条命令（失败返回契约 `Reply`，不 panic）。
     pub fn handle(&mut self, command: &Command) -> Reply {
         match self.execute(command) {
             Ok(data) => Reply::ok(data),
-            Err(error) => Reply::error(&error),
+            Err(error) => {
+                self.diagnostic(
+                    DiagnosticLevel::Warn,
+                    "application",
+                    "命令执行失败",
+                    Some(serde_json::json!({
+                        "code": error.code,
+                        "error": error.message,
+                    })),
+                );
+                Reply::error(&error)
+            }
         }
     }
 
@@ -2508,6 +2776,108 @@ impl Application {
                 )?;
                 Ok(Value::Null)
             }
+            Command::AssistantStatus => Ok(
+                serde_json::to_value(self.sidecar.status()).map_err(StoreError::invalid_data)?
+            ),
+            Command::AssistantStart => {
+                let ready = self.sidecar.start().map_err(sidecar_error)?;
+                Ok(serde_json::json!({
+                    "ready": ready,
+                    "status": self.sidecar.status(),
+                }))
+            }
+            Command::AssistantRequest(args) => {
+                require_uuid(&args.session_id, "sessionId")?;
+                if let Some(task_id) = &args.task_id {
+                    require_uuid(task_id, "taskId")?;
+                }
+                if let Some(timeout_ms) = args.timeout_ms {
+                    if !(1..=3_600_000).contains(&timeout_ms) {
+                        return Err(invalid_request("timeoutMs 需在 1–3600000 之间"));
+                    }
+                }
+                if let Some(data) = &args.data {
+                    let size = serde_json::to_string(data)
+                        .map(|text| text.encode_utf16().count())
+                        .unwrap_or(usize::MAX);
+                    if size > MAX_MESSAGE_UTF16 {
+                        return Err(invalid_request("助手请求超过大小限制"));
+                    }
+                }
+                let timeout = args.timeout_ms.map(std::time::Duration::from_millis);
+                let data = self
+                    .sidecar
+                    .request(
+                        args.request_type,
+                        &args.session_id,
+                        args.task_id.as_deref(),
+                        args.data.clone(),
+                        timeout,
+                    )
+                    .map_err(sidecar_error)?;
+                Ok(data)
+            }
+            Command::AssistantCancel(args) => {
+                require_uuid(&args.session_id, "sessionId")?;
+                require_uuid(&args.task_id, "taskId")?;
+                let cancelled = self
+                    .sidecar
+                    .cancel(&args.session_id, &args.task_id)
+                    .map_err(sidecar_error)?;
+                Ok(serde_json::json!({ "cancelled": cancelled }))
+            }
+            Command::AssistantClose => {
+                self.sidecar.close();
+                Ok(
+                    serde_json::to_value(self.sidecar.status())
+                        .map_err(StoreError::invalid_data)?,
+                )
+            }
+            Command::AssistantEvents(args) => {
+                let limit = args.limit.unwrap_or(200);
+                if !(1..=1000).contains(&limit) {
+                    return Err(invalid_request("limit 需在 1–1000 之间"));
+                }
+                let events = self.sidecar.take_events(limit);
+                Ok(serde_json::json!({
+                    "events": events,
+                    "remaining": self.sidecar.status().events,
+                }))
+            }
+            Command::ApiStart => self.api_start(),
+            Command::ApiStatus => Ok(self.api_status_json()),
+            Command::DiagnosticsLog(args) => {
+                if args.scope.trim().is_empty() || args.scope.chars().count() > 100 {
+                    return Err(invalid_request("scope 需为 1–100 字"));
+                }
+                if args.message.chars().count() > 4000 {
+                    return Err(invalid_request("message 最多 4000 字"));
+                }
+                if let Some(details) = &args.details {
+                    let size = serde_json::to_string(details)
+                        .map(|text| text.chars().count())
+                        .unwrap_or(usize::MAX);
+                    if size > 16 * 1024 {
+                        return Err(invalid_request("details 最多 16 KiB"));
+                    }
+                }
+                self.diagnostic(args.level, &args.scope, &args.message, args.details.clone());
+                Ok(Value::Null)
+            }
+            Command::DiagnosticsReport => {
+                let snapshot = self.snapshot()?;
+                let environment = collect_environment(self.store.root());
+                let report = self
+                    .diagnostics
+                    .create_report(&snapshot, environment)
+                    .map_err(|error| {
+                        StoreError::new("diagnostics_error", format!("诊断报告生成失败：{error}"))
+                    })?;
+                Ok(serde_json::json!({
+                    "report": self.diagnostics.report_path().display().to_string(),
+                    "characters": report.chars().count(),
+                }))
+            }
         }
     }
 
@@ -2565,6 +2935,54 @@ impl Application {
             .map_err(|error| error.into_store())?;
         Ok(outcome.to_json())
     }
+}
+
+/// 侧车错误 → 契约错误（保留 TS 文案，code 由错误分类决定）。
+fn sidecar_error(error: SidecarError) -> StoreError {
+    StoreError::new(error.code(), error.message)
+}
+
+/// 侧车诊断观察者：宿主生命周期/失败写进同一诊断链路（P7）。
+struct DiagnosticSidecarObserver {
+    diagnostics: Arc<DiagnosticLog>,
+}
+
+impl SidecarObserver for DiagnosticSidecarObserver {
+    fn record(&self, level: DiagnosticLevel, scope: &str, message: &str, details: Value) {
+        self.diagnostics
+            .record(level, scope, message, Some(details));
+    }
+}
+
+/// Lively 配置目录：`TOO_LIVELY_PROFILE` → `%LOCALAPPDATA%/Lively Wallpaper` → `<data>/lively`。
+fn default_lively_profile(data_root: &Path) -> std::path::PathBuf {
+    if let Some(raw) = std::env::var_os("TOO_LIVELY_PROFILE") {
+        if !raw.is_empty() {
+            return std::path::PathBuf::from(raw);
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let path = std::path::PathBuf::from(local).join("Lively Wallpaper");
+        if path.is_dir() {
+            return path;
+        }
+    }
+    data_root.join("lively")
+}
+
+/// 诊断脱敏的额外路径（exe 目录/仓库根；与 TS `[appDir, resourceRoot]` 对应）。
+fn default_app_paths() -> Vec<std::path::PathBuf> {
+    let mut paths = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            paths.push(dir.to_path_buf());
+        }
+        paths.push(exe);
+    }
+    if let Some(root) = super::repo_root() {
+        paths.push(root);
+    }
+    paths
 }
 
 // ---------------------------------------------------------------------------

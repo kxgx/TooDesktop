@@ -10,12 +10,14 @@
 //! - 桌面播放/壁纸/原生运行器：`packages/core/desktop-playback.ts`、
 //!   `packages/integrations/{native,lively}.ts`（P4a：`native.rs`/`playback.rs`/`lively.rs`）
 
+pub mod api;
 pub mod archive;
 pub mod assets;
 pub mod characters;
 pub mod chat;
 pub mod core;
 pub mod desktop;
+pub mod diagnostics;
 pub mod editing;
 pub mod events;
 pub mod generation;
@@ -26,6 +28,7 @@ pub mod models;
 pub mod native;
 pub mod playback;
 pub mod runtime;
+pub mod sidecar;
 pub mod store;
 
 use std::path::{Path, PathBuf};

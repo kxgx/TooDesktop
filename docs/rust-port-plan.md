@@ -616,6 +616,20 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 | 测试点 | 侧车握手/版本不匹配/崩溃重启/超时（20 s）/24 MB 限制/取消；本机 API token、去重、GUI-only；诊断脱敏（`diagnostics.ts:51-60`）；SMB 部署；体积/内存验收 |
 | 退出条件 | 悬浮球与聊天可用；助手任务不因 Rust 重启丢状态；基础包与可选组件都通过 SHA 校验；回滚旧版可用 |
 
+> **状态（logic-p7，2026-11-28）**：P7 的**传输/状态层**（真实 Node IPC 侧车客户端、本机 HTTP API、
+> 诊断脱敏/轮转/报告、`assistant.*`/`api.*`/`diagnostics.*` 接线）✅；AgentService 的任务账本/模型桥/
+> 工具回执与 WorkspaceService 仍在 Node。详见 `docs/p7-sidecar-api-report.md`。
+
+| P7 交付 | 状态 |
+|---|---|
+| `logic/sidecar.rs`：`TOO_AGENT_NODE`/`TOO_AGENT_HOST` → 打包 → 开发路径；Windows 双工命名管道 + `NODE_CHANNEL_FD=1` + libuv IPC 16 字节帧；`CREATE_NO_WINDOW` + Job Object 级联；20 s 握手与 node/pi 版本校验；uuid 请求/超时/取消；事件队列；stderr 诊断；`Drop` 终止 | ✅（18 单测 + 2 个 `#[ignore]` 真实链路，真实 IPC 关闭实测 ~20 ms） |
+| `logic/api.rs`：`127.0.0.1:0` 随机端口、`{endpoint,token,protocol:1}` + DACL 仅当前用户、Bearer 常量时间、拒 `Origin`、64 KiB、10 s 读超时、5 分钟 requestId 去重/10000 上限、GUI-only、200/400/401/403/404/408/409/429/503 JSON 错误体；命令经 `Application::api_pump` 单写者分派 | ✅（11 单测 + 2 集成） |
+| `logic/diagnostics.rs`：逐行 JSON（at/level/scope/message/details）、2 MiB 轮转一代、路径/`USERPROFILE`/Bearer/token/64 hex 脱敏、`diagnostic-latest.txt` 报告（Lively/ComfyUI 尾部） | ✅（9 单测） |
+| 命令：`assistant.status/start/request/cancel/close/events`、`api.start/status`、`diagnostics.log/report`；命令失败/API 启动/侧车生命周期写诊断 | ✅（2 集成用例） |
+| 测试/格式 | ✅ 默认测试不 spawn；P7 新增 40 个默认用例（38 lib + 2 集成），2 个真实链路 `#[ignore]`；`cargo fmt --check` 0 diff；全树 `cargo test` 全绿 |
+| 像素 | ✅ `--skia-card` 912；10 屏离屏与既有基线逐项相同（见报告 §7.3） |
+| 遗留 | ⬜ AgentService（任务账本/队列/模型桥/文件服务）、`character.draft/appearance/image/generation` 接线、API 的 `wallpaper.*`/`event.trigger/cancel` 命令子集、分块请求体、报告缺失的快照汇总字段、Pi 按需下载组件与打包体积门禁 |
+
 ---
 
 ## 5. 风险清单
