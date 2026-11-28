@@ -18,12 +18,26 @@
 //! 初始值，点击已绘制侧栏项切屏、点击顶栏右上三键最小化/最大化(还原)/关闭
 //! （命中表见 `shell_nav`，不新增任何绘制）。截图模式不注册导航，`--screen`
 //! 仍然直接决定渲染目标。
+//!
+//! 窗口生命周期（`window` 模块）：
+//! - **单实例**：交互模式启动先取命名互斥体 `Local\TooDesktop.SingleInstance.v1`；
+//!   已有实例时把它的窗口 `SW_RESTORE` + `SetForegroundWindow` 后本进程退出码 0。
+//!   `--screenshot` / `--skia-*` / `--media-*` / `--overlay-demo` / `--events-demo`
+//!   等一次性模式豁免（允许并发采集）。
+//! - **关闭到托盘**：主窗口关闭按钮 / Alt+F4 / Esc / 顶栏关闭键在托盘可用时
+//!   `CancelClose` + `Visible(false)`；托盘不可用（创建失败或通知区域自检失败，
+//!   如 Low IL）则保存状态后退出（与上游无托盘时的行为一致）。
+//! - **窗口状态**：每帧跟踪最大化前的常规外框，退出时写入 Store
+//!   `meta['window-bounds:v1']`；下次启动按物理像素恢复，屏幕消失/越界回退主屏居中。
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use too_desktop_egui::logic::store::Store;
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
-use too_desktop_egui::{capture, events_demo, mem_profile, overlay_demo, screens, theme, tray};
+use too_desktop_egui::{
+    capture, events_demo, mem_profile, overlay_demo, screens, theme, tray, window,
+};
 
 /// 品牌图标（窗口 / 任务栏），原版 PNG 直引仓库 resources/branding/。
 mod icon;
@@ -79,8 +93,17 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --list-screens         列出全部屏幕 id
   --help, -h             显示本帮助
 
+交互模式窗口生命周期:
+  关闭按钮 / Alt+F4 / Esc 托盘可用时隐藏到托盘；托盘不可用时保存状态并退出
+  托盘「打开 TooDesktop」  恢复、取消最小化并置前主窗口
+  托盘「退出」            保存窗口状态 → 移除托盘 → 退出
+  单实例                  二次启动把已有窗口置前后立即退出（退出码 0）
+  窗口状态                退出时写入 Store，下次启动恢复；屏幕消失回退主屏居中
+                          （一次性模式 --screenshot/--skia-*/--media-*/--overlay-demo
+                          /--events-demo 不受单实例限制）
+
 交互模式按键:
-  Esc                     关闭窗口
+  Esc                     关闭窗口（语义见上）
   F1                      打开 / 收起开发面板（屏幕切换、截图）
   侧栏项                  点击切屏（角色/AI 创作/演出工作室/聊天/设置）
   顶栏右上三键            最小化 / 最大化(还原) / 关闭（原版 titleBarOverlay 区域）";
@@ -462,7 +485,19 @@ struct ShellApp {
     tray_pending: bool,
     /// 托盘创建约 500ms 后自检一次通知区域注册状态（失败时给出可诊断的告警）。
     tray_check_at: Option<std::time::Instant>,
-    /// 退出状态已保存（托盘「退出」与窗口关闭共用，幂等）。
+    /// 托盘实际可用性（关闭策略输入）：创建失败或通知区域自检失败 → 关闭即退出。
+    tray_health: window::TrayAvailability,
+    /// 窗口状态持久化（交互模式打开 Store；打开失败为 None，功能降级但不影响关闭策略）。
+    store: Option<Store>,
+    /// 启动恢复计划：首帧拿到窗口句柄后应用一次（`None` = 无保存状态，保持默认尺寸）。
+    restore_plan: Option<window::RestorePlan>,
+    /// 恢复计划是否已尝试应用（窗口句柄首帧可能尚未就绪，用独立标志避免重复）。
+    restore_applied: bool,
+    /// 最大化前的常规外框跟踪（`getNormalBounds()` 等价物）。
+    bounds_tracker: window::BoundsTracker,
+    /// 退出流程已开始（保存状态 + 移除托盘 + 允许 eframe 关窗）；之后 close 不再拦截。
+    quitting: bool,
+    /// 退出状态已保存（托盘「退出」/窗口关闭/on_exit 共用，幂等）。
     exit_state_saved: bool,
 }
 
@@ -536,10 +571,9 @@ impl ShellApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
             }
             ShellHit::Window(WindowControl::Close) => {
-                // 顶栏关闭键与 Esc 一样是「应用内请求关闭」：先走保存点再关窗，
-                // 不依赖 eframe 是否会为 close_requested 再跑一帧。
-                self.save_required_state();
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                // 顶栏关闭键与 Esc 一样是「应用内请求关闭」，与窗口 X/Alt+F4 共用
+                // 关闭策略：托盘可用 → 隐藏；托盘不可用 → 保存状态后退出。
+                self.request_close(ctx);
             }
         }
     }
@@ -574,30 +608,156 @@ impl ShellApp {
                 ctx.request_repaint();
             }
             tray::TrayAction::Quit => {
-                self.save_required_state();
+                // 原版 `app.quit()` → `before-quit`：保存状态 → 移除托盘 → 关闭。
                 // 走 eframe 正常关闭：on_exit 在 GL 上下文销毁前释放 Skia 会话。
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.begin_exit(ctx);
             }
         }
     }
 
-    /// 退出前的「保存必需状态」钩子（幂等）。
+    /// 关闭请求的统一入口（应用内请求：Esc、顶栏关闭键）。
+    ///
+    /// 窗口 X/Alt+F4 走 eframe 的 `close_requested`，在 `logic` 里调用同一策略。
+    fn request_close(&mut self, ctx: &egui::Context) {
+        self.settle_tray_health();
+        match window::close_action(self.tray_health) {
+            window::CloseAction::HideToTray => self.hide_to_tray(ctx),
+            window::CloseAction::Exit => self.begin_exit(ctx),
+        }
+    }
+
+    /// 关闭前把「托盘创建成功但尚未自检」立即定案：通知区域里查得到图标才算
+    /// 可用。否则窗口会藏进一个看不见的托盘（Low IL/UIPI 场景），按无托盘退出。
+    fn settle_tray_health(&mut self) {
+        if self.tray_health != window::TrayAvailability::Pending {
+            return;
+        }
+        match self.tray.as_ref().map(|tray| tray.rect()) {
+            Some(Some(_)) => {
+                self.tray_health = window::TrayAvailability::Ready;
+                eprintln!("[tray] 关闭请求自检：托盘图标已注册到通知区域");
+            }
+            Some(None) => {
+                self.tray_health = window::TrayAvailability::Unavailable;
+                eprintln!("[tray] 关闭请求自检：托盘图标未注册 → 关闭即退出（与上游无托盘时一致）");
+            }
+            None => {
+                self.tray_health = window::TrayAvailability::Missing;
+            }
+        }
+    }
+
+    /// 隐藏到托盘：`CancelClose` 撤销本帧的关窗意图，`Visible(false)` 真正隐藏。
+    ///
+    /// 对应上游 `index.ts:587` 的 `event.preventDefault(); main.hide()`。托盘
+    /// 「打开 TooDesktop」走 `Visible(true)` + 取消最小化 + `Focus` 恢复。
+    fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        eprintln!(
+            "[window] 关闭请求 → 隐藏到托盘（tray_health={:?}）",
+            self.tray_health
+        );
+        self.status = "已隐藏到系统托盘；托盘「打开 TooDesktop」恢复".to_string();
+    }
+
+    /// 退出前状态：保存窗口外框 → 移除托盘 → 标记退出（幂等）。
+    fn prepare_exit(&mut self) {
+        if self.quitting {
+            return;
+        }
+        self.save_required_state();
+        self.quitting = true;
+    }
+
+    /// 主动退出（托盘「退出」，或托盘不可用时的关闭）：保存后让 eframe 正常关窗。
+    fn begin_exit(&mut self, ctx: &egui::Context) {
+        if self.quitting {
+            return;
+        }
+        self.prepare_exit();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// 每帧窗口生命周期：首帧恢复保存的外框，之后跟踪常规外框/最大化状态。
+    fn tick_window(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        let Some(winit_window) = frame.winit_window() else {
+            return;
+        };
+        let Some(hwnd) = window::hwnd_of(winit_window.as_ref()) else {
+            return;
+        };
+        if !self.restore_applied {
+            self.restore_applied = true;
+            if let Some(plan) = self.restore_plan.take() {
+                let bounds = plan.bounds();
+                // 先 seed：即使 SetWindowPos 失败，退出时也保留上一份保存值。
+                self.bounds_tracker.seed(bounds);
+                if window::apply_window_bounds(hwnd, bounds) {
+                    eprintln!(
+                        "[window] 已恢复窗口外框: {} (fallback={})",
+                        bounds.summary(),
+                        plan.is_fallback()
+                    );
+                } else {
+                    eprintln!(
+                        "[window] 恢复窗口外框失败（保持默认尺寸）: {}",
+                        bounds.summary()
+                    );
+                }
+                ctx.request_repaint();
+            }
+        }
+        if let Some(probe) = window::probe_window(hwnd) {
+            self.bounds_tracker
+                .observe(probe.bounds, probe.maximized, probe.minimized);
+        }
+    }
+
+    /// 退出前的「保存必需状态」钩子（幂等）：窗口外框写 Store → 移除托盘。
     ///
     /// 原版 `before-quit`（index.ts:282）先关服务/运行时，再 `tray?.destroy()`，
-    /// 最后 `app.exit()`。egui 外壳目前没有自有持久状态：屏幕/主题是启动参数，
-    /// 屏幕数据只读，也没有 SQLite 连接。因此这里不写文件，只记录「状态已保存」；
-    /// 真正必需的清理是 Skia GPU 会话，由 `on_exit` 调 `skia.shutdown()` 完成
-    /// （GL 上下文仍存活时）。保留单一入口：P2 Store 接进外壳后在此落盘即可，
-    /// 托盘侧无需改动。
+    /// 最后 `app.exit()`。egui 外壳没有服务/运行时/演出协调器；这个外壳唯一
+    /// 必需持久化的状态是窗口外框（Store `window-bounds:v1`）。真正必需的清理
+    /// 是 Skia GPU 会话，由 `on_exit` 调 `skia.shutdown()` 完成（GL 上下文仍存活时）。
     fn save_required_state(&mut self) {
         if self.exit_state_saved {
             return;
         }
         self.exit_state_saved = true;
+        // 任务顺序：保存状态 → 移除托盘 → 关闭。
+        self.persist_window_bounds();
         // 对应原版 `tray?.destroy()`：在消息循环仍在运行时移除图标。
         self.tray = None;
-        eprintln!("[tray] 退出：保存必需状态（当前外壳无自有持久状态）→ 关闭窗口");
-        self.status = "托盘退出：已保存必需状态，正在退出".to_string();
+        self.tray_health = window::TrayAvailability::Missing;
+        eprintln!("[window] 退出：已保存窗口状态 → 移除托盘 → 关闭窗口");
+        self.status = "退出：窗口状态已保存，正在关闭".to_string();
+    }
+
+    /// 把最近一次非最大化外框 + 最大化标志写入 Store（失败只告警，不阻塞退出）。
+    fn persist_window_bounds(&self) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        let Some(store) = &self.store else {
+            eprintln!("[window] 无可用 Store，窗口状态不落盘");
+            return;
+        };
+        let Some(bounds) = self.bounds_tracker.state() else {
+            eprintln!("[window] 尚未取得窗口外框，跳过保存");
+            return;
+        };
+        match window::save_bounds(store, &bounds) {
+            Ok(()) => eprintln!(
+                "[window] 已保存窗口状态 {} -> meta['{}']",
+                bounds.summary(),
+                window::WINDOW_BOUNDS_KEY
+            ),
+            Err(error) => eprintln!("[window] 窗口状态保存失败: {error}"),
+        }
     }
 
     /// 侧栏切屏：命中表里的目标屏直接重绘目标屏；未迁移项只回执，不改当前屏。
@@ -715,7 +875,9 @@ impl ShellApp {
 impl eframe::App for ShellApp {
     /// 窗口最小化/隐藏时 eframe 只跑 `logic`（不跑 `ui`）：托盘命令必须在这里
     /// 取出执行，才能把最小化的主窗口恢复出来。
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        // 窗口外框恢复/跟踪：放在最前，保证同帧的关闭策略看到最新状态。
+        self.tick_window(ctx, frame);
         if self.tray_pending {
             self.tray_pending = false;
             match tray::Tray::install(ctx.clone()) {
@@ -726,12 +888,18 @@ impl eframe::App for ShellApp {
                         tray::TRAY_MENU.len()
                     );
                     self.tray = Some(tray);
+                    // 自检完成前乐观按「可用」处理（见 window::TrayAvailability::Pending）。
+                    self.tray_health = window::TrayAvailability::Pending;
                     // 约 500ms 后核对一次：图标确实进了通知区域吗？
                     self.tray_check_at =
                         Some(std::time::Instant::now() + Duration::from_millis(500));
                 }
                 Err(error) => {
-                    eprintln!("[tray] 系统托盘创建失败（主窗口继续运行）: {error}");
+                    // 与上游一致：没有托盘就不驻留，主窗口关闭即退出。
+                    self.tray_health = window::TrayAvailability::Missing;
+                    eprintln!(
+                        "[tray] 系统托盘创建失败（主窗口继续运行；关闭窗口将直接退出）: {error}"
+                    );
                 }
             }
         }
@@ -740,10 +908,18 @@ impl eframe::App for ShellApp {
             if now >= at {
                 self.tray_check_at = None;
                 match self.tray.as_ref().map(|tray| tray.rect()) {
-                    Some(Some(_)) => eprintln!("[tray] 托盘图标已注册到通知区域"),
-                    Some(None) => eprintln!(
-                        "[tray] 警告：托盘图标未出现在通知区域（进程完整性级别低于 Explorer 或系统策略禁止；主窗口仍可正常使用）"
-                    ),
+                    Some(Some(_)) => {
+                        self.tray_health = window::TrayAvailability::Ready;
+                        eprintln!("[tray] 托盘图标已注册到通知区域");
+                    }
+                    Some(None) => {
+                        // 从仓库工作目录（Low IL）启动时 tray-icon 的 NIM_ADD 被
+                        // UIPI 挡掉：托盘实际不可见，关闭必须退出，否则窗口找不回来。
+                        self.tray_health = window::TrayAvailability::Unavailable;
+                        eprintln!(
+                            "[tray] 警告：托盘图标未出现在通知区域（进程完整性级别低于 Explorer 或系统策略禁止）；关闭窗口将直接退出（与上游无托盘时一致）"
+                        );
+                    }
                     None => {}
                 }
             } else {
@@ -751,9 +927,15 @@ impl eframe::App for ShellApp {
             }
         }
         self.drain_tray(ctx);
-        // 原生关闭（X / Esc）也走同一保存点；与托盘「退出」共用幂等标志。
-        if ctx.input(|input| input.viewport().close_requested()) {
-            self.save_required_state();
+        // 原生关闭（窗口 X / Alt+F4）：托盘可用 → 隐藏；不可用 → 保存后退出。
+        // Esc 与顶栏关闭键在 `ui` 里走同一 `request_close` 策略。
+        if ctx.input(|input| input.viewport().close_requested()) && !self.quitting {
+            self.settle_tray_health();
+            match window::close_action(self.tray_health) {
+                window::CloseAction::HideToTray => self.hide_to_tray(ctx),
+                // 不发送 Close：eframe 已经收到关窗事件，本帧不 CancelClose 即关闭。
+                window::CloseAction::Exit => self.prepare_exit(),
+            }
         }
     }
 
@@ -780,8 +962,7 @@ impl eframe::App for ShellApp {
         // 截图模式不接键盘，避免干扰采集（采集期间也没有用户输入）。
         if !screenshot_mode {
             if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-                self.save_required_state();
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.request_close(&ctx);
             }
             if ctx.input(|input| input.key_pressed(egui::Key::F1)) {
                 self.dev_panel_open = !self.dev_panel_open;
@@ -790,6 +971,7 @@ impl eframe::App for ShellApp {
 
         let current = self.current_screen;
         let mut shell_hit = None;
+        let mut settings_target: Option<&'static str> = None;
         {
             let theme = &self.theme;
             egui::CentralPanel::default().show(ui, |ui| {
@@ -807,10 +989,26 @@ impl eframe::App for ShellApp {
                     // 「设置 → 模型」的三个真实按钮（打开模型文件夹 / 重新检测 / 开始下载）。
                     // 只做不可见命中区，不参与绘制。
                     too_desktop_egui::settings_models::interact(ui, current.id);
+                    // 「设置 → 运行方式」的语音与设备面板（点导航第二项展开；
+                    // 模型缺失时点「去设置 → 模型」跳转）。空闲态没有任何绘制变化。
+                    if let Some(target) =
+                        too_desktop_egui::runtime_settings::interact(ui, current.id)
+                    {
+                        settings_target = Some(target);
+                    }
                 }
             });
         }
 
+        if let Some(target) = settings_target {
+            if let Some(def) = screens::find_screen(target) {
+                if def.id != self.current_screen.id {
+                    self.current_screen = def;
+                    self.status = format!("设置 → 模型（语音模型下载入口）");
+                    ctx.request_repaint();
+                }
+            }
+        }
         if let Some(hit) = shell_hit {
             self.apply_shell_hit(&ctx, hit);
         }
@@ -825,16 +1023,19 @@ impl eframe::App for ShellApp {
         }
     }
 
-    /// eframe 在 GL 上下文销毁**之前**调用：先移除托盘图标（原版 `tray?.destroy()`
-    /// → `app.exit()` 的顺序），再显式销毁 Skia 会话。
+    /// eframe 在 GL 上下文销毁**之前**调用：保存窗口状态 → 移除托盘图标
+    /// （原版 `before-quit` 的 `tray?.destroy()` → `app.exit()` 顺序），再显式
+    /// 销毁 Skia 会话。
     ///
-    /// 正常退出时 `save_required_state` 已把托盘移除（幂等）；这里再置空一次兜底
-    /// （例如直接走 `run_native` 返回路径）。
+    /// 正常退出时 `save_required_state` 已执行过（幂等）；这里兜底「直接走
+    /// `run_native` 返回路径 / 系统关机」等未经过关闭策略的退出。
     ///
     /// Ganesh 释放纹理要调用 GL，`DirectContext` 必须先于 WGL 上下文析构，
     /// 否则进程会在退出时挂死（见 `docs/skia-canvas-report.md` §1.2 要点 5）。
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.save_required_state();
         self.tray = None;
+        too_desktop_egui::runtime_settings::shutdown_voice();
         self.skia.shutdown();
     }
 }
@@ -875,6 +1076,33 @@ fn main() -> eframe::Result<()> {
             }
         }
     }
+
+    // 单实例：只有交互模式需要；一次性/验收模式（--screenshot / --skia-* /
+    // --media-* / --overlay-demo / --events-demo / --list-screens …）豁免，允许并发。
+    // guard 必须活到进程退出（Drop 关闭互斥体句柄），因此绑定在 main 作用域。
+    let _single_instance = if window::should_enforce_single_instance(&args) {
+        match window::acquire_single_instance() {
+            window::AcquireOutcome::Primary(guard) => Some(guard),
+            window::AcquireOutcome::AlreadyRunning { window: hwnd } => {
+                match hwnd {
+                    Some(hwnd) => eprintln!(
+                        "[single-instance] 已有实例在运行，已激活窗口 hwnd=0x{hwnd:x}；第二个实例退出（退出码 0）"
+                    ),
+                    None => eprintln!(
+                        "[single-instance] 已有实例在运行（未找到可激活窗口）；第二个实例退出（退出码 0）"
+                    ),
+                }
+                return Ok(());
+            }
+            window::AcquireOutcome::Unavailable(error) => {
+                eprintln!("[single-instance] 单实例互斥体不可用，本次不限制多开: {error}");
+                None
+            }
+        }
+    } else {
+        eprintln!("[single-instance] 一次性/验收模式：跳过单实例锁");
+        None
+    };
 
     // P4b：透明覆盖层演示（winit 第二窗口，不进入 eframe 主循环）。
     if let Some(path) = &cli.overlay_demo {
@@ -1087,6 +1315,62 @@ fn main() -> eframe::Result<()> {
         }
     }
 
+    // 窗口生命周期（仅交互模式；--screenshot 是一次性采集，不读写窗口状态）。
+    let interactive = cli.screenshot.is_none();
+    let screen_layout = if interactive {
+        window::current_screens()
+    } else {
+        window::ScreenLayout::default()
+    };
+    let store = if interactive {
+        match Store::open(too_desktop_egui::logic::models::data_dir()) {
+            Ok(store) => Some(store),
+            Err(error) => {
+                eprintln!("[window] Store 打开失败，窗口状态不持久化: {error}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let restore_plan = match &store {
+        Some(store) => match window::load_bounds(store) {
+            Ok(saved) => {
+                window::resolve_restore(saved, &screen_layout, window::DEFAULT_WINDOW_SIZE)
+            }
+            Err(error) => {
+                eprintln!("[window] 读取窗口状态失败（按无状态启动）: {error}");
+                None
+            }
+        },
+        None => None,
+    };
+    if let Some(plan) = restore_plan {
+        match plan {
+            window::RestorePlan::Restore(bounds) => {
+                eprintln!("[window] 恢复上次窗口外框: {}", bounds.summary());
+            }
+            window::RestorePlan::CenterOnPrimary { bounds, reason } => {
+                eprintln!(
+                    "[window] {}，回退主屏居中: {}",
+                    reason.as_str(),
+                    bounds.summary()
+                );
+            }
+        }
+    }
+    if interactive {
+        eprintln!(
+            "[window] 显示器工作区 {} 块；窗口状态 {}",
+            screen_layout.monitors.len(),
+            if store.is_some() {
+                "落盘 Store"
+            } else {
+                "不落盘（Store 不可用）"
+            }
+        );
+    }
+
     // 屏幕解析
     let current = match &cli.screen {
         Some(id) => match screens::find_screen(id) {
@@ -1139,8 +1423,10 @@ fn main() -> eframe::Result<()> {
             mem_profile::log("theme applied (visuals only; fonts deferred)");
             let mut status = format!("主题「{theme_name}」已应用；字体按需加载");
             if screenshot.is_none() {
-                status.push_str(" · F1 开发面板 · Esc 关闭窗口");
-                eprintln!("[shell] 交互模式：侧栏切屏已启用；Esc 关闭窗口，F1 打开/收起开发面板。");
+                status.push_str(" · F1 开发面板 · Esc 关闭窗口（托盘可用时隐藏到托盘）");
+                eprintln!(
+                    "[shell] 交互模式：侧栏切屏已启用；Esc/Alt+F4/顶栏关闭键在托盘可用时隐藏到托盘，F1 打开/收起开发面板。"
+                );
             }
             // 窗口/任务栏最终图标：Windows 从 exe 内嵌 TooDesktop.ico 按系统尺寸取帧，
             // 与 Electron 的 icon 加载路径一致；失败时保留 with_icon 的 PNG 图标。
@@ -1163,6 +1449,13 @@ fn main() -> eframe::Result<()> {
                 tray: None,
                 tray_pending: screenshot.is_none(),
                 tray_check_at: None,
+                // 托盘尚未创建前视为不可用：此刻关窗直接退出，避免藏进不存在的托盘。
+                tray_health: window::TrayAvailability::Missing,
+                store,
+                restore_plan,
+                restore_applied: false,
+                bounds_tracker: window::BoundsTracker::default(),
+                quitting: false,
                 exit_state_saved: false,
             }))
         }),

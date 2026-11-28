@@ -20,9 +20,14 @@
 //! - 权限三选按钮：本地模式下后两项 `disabled`（整元素 `opacity:.38` → 用 Skia
 //!   `saveLayer` 组透明度复刻；Chromium 在这种层里会关掉 LCD 亚像素，Skia 默认同样处理）。
 
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
 use egui::Color32;
 
 use crate::logic::runtime::{Permission, RuntimeScreenData, Way};
+use crate::logic::voice::{self, EnginePhase, ListenOptions, VoiceClient, VoiceHealth, VoicePaths};
 use crate::pixels::{baseline, rect_px, snap, HAIR};
 use crate::skia_painter::fonts::Weight;
 use crate::skia_painter::painter::{Corners, Painter, RectF};
@@ -134,6 +139,30 @@ pub const T_PERM_FULL: &str = "放手做";
 pub const T_PERM_FULL_HINT: &str = "按你的话直接去做，不再询问";
 /// 本地模式提示。
 pub const T_LOCAL_ONLY: &str = "本地模式仅支持对话；操作电脑需使用自定义在线。";
+
+// 语音与设备面板（点击设置导航第二项「语音与设备」后才绘制；空闲态不画任何像素）。
+/// 面板标题。
+pub const T_VOICE_PANEL: &str = "语音与设备";
+/// 面板关闭按钮。
+pub const T_VOICE_CLOSE: &str = "关闭";
+/// 唤醒词开关标题。
+pub const T_VOICE_WAKE: &str = "唤醒词";
+/// 唤醒词开关说明。
+pub const T_VOICE_WAKE_HINT: &str = "开启后先说唤醒词，TA 才开始听";
+/// 开始监听。
+pub const T_VOICE_START: &str = "开始监听";
+/// 停止监听。
+pub const T_VOICE_STOP: &str = "停止监听";
+/// 朗读测试。
+pub const T_VOICE_TEST: &str = "朗读测试";
+/// 打断。
+pub const T_VOICE_INTERRUPT: &str = "打断";
+/// 最近事件前缀。
+pub const T_VOICE_EVENT: &str = "最近事件：";
+/// 没有事件。
+pub const T_VOICE_NO_EVENT: &str = "暂无";
+/// 面板底部说明（降级不阻塞主流程）。
+pub const T_VOICE_DEGRADE: &str = "引擎或模型缺失时，文字聊天照常可用。";
 
 /// 本屏用到的全部图标（测试保证 `assets/icons.json` 里存在且可被 Skia 解析）。
 pub const ICONS_USED: &[&str] = &[
@@ -280,18 +309,641 @@ pub fn refresh_data() {
     *lock_data() = RuntimeScreenData::load();
 }
 
+// ---------------------------------------------------------------------------
+// 语音与设备（P8 接线：真实引擎状态/开关/最近事件）
+// ---------------------------------------------------------------------------
+//
+// 只点「语音与设备」导航后才出现一张卡；空闲态 `VOICE.open == false`，`draw()` 不画
+// 任何新像素，12 屏参考图逐字节不变。面板数据来自 `logic::voice` 的真实状态；模型/
+// 引擎缺失时只显示降级文案与入口，不启动进程、不阻塞文字聊天。
+
+/// 语音面板的实时 UI 状态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoicePanel {
+    /// 是否展开（点导航第二项后为 true）。
+    pub open: bool,
+    /// 唤醒词开关（`listen` 的 `wake`；当前只保存在本次运行内）。
+    pub use_wake: bool,
+    /// 后台启动/停止中。
+    pub busy: bool,
+    /// 引擎+模型健康状态（只读文件系统）。
+    pub health: VoiceHealth,
+    /// 引擎阶段。
+    pub engine: EnginePhase,
+    /// 是否正在监听。
+    pub listening: bool,
+    /// 麦克风名称。
+    pub device: Option<String>,
+    /// 最近事件的一行中文。
+    pub last_event: Option<String>,
+    /// 最近错误（启动失败/引擎故障）。
+    pub error: Option<String>,
+}
+
+impl Default for VoicePanel {
+    fn default() -> Self {
+        Self {
+            open: false,
+            use_wake: true,
+            busy: false,
+            health: VoiceHealth::unavailable(PathBuf::new()),
+            engine: EnginePhase::Missing,
+            listening: false,
+            device: None,
+            last_event: None,
+            error: None,
+        }
+    }
+}
+
+fn voice_state() -> &'static Mutex<VoicePanel> {
+    static STATE: OnceLock<Mutex<VoicePanel>> = OnceLock::new();
+    STATE.get_or_init(|| Mutex::new(VoicePanel::default()))
+}
+
+fn lock_voice() -> std::sync::MutexGuard<'static, VoicePanel> {
+    voice_state()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
+fn voice_client() -> &'static Mutex<Option<Arc<VoiceClient>>> {
+    static CLIENT: OnceLock<Mutex<Option<Arc<VoiceClient>>>> = OnceLock::new();
+    CLIENT.get_or_init(|| Mutex::new(None))
+}
+
+/// 当前语音面板状态（诊断/测试）。
+pub fn current_voice_panel() -> VoicePanel {
+    lock_voice().clone()
+}
+
+/// 应用退出：停掉真实引擎（Job Object 也会在进程结束时级联，但先给引擎 3 s 收尾）。
+pub fn shutdown_voice() {
+    let client = voice_client().lock().ok().and_then(|mut slot| slot.take());
+    if let Some(client) = client {
+        client.stop();
+    }
+}
+
+/// 把正在运行的客户端状态同步进面板（不启动/不阻塞）。
+fn sync_from_client() {
+    let snapshot = voice_client()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|client| client.snapshot()));
+    let Some(status) = snapshot else {
+        return;
+    };
+    let mut panel = lock_voice();
+    panel.engine = status.phase;
+    panel.listening = status.listening;
+    panel.device = status.device;
+    if let Some(event) = status.last_event {
+        panel.last_event = Some(truncate_text(&event.display_text(), 56));
+    }
+    if status.phase == EnginePhase::Faulted {
+        if let Some(error) = status.last_error {
+            panel.error = Some(error);
+        }
+    }
+}
+
+/// 只读探测引擎/模型（`VoicePaths::health` 不 spawn、不建目录）。
+fn refresh_voice_health() {
+    let health = VoicePaths::discover().health();
+    let client_phase = voice_client()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|client| client.snapshot().phase));
+    let mut panel = lock_voice();
+    panel.health = health.clone();
+    panel.engine = client_phase.unwrap_or(if health.engine_ready() {
+        EnginePhase::Stopped
+    } else {
+        EnginePhase::Missing
+    });
+    if !health.engine_ready() || !health.models_ready() {
+        panel.listening = false;
+    }
+}
+
+fn ensure_voice_client(paths: &VoicePaths) -> Arc<VoiceClient> {
+    let mut slot = voice_client()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    if let Some(client) = slot.as_ref() {
+        if client.paths().exe == paths.exe {
+            return Arc::clone(client);
+        }
+        // 覆盖路径变了（测试/排障）：先停掉旧引擎再换。
+        client.stop();
+    }
+    let client = Arc::new(VoiceClient::new(paths.clone()));
+    *slot = Some(Arc::clone(&client));
+    client
+}
+
+fn truncate_text(text: &str, limit: usize) -> String {
+    let mut truncated: String = text.chars().take(limit).collect();
+    if text.chars().count() > limit {
+        truncated.push('…');
+    }
+    truncated
+}
+
+/// 开始监听：后台启动引擎 + `listen`，不阻塞 UI。
+fn start_voice(ctx: egui::Context) {
+    let (use_wake, health) = {
+        let mut panel = lock_voice();
+        if panel.busy {
+            return;
+        }
+        panel.health = VoicePaths::discover().health();
+        panel.busy = true;
+        panel.error = None;
+        (panel.use_wake, panel.health.clone())
+    };
+    if !health.can_start() {
+        let mut panel = lock_voice();
+        panel.busy = false;
+        panel.error = Some(format!("{}：{}", health.status_text(), health.hint()));
+        drop(panel);
+        ctx.request_repaint();
+        return;
+    }
+    ctx.request_repaint();
+    std::thread::spawn(move || {
+        let paths = VoicePaths::discover();
+        let client = ensure_voice_client(&paths);
+        let result = client.start().and_then(|_| {
+            client.start_listening(&ListenOptions {
+                wake: use_wake,
+                ..ListenOptions::default()
+            })
+        });
+        {
+            let mut panel = lock_voice();
+            panel.busy = false;
+            match result {
+                Ok(result) => {
+                    panel.engine = EnginePhase::Ready;
+                    panel.listening = true;
+                    panel.device = result.device;
+                    panel.error = None;
+                }
+                Err(error) => {
+                    panel.engine = client.snapshot().phase;
+                    panel.error = Some(error.message);
+                }
+            }
+        }
+        ctx.request_repaint();
+    });
+}
+
+/// 停止监听（引擎进程保留，方便再次开始）。
+fn stop_voice(ctx: egui::Context) {
+    let client = voice_client()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(Arc::clone));
+    let Some(client) = client else {
+        lock_voice().listening = false;
+        ctx.request_repaint();
+        return;
+    };
+    if client.snapshot().phase != EnginePhase::Ready {
+        lock_voice().listening = false;
+        ctx.request_repaint();
+        return;
+    }
+    std::thread::spawn(move || {
+        let result = client.stop_listening();
+        {
+            let mut panel = lock_voice();
+            panel.listening = false;
+            if let Err(error) = result {
+                panel.error = Some(error.message);
+            }
+        }
+        ctx.request_repaint();
+    });
+}
+
+/// 唤醒词开关：记住选择；正在监听时重启一次 `listen` 让引擎生效。
+fn toggle_voice_wake(ctx: egui::Context) {
+    let (use_wake, listening) = {
+        let mut panel = lock_voice();
+        panel.use_wake = !panel.use_wake;
+        (panel.use_wake, panel.listening)
+    };
+    if !listening {
+        ctx.request_repaint();
+        return;
+    }
+    let client = voice_client()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(Arc::clone));
+    let Some(client) = client else {
+        ctx.request_repaint();
+        return;
+    };
+    std::thread::spawn(move || {
+        let result = client.stop_listening().and_then(|_| {
+            client.start_listening(&ListenOptions {
+                wake: use_wake,
+                ..ListenOptions::default()
+            })
+        });
+        {
+            let mut panel = lock_voice();
+            match result {
+                Ok(result) => {
+                    panel.listening = true;
+                    panel.device = result.device;
+                    panel.error = None;
+                }
+                Err(error) => panel.error = Some(error.message),
+            }
+        }
+        ctx.request_repaint();
+    });
+}
+
+/// 朗读测试：走真实 `synthesize`（与聊天里调用同一条指令）。
+fn synthesize_voice(ctx: egui::Context) {
+    let can_start = lock_voice().health.can_start();
+    if !can_start {
+        ctx.request_repaint();
+        return;
+    }
+    std::thread::spawn(move || {
+        let paths = VoicePaths::discover();
+        let client = ensure_voice_client(&paths);
+        let result = client
+            .start()
+            .and_then(|_| client.synthesize("你好，我是图零零。"));
+        {
+            let mut panel = lock_voice();
+            match result {
+                Ok(speech) => {
+                    panel.last_event = Some(format!("朗读测试：已生成语音 {}", speech.id));
+                    panel.error = None;
+                }
+                Err(error) => panel.error = Some(error.message),
+            }
+        }
+        ctx.request_repaint();
+    });
+}
+
+/// 打断当前语音（停止监听并恢复麦克风）。
+fn interrupt_voice(ctx: egui::Context) {
+    let client = voice_client()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(Arc::clone));
+    let Some(client) = client else {
+        return;
+    };
+    if client.snapshot().phase != EnginePhase::Ready {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _ = client.interrupt();
+        lock_voice().listening = false;
+        ctx.request_repaint();
+    });
+}
+
+// 面板几何（与 `draw_voice_panel` / `interact` 共用）。
+const VOICE_TOP: f32 = 702.0;
+const VOICE_H: f32 = 240.0;
+const VOICE_BUTTON_Y: f32 = VOICE_TOP + 126.0;
+const VOICE_NAV_HIT: (f32, f32, f32, f32) = (NAV_X, NAV_Y0 + NAV_STEP, NAV_W, NAV_H);
+const VOICE_CLOSE_HIT: (f32, f32, f32, f32) =
+    (CONTENT_X + 760.0 - 62.0, VOICE_TOP + 10.0, 52.0, 30.0);
+const VOICE_WAKE_HIT: (f32, f32, f32, f32) = (1152.0, VOICE_TOP + 84.0, 60.0, 36.0);
+const VOICE_START_HIT: (f32, f32, f32, f32) = (INNER_X, VOICE_BUTTON_Y, 112.0, 32.0);
+const VOICE_TEST_HIT: (f32, f32, f32, f32) = (INNER_X + 124.0, VOICE_BUTTON_Y, 112.0, 32.0);
+const VOICE_INTERRUPT_HIT: (f32, f32, f32, f32) = (INNER_X + 248.0, VOICE_BUTTON_Y, 84.0, 32.0);
+const VOICE_LINK_HIT: (f32, f32, f32, f32) =
+    (CONTENT_X + 760.0 - 166.0, VOICE_TOP + 56.0, 152.0, 30.0);
+
+/// 设置屏交互（只在交互模式调用；截图模式没有点击事件）。
+///
+/// 点设置导航第二项「语音与设备」展开/收起语音面板；面板里的开关、监听、朗读、
+/// 打断都走真实引擎。返回 `Some("settings-models")` 表示用户点了「去设置 → 模型」。
+pub fn interact(ui: &mut egui::Ui, screen_id: &str) -> Option<&'static str> {
+    if screen_id != "settings-runtime" {
+        return None;
+    }
+    sync_from_client();
+    let origin = ui.ctx().content_rect().min;
+    let clicked = |ui: &mut egui::Ui, geom: (f32, f32, f32, f32), id: &'static str| -> bool {
+        let rect = egui::Rect::from_min_size(
+            origin + egui::vec2(geom.0, geom.1),
+            egui::vec2(geom.2, geom.3),
+        );
+        ui.interact(rect, ui.scope_id().with(id), egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+    };
+    let mut target = None;
+
+    if clicked(ui, VOICE_NAV_HIT, "settings-runtime-voice-nav") {
+        let opening = {
+            let mut panel = lock_voice();
+            panel.open = !panel.open;
+            panel.open
+        };
+        if opening {
+            refresh_voice_health();
+        }
+        ui.ctx().request_repaint();
+    }
+    let open = lock_voice().open;
+    if !open {
+        return target;
+    }
+
+    if clicked(ui, VOICE_CLOSE_HIT, "settings-runtime-voice-close") {
+        lock_voice().open = false;
+        ui.ctx().request_repaint();
+        return target;
+    }
+    if clicked(ui, VOICE_WAKE_HIT, "settings-runtime-voice-wake") {
+        toggle_voice_wake(ui.ctx().clone());
+    }
+    if clicked(ui, VOICE_START_HIT, "settings-runtime-voice-start") {
+        if lock_voice().listening {
+            stop_voice(ui.ctx().clone());
+        } else {
+            start_voice(ui.ctx().clone());
+        }
+    }
+    if clicked(ui, VOICE_TEST_HIT, "settings-runtime-voice-test") {
+        synthesize_voice(ui.ctx().clone());
+    }
+    if clicked(ui, VOICE_INTERRUPT_HIT, "settings-runtime-voice-interrupt") {
+        interrupt_voice(ui.ctx().clone());
+    }
+    if !lock_voice().health.models_ready()
+        && clicked(ui, VOICE_LINK_HIT, "settings-runtime-voice-models")
+    {
+        target = Some("settings-models");
+    }
+    // 事件/状态由后台线程推进；面板打开时定时刷新。
+    ui.ctx().request_repaint_after(Duration::from_millis(250));
+    target
+}
+
+/// 语音面板的引擎状态行（缺失时直接是降级文案）。
+fn voice_engine_line(panel: &VoicePanel) -> String {
+    if !panel.health.engine_ready() {
+        return voice::MSG_ENGINE_MISSING.to_string();
+    }
+    let state = match panel.engine {
+        EnginePhase::Ready => "运行中",
+        EnginePhase::Starting => "启动中…",
+        EnginePhase::Faulted => "出错",
+        EnginePhase::Missing => "未安装",
+        EnginePhase::Stopped => "未启动",
+    };
+    format!("语音引擎：{state}")
+}
+
+/// 语音面板的模型状态行。
+fn voice_models_line(panel: &VoicePanel) -> String {
+    if panel.health.models_ready() {
+        return "语音模型：已就绪".to_string();
+    }
+    let detail = panel
+        .health
+        .missing_models
+        .iter()
+        .map(|part| part.label())
+        .collect::<Vec<_>>()
+        .join("、");
+    truncate_text(&format!("{}：{}", voice::MSG_MODELS_MISSING, detail), 40)
+}
+
+/// 画语音面板（只在展开时调用；不展开时这条路径完全不执行）。
+fn draw_voice_panel(p: &mut Painter, panel: &VoicePanel) {
+    let card_rect = rect(CONTENT_X, VOICE_TOP, CONTENT_X + 760.0, VOICE_TOP + VOICE_H);
+    card(p, card_rect, Corners::all(16.0), HAIR, c::LINE, c::PANEL);
+    p.text(
+        INNER_X,
+        baseline(VOICE_TOP + 18.0, 22.5, 15.0),
+        T_VOICE_PANEL,
+        15.0,
+        Weight::SemiBold,
+        c::TEXT,
+    );
+    p.text_right(
+        CONTENT_X + 760.0 - 14.0,
+        baseline(VOICE_TOP + 20.0, 18.0, 12.0),
+        T_VOICE_CLOSE,
+        12.0,
+        Weight::Regular,
+        c::TEXT_MUTED,
+    );
+
+    let dot = if !panel.health.engine_ready() || !panel.health.models_ready() {
+        c::WARNING
+    } else if panel.engine == EnginePhase::Ready {
+        c::PINK
+    } else {
+        c::TEXT_MUTED
+    };
+    p.fill_circle(INNER_X + 5.0, VOICE_TOP + 50.0, 3.5, dot);
+    p.text(
+        INNER_X + 16.0,
+        baseline(VOICE_TOP + 41.0, 21.0, 14.0),
+        &voice_engine_line(panel),
+        14.0,
+        Weight::SemiBold,
+        c::TEXT,
+    );
+    p.text(
+        INNER_X + 16.0,
+        baseline(VOICE_TOP + 65.0, 18.0, 12.0),
+        &voice_models_line(panel),
+        12.0,
+        Weight::Regular,
+        if panel.health.models_ready() {
+            c::TEXT_MUTED
+        } else {
+            c::WARNING
+        },
+    );
+    if !panel.health.engine_ready() {
+        p.text_right(
+            CONTENT_X + 760.0 - 14.0,
+            baseline(VOICE_TOP + 65.0, 18.0, 12.0),
+            voice::MSG_ENGINE_HINT,
+            12.0,
+            Weight::Regular,
+            c::TEXT_FAINT,
+        );
+    } else if !panel.health.models_ready() {
+        p.text_right(
+            CONTENT_X + 760.0 - 14.0,
+            baseline(VOICE_TOP + 65.0, 18.0, 12.0),
+            voice::MSG_MODELS_HINT,
+            12.0,
+            Weight::Regular,
+            c::ACCENT_TEXT,
+        );
+    }
+
+    // 唤醒词开关。
+    p.text(
+        INNER_X,
+        baseline(VOICE_TOP + 87.0, 21.0, 14.0),
+        T_VOICE_WAKE,
+        14.0,
+        Weight::Medium,
+        c::TEXT,
+    );
+    p.text(
+        INNER_X,
+        baseline(VOICE_TOP + 105.0, 18.0, 12.0),
+        T_VOICE_WAKE_HINT,
+        12.0,
+        Weight::Regular,
+        c::TEXT_MUTED,
+    );
+    let switch = rect(1152.0, VOICE_TOP + 92.0, 1212.0, VOICE_TOP + 116.0);
+    let on = panel.use_wake;
+    p.fill_rrect(
+        switch,
+        Corners::all(12.0),
+        if on { c::ACCENT_LINE } else { c::LINE_STRONG },
+    );
+    p.fill_circle(
+        if on { 1202.0 } else { 1162.0 },
+        VOICE_TOP + 104.0,
+        8.0,
+        if on { c::TEXT } else { c::TEXT_FAINT },
+    );
+
+    // 三个按钮：开始/停止、朗读测试、打断。
+    let enabled = panel.health.can_start() && !panel.busy;
+    let start_label = if panel.listening {
+        T_VOICE_STOP
+    } else {
+        T_VOICE_START
+    };
+    voice_button(
+        p,
+        VOICE_START_HIT,
+        start_label,
+        enabled,
+        true,
+        c::ACCENT_TEXT,
+    );
+    voice_button(p, VOICE_TEST_HIT, T_VOICE_TEST, enabled, false, c::TEXT);
+    voice_button(
+        p,
+        VOICE_INTERRUPT_HIT,
+        T_VOICE_INTERRUPT,
+        panel.listening,
+        false,
+        c::TEXT,
+    );
+
+    if let Some(error) = panel.error.as_deref() {
+        p.text(
+            INNER_X,
+            baseline(VOICE_TOP + 166.0, 18.0, 12.0),
+            &truncate_text(error, 64),
+            12.0,
+            Weight::Regular,
+            c::WARNING,
+        );
+    }
+    p.text(
+        INNER_X,
+        baseline(VOICE_TOP + 188.0, 18.0, 12.0),
+        &format!(
+            "{T_VOICE_EVENT}{}",
+            panel.last_event.as_deref().unwrap_or(T_VOICE_NO_EVENT)
+        ),
+        12.0,
+        Weight::Regular,
+        c::TEXT_MUTED,
+    );
+    p.text(
+        INNER_X,
+        baseline(VOICE_TOP + 210.0, 18.0, 12.0),
+        T_VOICE_DEGRADE,
+        12.0,
+        Weight::Regular,
+        c::TEXT_FAINT,
+    );
+}
+
+/// 面板按钮（描边矩形 + 居中文本；禁用时只画灰边灰字）。
+fn voice_button(
+    p: &mut Painter,
+    geom: (f32, f32, f32, f32),
+    label: &str,
+    enabled: bool,
+    primary: bool,
+    color: Color32,
+) {
+    let button = rect(geom.0, geom.1, geom.0 + geom.2, geom.1 + geom.3);
+    if enabled {
+        if primary {
+            p.fill_rrect(button, Corners::all(8.0), c::ACCENT_WASH);
+        } else {
+            p.fill_rrect(button, Corners::all(8.0), c::FIELD);
+        }
+        p.stroke_rrect(
+            button,
+            Corners::all(8.0),
+            HAIR,
+            if primary {
+                c::ACCENT_LINE
+            } else {
+                c::LINE_STRONG
+            },
+        );
+    } else {
+        p.stroke_rrect(button, Corners::all(8.0), HAIR, c::LINE);
+    }
+    p.text_centered(
+        geom.0 + geom.2 / 2.0,
+        baseline(geom.1 + 7.0, 18.0, 12.0),
+        label,
+        12.0,
+        Weight::Regular,
+        if enabled { color } else { c::TEXT_FAINT },
+    );
+}
+
 /// 渲染「设置 → 运行方式」整屏（1600×1000 CSS 点 → 2000×1250 设备像素）。
 ///
 /// 数据来自真实设置（只读）；布局与像素和参考快照完全同一条绘制代码。
 /// 由 `skia_painter::live::SkiaHost` 在 eframe 的 `PaintCallback` 里调用；
 /// 离屏验收入口是 `too-desktop-egui --skia-screen <out.png> --screen settings-runtime`。
 pub fn draw(p: &mut Painter) {
+    sync_from_client();
     let data = current_data();
-    draw_with(p, &data);
+    let panel = lock_voice().clone();
+    draw_with_voice(p, &data, &panel);
 }
 
 /// 用给定数据绘制整屏（真实数据与测试夹具共用，保证像素路径唯一）。
+///
+/// 不读全局语音状态：测试/离屏验收入口始终是空闲态（与改动前逐字节一致）。
 pub fn draw_with(p: &mut Painter, data: &RuntimeScreenData) {
+    draw_with_voice(p, data, &VoicePanel::default());
+}
+
+fn draw_with_voice(p: &mut Painter, data: &RuntimeScreenData, panel: &VoicePanel) {
     // ---- 背景 ----
     p.fill_rect(rect(0.0, 0.0, 1600.0, 1000.0), c::CANVAS);
     p.fill_rect(rect(0.0, 0.0, 1600.0, 44.0), c::SHELL);
@@ -306,6 +958,11 @@ pub fn draw_with(p: &mut Painter, data: &RuntimeScreenData) {
     draw_sidebar(p);
     draw_settings_nav(p);
     draw_content(p, data);
+
+    // 语音面板只在用户点开后才画；空闲态不产生任何像素。
+    if panel.open {
+        draw_voice_panel(p, panel);
+    }
 }
 
 /// 顶栏：wordmark + 面包屑 + 右侧工具组（与「设置 → 模型」同壳）。
@@ -707,6 +1364,7 @@ fn draw_content(p: &mut Painter, data: &RuntimeScreenData) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn palette_matches_theme_json() {
@@ -909,6 +1567,193 @@ mod tests {
             render_rgba(&data),
             render_rgba(&RuntimeScreenData::reference())
         );
+    }
+
+    /// 语音面板的 CPU 光栅渲染（测试夹具；与真实 `draw()` 共用同一绘制函数）。
+    fn render_rgba_panel(data: &RuntimeScreenData, panel: &VoicePanel) -> Vec<u8> {
+        let mut surface = skia_safe::surfaces::raster_n32_premul((2000, 1250)).expect("CPU 画布");
+        {
+            let canvas = surface.canvas();
+            let mut p = Painter::new(canvas, 1.25);
+            draw_with_voice(&mut p, data, panel);
+        }
+        let img = surface.image_snapshot();
+        let (w, h) = (img.width(), img.height());
+        let mut pix = vec![0u8; (w * h * 4) as usize];
+        let info = skia_safe::ImageInfo::new(
+            (w, h),
+            skia_safe::ColorType::RGBA8888,
+            skia_safe::AlphaType::Premul,
+            None,
+        );
+        assert!(img.read_pixels(
+            &info,
+            &mut pix,
+            (w * 4) as usize,
+            (0, 0),
+            skia_safe::image::CachingHint::Allow,
+        ));
+        pix
+    }
+
+    fn pixel_diff(left: &[u8], right: &[u8]) -> usize {
+        left.iter().zip(right).filter(|(a, b)| a != b).count()
+    }
+
+    #[test]
+    fn voice_texts_are_verbatim_degradation_wording() {
+        assert_eq!(T_VOICE_PANEL, "语音与设备");
+        assert_eq!(T_VOICE_WAKE, "唤醒词");
+        assert_eq!(T_VOICE_START, "开始监听");
+        assert_eq!(T_VOICE_STOP, "停止监听");
+        assert_eq!(T_VOICE_TEST, "朗读测试");
+        assert_eq!(T_VOICE_INTERRUPT, "打断");
+        assert_eq!(T_VOICE_EVENT, "最近事件：");
+        assert_eq!(voice::MSG_ENGINE_MISSING, "语音引擎未安装");
+        assert_eq!(voice::MSG_MODELS_MISSING, "语音模型未下载");
+        assert_eq!(voice::MSG_MODELS_HINT, "去「设置 → 模型」下载");
+    }
+
+    #[test]
+    fn voice_panel_is_invisible_until_opened() {
+        let reference = RuntimeScreenData::reference();
+        let closed = render_rgba(&reference);
+        let explicit_closed = render_rgba_panel(&reference, &VoicePanel::default());
+        assert_eq!(closed, explicit_closed, "空闲态打开/关闭必须同一条像素路径");
+
+        let opened = VoicePanel {
+            open: true,
+            health: VoiceHealth::unavailable(PathBuf::from("C:/missing-models")),
+            ..VoicePanel::default()
+        };
+        let diff = pixel_diff(&closed, &render_rgba_panel(&reference, &opened));
+        assert!(diff > 1_000, "展开语音面板应画出可见卡片，实际差异 {diff}");
+    }
+
+    #[test]
+    fn voice_panel_states_draw_without_panicking() {
+        let reference = RuntimeScreenData::reference();
+        let base = render_rgba(&reference);
+        let mut states = Vec::new();
+        states.push(VoicePanel {
+            open: true,
+            ..VoicePanel::default()
+        });
+        states.push(VoicePanel {
+            open: true,
+            health: VoiceHealth {
+                engine: Some(PathBuf::from("C:/app/too-voice.exe")),
+                missing_models: vec![
+                    voice::VoiceModelPart::Asr,
+                    voice::VoiceModelPart::Wake,
+                    voice::VoiceModelPart::Tts,
+                ],
+                models_root: PathBuf::from("C:/data/models"),
+            },
+            engine: EnginePhase::Stopped,
+            ..VoicePanel::default()
+        });
+        states.push(VoicePanel {
+            open: true,
+            use_wake: false,
+            busy: false,
+            health: VoiceHealth {
+                engine: Some(PathBuf::from("C:/app/too-voice.exe")),
+                missing_models: Vec::new(),
+                models_root: PathBuf::from("C:/data/models"),
+            },
+            engine: EnginePhase::Ready,
+            listening: true,
+            device: Some("麦克风 (USB)".into()),
+            last_event: Some("听到唤醒词「图零零」".into()),
+            error: None,
+        });
+        states.push(VoicePanel {
+            open: true,
+            health: VoiceHealth::unavailable(PathBuf::from("C:/missing-models")),
+            engine: EnginePhase::Faulted,
+            error: Some("本地语音组件已停止（3）".into()),
+            ..VoicePanel::default()
+        });
+        for (index, state) in states.iter().enumerate() {
+            let rendered = render_rgba_panel(&reference, state);
+            assert_eq!(rendered.len(), base.len(), "状态 {index} 画布尺寸");
+            assert!(
+                pixel_diff(&base, &rendered) > 1_000,
+                "状态 {index} 应画出面板"
+            );
+        }
+    }
+
+    /// 视觉验收：把展开态落盘成 PNG（默认不跑；手动 `--ignored` 检查排版）。
+    #[test]
+    #[ignore = "把语音面板展开态写成 PNG，供人工检查排版"]
+    fn render_voice_panel_snapshot() {
+        let reference = RuntimeScreenData::reference();
+        let missing = VoicePanel {
+            open: true,
+            health: VoiceHealth {
+                engine: Some(PathBuf::from("C:/app/resources/voice-engine/too-voice.exe")),
+                missing_models: vec![voice::VoiceModelPart::Asr, voice::VoiceModelPart::Tts],
+                models_root: PathBuf::from("C:/data/models"),
+            },
+            engine: EnginePhase::Stopped,
+            last_event: Some("等待唤醒".into()),
+            ..VoicePanel::default()
+        };
+        let ready = VoicePanel {
+            open: true,
+            use_wake: true,
+            health: VoiceHealth {
+                engine: Some(PathBuf::from("C:/app/resources/voice-engine/too-voice.exe")),
+                missing_models: Vec::new(),
+                models_root: PathBuf::from("C:/data/models"),
+            },
+            engine: EnginePhase::Ready,
+            listening: true,
+            device: Some("麦克风 (USB Audio)".into()),
+            last_event: Some("识别：今天天气怎么样？".into()),
+            ..VoicePanel::default()
+        };
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("out");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, panel) in [
+            ("voice-panel-missing.png", &missing),
+            ("voice-panel-ready.png", &ready),
+        ] {
+            let pixels = render_rgba_panel(&reference, panel);
+            let image = image::RgbaImage::from_raw(2000, 1250, pixels).expect("RGBA 尺寸");
+            let path = dir.join(name);
+            image.save(&path).expect("写 PNG");
+            eprintln!("语音面板快照 → {}", path.display());
+        }
+    }
+
+    #[test]
+    fn voice_panel_lines_match_health_and_phase() {
+        let mut panel = VoicePanel::default();
+        assert_eq!(voice_engine_line(&panel), "语音引擎未安装");
+        assert!(voice_models_line(&panel).starts_with("语音模型未下载："));
+
+        panel.health = VoiceHealth {
+            engine: Some(PathBuf::from("C:/app/too-voice.exe")),
+            missing_models: Vec::new(),
+            models_root: PathBuf::from("C:/data/models"),
+        };
+        panel.engine = EnginePhase::Stopped;
+        assert_eq!(voice_engine_line(&panel), "语音引擎：未启动");
+        assert_eq!(voice_models_line(&panel), "语音模型：已就绪");
+
+        panel.engine = EnginePhase::Ready;
+        assert_eq!(voice_engine_line(&panel), "语音引擎：运行中");
+        panel.engine = EnginePhase::Faulted;
+        assert_eq!(voice_engine_line(&panel), "语音引擎：出错");
+    }
+
+    #[test]
+    fn truncate_text_keeps_room_for_ellipsis() {
+        assert_eq!(truncate_text("短", 4), "短");
+        assert_eq!(truncate_text("一二三四五", 4), "一二三四…");
     }
 
     /// 数据接线生效：在线 + 放手做会改变选中卡/权限卡的绘制（像素差异 > 0）。

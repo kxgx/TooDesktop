@@ -15,8 +15,9 @@
 //!   `store.ts:55-63` 生成两套列表（内置演出目录属 P4/P6，`characterAssetIds` 先为空）。
 //! - **受控写**：写入前做与 zod 同义的结构校验（[`contracts`]）与素材文件存在性预检；
 //!   `wallpaper` 列表不得含互动演出。
-//! - **元键保留**：只读写 `schema` / `settings` / `desktop-playback:v1`，其余键
-//!   （`retired-content:v1`、`builtin-*` 等）原样保留，不删除。
+//! - **元键保留**：本模块只读写 `schema` / `settings` / `desktop-playback:v1`，其余键
+//!   （`retired-content:v1`、`builtin-*`、外壳窗口状态 `window-bounds:v1` 等）原样保留，
+//!   不删除；窗口状态由 `crate::window` 经 `meta_get`/`meta_set` 维护。
 //!
 //! # 迁移期开关
 //!

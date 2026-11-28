@@ -32,4 +32,5 @@ pub mod theme;
 pub mod tray;
 pub mod wallpaper_library;
 pub mod wardrobe;
+pub mod window;
 pub mod wizard;

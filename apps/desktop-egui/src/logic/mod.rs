@@ -31,6 +31,7 @@ pub mod playback;
 pub mod runtime;
 pub mod sidecar;
 pub mod store;
+pub mod voice;
 
 use std::path::{Path, PathBuf};
 
