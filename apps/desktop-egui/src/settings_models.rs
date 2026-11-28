@@ -7,7 +7,7 @@
 //! **画笔：Skia GPU（Ganesh/GL）**。本屏是本工程第一块迁移到 Skia 的屏幕：
 //! 绘制全部由 [`draw`] 完成（Skia `Painter`），egui 只负责窗口/布局/输入与
 //! `PaintCallback` 挂载（见 `skia_painter::live`）。旧的 egui 画笔实现已删除，
-//! 避免同一屏维护两套绘制代码；仍由 chat 屏使用的 egui 画笔在 [`crate::egui_pen`]。
+//! 避免同一屏维护两套绘制代码；egui 画笔只剩历史对照（`crate::egui_pen`，已无屏幕使用）。
 //!
 //! 坐标系：**1 逻辑点 = 1 CSS 像素**（窗口 1600×1000 点，125% DPI 下 1 点 = 1.25 物理像素）。
 //! 矩形/边框边缘吸附到物理像素网格（Chromium 的像素吸附）；文字基线按 Blink 行盒公式

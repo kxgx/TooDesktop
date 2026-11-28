@@ -3,7 +3,7 @@
 //! 迁移状态（见 `docs/skia-screen-migration-guide.md`）：
 //! - `skia: Some(...)` 的屏幕**整屏由 Skia GPU 画笔绘制**（egui 只负责窗口/布局/输入/
 //!   `PaintCallback` 挂载）；
-//! - `skia: None` 的屏幕仍是 egui 画笔（`chat` 为像素级复刻屏，其余为占位骨架）。
+//! - `skia: None` 的屏幕仍是 egui 画笔（目前只剩占位骨架屏）。
 //!
 //! 截图对比基建阶段只做「空壳路由」：每个屏幕渲染稳定的占位骨架
 //! （标题条 + 分区占位块 + 主题令牌色卡），保证逐像素对比有确定性内容。
@@ -42,15 +42,15 @@ pub const SCREENS: &[ScreenDef] = &[
         id: "chat",
         label: "主窗口聊天",
         note: "会话列表 + 消息流 + 输入区的主窗口壳",
-        skia: None,
+        skia: Some(crate::chat::draw),
         reference: Some("docs/pixel-ref/chat-dark.png"),
     },
     ScreenDef {
         id: "wardrobe",
         label: "衣橱",
         note: "装扮图库 + 姿态预览 + 小物搭配壳",
-        skia: None,
-        reference: None,
+        skia: Some(crate::wardrobe::draw),
+        reference: Some("docs/pixel-ref/wardrobe-dark.png"),
     },
     ScreenDef {
         id: "show-editor",
@@ -77,8 +77,8 @@ pub const SCREENS: &[ScreenDef] = &[
         id: "settings-runtime",
         label: "设置-运行方式",
         note: "运行模式 + 启动项 + 诊断壳",
-        skia: None,
-        reference: None,
+        skia: Some(crate::runtime_settings::draw),
+        reference: Some("docs/pixel-ref/settings-runtime-dark.png"),
     },
     ScreenDef {
         id: "wizard",
@@ -127,11 +127,6 @@ pub fn render_screen(ui: &mut egui::Ui, theme: &Theme, screen: &ScreenDef, skia:
     // 已迁移到 Skia GPU 画笔的屏幕：egui 只挂 PaintCallback（布局/输入/命中仍在 egui）。
     if let Some(draw) = screen.skia {
         skia.paint(ui, draw);
-        return;
-    }
-    // 「主窗口聊天」为像素级复刻屏（★最高优先），整屏由专用模块绘制（egui 画笔）。
-    if screen.id == "chat" {
-        crate::chat::render(ui);
         return;
     }
     let c = &theme.colors;
@@ -316,11 +311,50 @@ mod tests {
         );
     }
 
+    /// 「主窗口聊天」是第二块迁移到 Skia GPU 画笔的屏幕（先例 settings-models）。
+    #[test]
+    fn chat_is_skia_migrated() {
+        let def = find_screen("chat").expect("chat 已注册");
+        assert!(def.skia.is_some(), "chat 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/chat-dark.png"),
+            "chat 必须有像素验收参考图"
+        );
+    }
+
+    /// 「设置 → 运行方式」同样整屏由 Skia 绘制（与「设置 → 模型」同壳）。
+    #[test]
+    fn settings_runtime_is_skia_migrated() {
+        let def = find_screen("settings-runtime").expect("settings-runtime 已注册");
+        assert!(def.skia.is_some(), "settings-runtime 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/settings-runtime-dark.png"),
+            "settings-runtime 必须有像素验收参考图"
+        );
+    }
+
+    /// 「衣橱 / 角色主页」整屏由 Skia 绘制（含三维舞台单帧位图与活动入口海报卡）。
+    #[test]
+    fn wardrobe_is_skia_migrated() {
+        let def = find_screen("wardrobe").expect("wardrobe 已注册");
+        assert!(def.skia.is_some(), "wardrobe 必须有 Skia 绘制函数");
+        assert_eq!(
+            def.reference,
+            Some("docs/pixel-ref/wardrobe-dark.png"),
+            "wardrobe 必须有像素验收参考图"
+        );
+    }
+
     /// 迁移进度守卫：其余屏幕尚未迁移时不得悄悄挂上 Skia 绘制函数（避免半成品进屏）。
     #[test]
-    fn only_settings_models_is_skia_migrated_for_now() {
+    fn only_migrated_screens_are_skia_for_now() {
         for def in SCREENS {
-            if def.id != "settings-models" {
+            if !matches!(
+                def.id,
+                "settings-models" | "chat" | "settings-runtime" | "wardrobe"
+            ) {
                 assert!(def.skia.is_none(), "{} 尚未迁移到 Skia 画笔", def.id);
             }
         }

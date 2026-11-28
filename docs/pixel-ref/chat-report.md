@@ -1,5 +1,9 @@
 # 「主窗口聊天页」像素级复刻 · 双侧截图对比报告
 
+> **历史报告（egui 画笔版，已被取代）**：本屏已迁移到 Skia GPU 画笔，当前验收数字与
+> 归因见 `docs/pixel-ref/chat-skia-report.md`（容差 0：5,529 / 2,500,000 = 0.2212%）。
+> 本文件的 1.3987% 是 egui 画笔 + 容差 ±2 口径，仅作历史对照。
+
 > 对象屏：TooDesktop `page='chat'`（`TulingChatPage`，`docs/ui-spec.md` §3.1 ★最高优先）
 > 对比双方：
 > **A（参考）** `docs/pixel-ref/chat-dark.png` —— Electron 原版实拍（2000×1250 设备像素）；

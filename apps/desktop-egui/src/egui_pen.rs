@@ -1,7 +1,8 @@
-//! egui 画笔（共享）：chat 屏仍在使用的「egui 画笔」图元。
+//! egui 画笔（历史保留）：原「主窗口聊天页」的 egui 版画笔图元。
 //!
-//! 「设置 → 模型」屏已迁移到 Skia GPU 画笔（`src/skia_painter/`），本模块只保留
-//! 仍由 chat 屏使用的 egui 版画笔，避免同一屏维护两套绘制代码。
+//! 「设置 → 模型」与「主窗口聊天页」都已迁移到 Skia GPU 画笔（`src/skia_painter/`），
+//! 当前**没有屏幕**再使用本模块；它只被 `#[cfg(test)]` 的 `galley_debug` 诊断引用，
+//! 并作为迁移前的对照实现保留（迁移指南 §1 的映射表逐项来自这里）。
 //!
 //! 与 Skia 画笔的对应关系见 `docs/skia-canvas-report.md` §6.3 映射表：
 //! `text`/`text_spaced`/`icon`/`hair_h`/`hair_v`/`triangle` 都有一一对应的 Skia 调用。
