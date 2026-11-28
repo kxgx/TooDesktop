@@ -74,13 +74,16 @@ impl SkiaLive {
     ///
     /// `width_px`/`height_px` 为窗口客户区设备像素；`dpi` = `pixels_per_point`。
     /// 屏幕绘制函数使用**绝对 CSS 坐标**（画布就是整窗），不做任何画布平移。
-    pub fn draw_frame(
+    pub fn draw_frame<F>(
         &mut self,
         width_px: i32,
         height_px: i32,
         dpi: f32,
-        draw: ScreenDraw,
-    ) -> Result<(), String> {
+        draw: F,
+    ) -> Result<(), String>
+    where
+        F: FnOnce(&mut Painter),
+    {
         if width_px <= 0 || height_px <= 0 {
             return Err(format!("窗口设备像素尺寸非法: {width_px}x{height_px}"));
         }
@@ -212,6 +215,18 @@ impl SkiaHost {
     /// - 交互模式用 `ui.max_rect()`：GL viewport 裁到开发面板之外的中央区，Skia 仍按绝对
     ///   CSS 坐标绘制（超出部分被 viewport 裁掉），与 egui 画笔版被 `clip_rect` 裁切的行为一致。
     pub fn paint(&self, ui: &mut egui::Ui, draw: ScreenDraw) {
+        self.paint_with(ui, draw);
+    }
+
+    /// 同 [`paint`](Self::paint)，但绘制闭包可以携带 `Send + Sync` 的静态状态。
+    ///
+    /// 聊天页的输入/流式状态用它：每帧把一个小快照 [`Clone`] 进回调，
+    /// 在 Skia 渲染线程按绝对 CSS 坐标补画在静态底图之上；空闲态不挂这个回调
+    /// （仍走 [`paint`](Self::paint) 的静态屏，像素零变化）。
+    pub fn paint_with<F>(&self, ui: &mut egui::Ui, draw: F)
+    where
+        F: for<'a, 'b> Fn(&'a mut Painter<'b>) + Send + Sync + 'static,
+    {
         let rect = if self.full_window {
             ui.ctx().content_rect()
         } else {
@@ -239,9 +254,12 @@ impl SkiaHost {
                         return;
                     };
                     let size = info.screen_size_px;
-                    if let Err(e) =
-                        live.draw_frame(size[0] as i32, size[1] as i32, info.pixels_per_point, draw)
-                    {
+                    if let Err(e) = live.draw_frame(
+                        size[0] as i32,
+                        size[1] as i32,
+                        info.pixels_per_point,
+                        |p| draw(p),
+                    ) {
                         eprintln!("[skia] 帧绘制失败: {e}");
                         st.error = Some(e);
                         st.live = None;

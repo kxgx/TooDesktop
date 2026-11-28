@@ -631,7 +631,7 @@ fn bubble_text(p: &mut Painter, x: f32, bubble_top: f32, line_no: usize, s: &str
 /// 于是可见的头部圆为 `r = 150×0.152 = 22.8`、圆心 `(x+16, y+28.7072)`（仅头部在 32px 圆内，
 /// 身体矩形的上缘在 y+59.8 之外）。旧 egui 版用「圆∩镜片」24 段折线近似；这里直接画真实
 /// 圆并按头像圆裁剪，边缘由 Skia 解析 AA，误差只剩 m152/m153 覆盖率差。
-fn avatar(p: &mut Painter, x: f32, y: f32) {
+pub(crate) fn avatar(p: &mut Painter, x: f32, y: f32) {
     let cx = x + 16.0;
     let cy = y + 16.0;
     p.fill_circle(cx, cy, 16.0, c::ACCENT_WASH);

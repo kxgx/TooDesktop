@@ -6,6 +6,7 @@
 
 pub mod capture;
 pub mod chat;
+pub mod chat_live;
 pub mod creation_canvas;
 pub mod egui_pen;
 pub mod events_demo;

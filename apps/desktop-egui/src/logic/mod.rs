@@ -10,6 +10,7 @@
 //! - 桌面播放/壁纸/原生运行器：`packages/core/desktop-playback.ts`、
 //!   `packages/integrations/{native,lively}.ts`（P4a：`native.rs`/`playback.rs`/`lively.rs`）
 
+pub mod agent_service;
 pub mod api;
 pub mod archive;
 pub mod assets;

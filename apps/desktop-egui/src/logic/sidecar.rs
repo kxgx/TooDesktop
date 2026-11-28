@@ -22,7 +22,11 @@
 //! - **关停**：`DisconnectNamedPipe` → 宿主收到 IPC `disconnect` 后自行退出（最多 3 s）→
 //!   仍未退出则 `TerminateJobObject`；Job Object 开 `KILL_ON_JOB_CLOSE` 级联清理。
 //! - **事件转发**：`reply` 之外的宿主消息（model/tool/text/user/phase/extension-*）进入有界
-//!   事件队列，由上层 `assistant.events` 取走；`ready`/`reply` 不进入队列。
+//!   事件队列，由上层 `assistant.events` / `agent_service` 取走；`ready`/`reply` 不进入队列。
+//! - **RPC 应答（P8）**：宿主反向发来的 `model`/`tool`/`extension-ui` 请求需要父进程回
+//!   `reply`（并可先发 `delta` 流式增量）。[`SidecarClient::reply`] /
+//!   [`SidecarClient::send_delta`] 提供这条下行通道；上层 `logic::agent_service` 用它
+//!   回传模型结果与工具执行结果。
 //!
 //! 默认 `cargo test` 不 spawn：协议/超时/错误映射用假管道；真实宿主链路是 `#[ignore]`
 //! （`tests/p7_sidecar_api.rs`），缺少 `.runtime/node` 或宿主 JS 时跳过。
@@ -628,6 +632,32 @@ pub fn request_line(
         map.insert("data".to_string(), data.clone());
     }
     Value::Object(map).to_string()
+}
+
+/// 构造一条宿主 `reply` 行（应答宿主的 `model` / `tool` / `extension-ui` 请求）。
+///
+/// 宿主只按 `id` 找自己的 pending 请求（`host.ts:89-92`），所以回复行不需要
+/// `sessionId`/`taskId`；`data` 与 `error` 二选一（zod strict 允许缺省）。
+pub fn reply_line(id: &str, data: Option<&Value>, error: Option<&str>) -> String {
+    let mut map = serde_json::Map::new();
+    map.insert("v".to_string(), Value::from(1));
+    map.insert("id".to_string(), Value::from(id));
+    map.insert("type".to_string(), Value::from("reply"));
+    if let Some(data) = data {
+        map.insert("data".to_string(), data.clone());
+    }
+    if let Some(error) = error {
+        map.insert(
+            "error".to_string(),
+            Value::from(error.chars().take(2000).collect::<String>()),
+        );
+    }
+    Value::Object(map).to_string()
+}
+
+/// 构造一条宿主 `delta` 行（模型流式增量；`host.ts:90-91`）。
+pub fn delta_line(id: &str, delta: &str) -> String {
+    json!({ "v": 1, "id": id, "type": "delta", "data": delta }).to_string()
 }
 
 /// 构造取消行（`host.ts:54,94`）。
@@ -1531,6 +1561,27 @@ impl Session {
         Ok(true)
     }
 
+    /// 应答宿主的 RPC（tool/model/extension-ui）：`data` 与 `error` 二选一。
+    fn reply(
+        &self,
+        id: &str,
+        data: Option<&Value>,
+        error: Option<&str>,
+    ) -> Result<(), SidecarError> {
+        if Uuid::parse_str(id).is_err() {
+            return Err(SidecarError::protocol("助手回复 id 不是 UUID"));
+        }
+        self.send(reply_line(id, data, error))
+    }
+
+    /// 模型流式增量（宿主收到的 `delta` 只转发给当前模型流）。
+    fn delta(&self, id: &str, text: &str) -> Result<(), SidecarError> {
+        if Uuid::parse_str(id).is_err() {
+            return Err(SidecarError::protocol("助手增量 id 不是 UUID"));
+        }
+        self.send(delta_line(id, text))
+    }
+
     fn shutdown(&self) {
         self.finish(true);
     }
@@ -1915,6 +1966,30 @@ impl SidecarClient {
             return Ok(false);
         };
         session.cancel(session_id, task_id)
+    }
+
+    /// 应答宿主的 RPC 请求（`tool` / `model` / `extension-ui`）。
+    ///
+    /// 助手服务在事件泵里用这条通道把工具执行结果、模型结果回传宿主；
+    /// 未运行时返回「助手已关闭」。
+    pub fn reply(
+        &self,
+        id: &str,
+        data: Option<Value>,
+        error: Option<&str>,
+    ) -> Result<(), SidecarError> {
+        let Some(session) = self.current_session() else {
+            return Err(SidecarError::closed());
+        };
+        session.reply(id, data.as_ref(), error)
+    }
+
+    /// 模型流式增量（对应宿主 `delta` 消息）。
+    pub fn send_delta(&self, id: &str, text: &str) -> Result<(), SidecarError> {
+        let Some(session) = self.current_session() else {
+            return Err(SidecarError::closed());
+        };
+        session.delta(id, text)
     }
 
     /// 取走最多 `limit` 条宿主事件。

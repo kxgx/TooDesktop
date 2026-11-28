@@ -31,8 +31,14 @@
 //!   `meta['window-bounds:v1']`；下次启动按物理像素恢复，屏幕消失/越界回退主屏居中。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
+use too_desktop_egui::chat_live::{ChatAction, ChatLive};
+use too_desktop_egui::logic::agent_service::{
+    AgentRuntime, UnconfiguredModel, MSG_BUSY, MSG_NOT_READY,
+};
+use too_desktop_egui::logic::sidecar::NoopSidecarObserver;
 use too_desktop_egui::logic::store::contracts::InteractionPosition;
 use too_desktop_egui::logic::store::Store;
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
@@ -576,6 +582,10 @@ struct ShellApp {
     floatball_settings_open: bool,
     /// `--floatball-exit-secs` 冒烟自动退出时刻。
     floatball_exit_at: Option<std::time::Instant>,
+    /// 助手运行时（P8，交互模式；构造不 spawn，首次发送且模型可用才启动侧车）。
+    agent: Option<AgentRuntime>,
+    /// 聊天屏输入/流式/确认层（P8；空闲态不绘制新像素）。
+    chat_live: ChatLive,
 }
 
 impl ShellApp {
@@ -1504,8 +1514,24 @@ impl eframe::App for ShellApp {
         }
 
         let current = self.current_screen;
+        // P8：助手事件泵 + 聊天屏状态同步（每帧；不 spawn、不碰磁盘）。
+        if let Some(agent) = &mut self.agent {
+            if agent.pump() {
+                ctx.request_repaint();
+            }
+            self.chat_live.sync(&agent.status(), agent.state());
+        }
+        // 光标闪烁相位（聚焦/流式/确认时每帧重绘，见末尾 request_repaint_after）。
+        let caret_on = ctx.input(|input| ((input.time * 2.0).floor() as i64) % 2 == 0);
+        let chat_snapshot = if !screenshot_mode && current.id == "chat" && self.chat_live.engaged()
+        {
+            Some(self.chat_live.snapshot(caret_on))
+        } else {
+            None
+        };
         let mut shell_hit = None;
         let mut settings_target: Option<&'static str> = None;
+        let mut chat_action: Option<ChatAction> = None;
         {
             let theme = &self.theme;
             egui::CentralPanel::default().show(ui, |ui| {
@@ -1515,8 +1541,15 @@ impl eframe::App for ShellApp {
                     // 不新增任何绘制，截图模式不受影响。
                     ui.set_clip_rect(ctx.content_rect());
                 }
-                // 屏幕绘制与改动前完全一致：导航只在绘制之后注册不可见命中区。
-                screens::render_screen(ui, theme, current, &self.skia);
+                // 空闲态：静态屏（与 12 屏像素基线逐像素相同）。
+                // 有输入/对话/确认时：同一个静态底图 + 动态层（`chat_live::draw`）。
+                if let Some(snapshot) = chat_snapshot.clone() {
+                    self.skia
+                        .paint_with(ui, move |p| too_desktop_egui::chat_live::draw(p, &snapshot));
+                } else {
+                    // 屏幕绘制与改动前完全一致：导航只在绘制之后注册不可见命中区。
+                    screens::render_screen(ui, theme, current, &self.skia);
+                }
                 if !screenshot_mode {
                     // 侧栏切屏 + 标题栏三键（命中表见 `shell_nav`）。
                     shell_hit = shell_nav::interact(ui, current.id);
@@ -1530,8 +1563,58 @@ impl eframe::App for ShellApp {
                     {
                         settings_target = Some(target);
                     }
+                    // 聊天屏输入框/发送/权限/确认（P8；只注册命中区，绘制由 Skia 完成）。
+                    chat_action = self.chat_live.interact(ui, current.id);
                 }
             });
+        }
+
+        if let Some(action) = chat_action {
+            match action {
+                ChatAction::Send(text) => {
+                    if let Some(agent) = &mut self.agent {
+                        match agent.service_mut().send(&text) {
+                            Ok(()) => self.chat_live.accept_sent(),
+                            Err(error) => {
+                                // 忙/等待确认时保留草稿；其它失败（组件缺失）已进聊天记录。
+                                if error == MSG_BUSY || error.contains("确认") {
+                                    self.chat_live.set_local_error(error);
+                                } else {
+                                    self.chat_live.accept_sent();
+                                    self.chat_live.set_local_error(error);
+                                }
+                            }
+                        }
+                    } else {
+                        self.chat_live.accept_sent();
+                        self.chat_live.set_local_error(MSG_NOT_READY);
+                    }
+                }
+                ChatAction::Cancel => {
+                    if let Some(agent) = &mut self.agent {
+                        agent.cancel();
+                    }
+                }
+                ChatAction::Confirm(allow) => {
+                    if let Some(agent) = &mut self.agent {
+                        agent.answer_confirm(allow);
+                    }
+                }
+                ChatAction::SetPermission(permission) => {
+                    if let Some(agent) = &mut self.agent {
+                        if let Err(error) = agent.set_permission(permission) {
+                            self.chat_live.set_local_error(error);
+                        }
+                    }
+                }
+            }
+            ctx.request_repaint();
+        }
+        let busy = self.agent.as_ref().is_some_and(|agent| agent.state().busy);
+        if busy {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        } else if self.chat_live.needs_animation() {
+            ctx.request_repaint_after(Duration::from_millis(500));
         }
 
         if let Some(target) = settings_target {
@@ -1571,6 +1654,10 @@ impl eframe::App for ShellApp {
         self.save_required_state();
         self.tray = None;
         too_desktop_egui::runtime_settings::shutdown_voice();
+        // P8：先优雅关闭助手侧车（DisconnectNamedPipe → 最多 3 s → Job 终止）。
+        if let Some(agent) = &mut self.agent {
+            agent.close();
+        }
         self.skia.shutdown();
     }
 }
@@ -2044,6 +2131,26 @@ fn main() -> eframe::Result<()> {
                 eprintln!("[single-instance] 无命名激活事件（二次启动仍按 PID 直接激活）");
             }
             mem_profile::log("ShellApp constructed");
+            // P8：助手运行时（交互模式）。构造只读角色设置/打开 Store，不 spawn 侧车；
+            // 没有在线模型时 `send` 也不会启动 Node（见 `logic::agent_service`）。
+            let mut agent = None;
+            if screenshot.is_none() {
+                match AgentRuntime::open(
+                    too_desktop_egui::logic::models::data_dir(),
+                    Arc::new(UnconfiguredModel),
+                    Arc::new(NoopSidecarObserver),
+                ) {
+                    Ok(runtime) => agent = Some(runtime),
+                    Err(error) => eprintln!(
+                        "[agent] 助手运行时初始化失败（聊天降级）：{}",
+                        error.message
+                    ),
+                }
+            }
+            let mut chat_live = ChatLive::new();
+            if let Some(runtime) = &agent {
+                chat_live.sync(&runtime.status(), runtime.state());
+            }
             Ok(Box::new(ShellApp {
                 theme: theme_tokens,
                 current_screen: current,
@@ -2084,6 +2191,8 @@ fn main() -> eframe::Result<()> {
                 floatball_started: false,
                 floatball_settings_open: false,
                 floatball_exit_at,
+                agent,
+                chat_live,
             }))
         }),
     )
