@@ -1,0 +1,282 @@
+//! too-desktop-egui：egui 桌面壳入口。
+//!
+//! 用法：
+//! ```text
+//! too-desktop-egui [--screen <名称>] [--theme <path/to/theme.json>]
+//! too-desktop-egui --screenshot <out.png> [--screen <名称>]
+//! too-desktop-egui --list-screens
+//! ```
+//!
+//! `--screenshot` 模式：渲染指定屏幕到窗口（默认 1600×1000）后，用
+//! Windows API（PrintWindow/BitBlt）截取客户区 PNG 并退出；供逐像素对比
+//! （`pxdiff`）验收管线使用。
+
+use std::path::PathBuf;
+
+use too_desktop_egui::{capture, screens, theme};
+
+const USAGE: &str = "TooDesktop egui 桌面壳
+用法:
+  too-desktop-egui [--screen <名称>] [--theme <path/to/theme.json>]
+  too-desktop-egui --screenshot <out.png> [--screen <名称>] [--theme <theme.json>]
+  too-desktop-egui --list-screens
+
+选项:
+  --screen <名称>        初始/截图目标屏幕（--list-screens 查看全部 id）
+  --screenshot <out.png> 渲染后截取客户区 PNG 并退出（Windows PrintWindow/BitBlt）
+  --theme <path>         指定主题 JSON（缺省查找 docs/theme.json，最终回退内置占位主题）
+  --list-screens         列出全部屏幕 id
+  --help, -h             显示本帮助";
+
+#[derive(Debug, Default)]
+struct Cli {
+    screenshot: Option<PathBuf>,
+    screen: Option<String>,
+    theme: Option<PathBuf>,
+    list_screens: bool,
+    help: bool,
+}
+
+fn parse_cli(args: &[String]) -> Result<Cli, String> {
+    let mut cli = Cli::default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--screenshot" | "-s" => {
+                i += 1;
+                cli.screenshot = Some(PathBuf::from(
+                    args.get(i).ok_or("--screenshot 需要输出 PNG 路径")?,
+                ));
+            }
+            "--screen" => {
+                i += 1;
+                cli.screen = Some(args.get(i).ok_or("--screen 需要屏幕名称")?.clone());
+            }
+            "--theme" => {
+                i += 1;
+                cli.theme = Some(PathBuf::from(args.get(i).ok_or("--theme 需要 JSON 路径")?));
+            }
+            "--list-screens" => cli.list_screens = true,
+            "--help" | "-h" => cli.help = true,
+            other => return Err(format!("未知参数: {other}\n{USAGE}")),
+        }
+        i += 1;
+    }
+    Ok(cli)
+}
+
+/// 截图前先渲染的帧数（等字体/纹理/窗口映射稳定）。
+const WARMUP_FRAMES: u32 = 5;
+
+/// egui 桌面壳。
+struct ShellApp {
+    theme: theme::Theme,
+    current: &'static screens::ScreenDef,
+    screenshot: Option<PathBuf>,
+    frame_count: u32,
+    captured: bool,
+    status: String,
+}
+
+impl ShellApp {
+    /// 截图模式：渲染若干帧后采集客户区 PNG 并退出。
+    fn try_screenshot(&mut self) {
+        if self.captured {
+            return;
+        }
+        self.frame_count += 1;
+        if self.frame_count < WARMUP_FRAMES {
+            return;
+        }
+        let path = self
+            .screenshot
+            .clone()
+            .expect("screenshot 模式必有输出路径");
+        match capture::capture_main_window_png(&path) {
+            Ok(size) => {
+                println!(
+                    "screenshot saved: {} ({}x{}) screen={}",
+                    path.display(),
+                    size.width,
+                    size.height,
+                    self.current.id
+                );
+                self.captured = true;
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("screenshot failed: {e}");
+                std::process::exit(3);
+            }
+        }
+    }
+}
+
+impl eframe::App for ShellApp {
+    /// egui 0.37：App 收到根 Ui；面板对同一根 Ui 依次 show。
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let screenshot_mode = self.screenshot.is_some();
+        let current = self.current;
+        let theme = &self.theme;
+
+        if !screenshot_mode {
+            egui::Panel::left("screen-switcher")
+                .resizable(true)
+                .default_size(220.0)
+                .show(ui, |ui| {
+                    ui.heading("屏幕切换（开发面板）");
+                    ui.add_space(theme.spacing.sm);
+                    ui.label(
+                        egui::RichText::new("像素级复刻验收：选择屏幕后可用 --screenshot 截图对比")
+                            .size(theme.typography.sizes.xs)
+                            .color(theme.colors.text_muted.to_egui()),
+                    );
+                    ui.add_space(theme.spacing.md);
+                    for def in screens::SCREENS {
+                        let selected = def.id == current.id;
+                        if ui
+                            .selectable_label(selected, format!("{}  ({})", def.label, def.id))
+                            .on_hover_text(def.note)
+                            .clicked()
+                        {
+                            self.current = def;
+                        }
+                    }
+                    ui.add_space(theme.spacing.lg);
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "命令行: too-desktop-egui --screenshot out.png --screen {}",
+                            self.current.id
+                        ))
+                        .monospace()
+                        .size(theme.typography.sizes.xs)
+                        .color(theme.colors.text_secondary.to_egui()),
+                    );
+                });
+
+            egui::Panel::bottom("status-bar").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(&self.status)
+                            .size(theme.typography.sizes.xs)
+                            .color(theme.colors.text_muted.to_egui()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("截取当前屏幕 PNG").clicked() {
+                            let path =
+                                PathBuf::from(format!("out/capture-{}.png", self.current.id));
+                            match capture::capture_main_window_png(&path) {
+                                Ok(size) => {
+                                    self.status = format!(
+                                        "已截取 {} ({}x{})",
+                                        path.display(),
+                                        size.width,
+                                        size.height
+                                    );
+                                }
+                                Err(e) => {
+                                    self.status = format!("截图失败: {e}");
+                                }
+                            }
+                        }
+                    });
+                });
+            });
+        }
+
+        egui::CentralPanel::default().show(ui, |ui| {
+            screens::render_screen(ui, theme, current);
+        });
+
+        if screenshot_mode {
+            // 截图模式下持续请求重绘，直到采集完成。
+            ctx.request_repaint();
+            self.try_screenshot();
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = match parse_cli(&args) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    };
+
+    if cli.help {
+        println!("{USAGE}");
+        return Ok(());
+    }
+
+    if cli.list_screens {
+        for def in screens::SCREENS {
+            println!("{:<18} {}  — {}", def.id, def.label, def.note);
+        }
+        return Ok(());
+    }
+
+    // 屏幕解析
+    let current = match &cli.screen {
+        Some(id) => match screens::find_screen(id) {
+            Some(def) => def,
+            None => {
+                eprintln!("未知屏幕: {id}（--list-screens 查看全部）");
+                std::process::exit(2);
+            }
+        },
+        None => screens::default_screen(),
+    };
+
+    // 主题加载（docs/theme.json → 内置占位）
+    let loaded = theme::load_theme(cli.theme.as_deref());
+    match &loaded.source {
+        theme::ThemeSource::File(p) => eprintln!("[theme] 加载 {}", p.display()),
+        theme::ThemeSource::Builtin => eprintln!("[theme] 使用内置占位主题"),
+    }
+    for w in &loaded.warnings {
+        eprintln!("[theme] {w}");
+    }
+    let base_dir: Option<PathBuf> = match &loaded.source {
+        theme::ThemeSource::File(p) => p.parent().map(|d| d.to_path_buf()),
+        theme::ThemeSource::Builtin => None,
+    };
+    let theme_tokens: theme::Theme = loaded.theme.clone();
+
+    let native_options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("TooDesktop")
+            .with_inner_size([1600.0, 1000.0])
+            .with_min_inner_size([960.0, 640.0]),
+        ..Default::default()
+    };
+
+    let screenshot = cli.screenshot.clone();
+    eframe::run_native(
+        "TooDesktop",
+        native_options,
+        Box::new(move |cc| {
+            let apply_report = theme_tokens.apply(&cc.egui_ctx, base_dir.as_deref());
+            for w in &apply_report.font_warnings {
+                eprintln!("[theme] {w}");
+            }
+            let status = format!(
+                "主题「{}」已应用；字体告警 {} 条",
+                apply_report.theme_name,
+                apply_report.font_warnings.len()
+            );
+            Ok(Box::new(ShellApp {
+                theme: theme_tokens,
+                current,
+                screenshot,
+                frame_count: 0,
+                captured: false,
+                status,
+            }))
+        }),
+    )
+}

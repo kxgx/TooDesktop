@@ -1,0 +1,13 @@
+//! too-desktop-egui 库：主题引擎、屏幕注册表、截图采集、逐像素对比（pxdiff）。
+//!
+//! bin 入口：
+//! - `too-desktop-egui`（`src/main.rs`）：egui 桌面壳，支持 `--screenshot` 采集。
+//! - `pxdiff`（`src/bin/pxdiff.rs`）：逐像素截图对比工具。
+
+pub mod capture;
+#[cfg(test)]
+mod galley_debug;
+pub mod pxdiff;
+pub mod screens;
+pub mod settings_models;
+pub mod theme;

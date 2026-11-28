@@ -1,0 +1,86 @@
+{
+  "name": "TooDesktop Placeholder",
+  "colors": {
+    "background": "#0F1115",
+    "surface": "#171A21",
+    "surfaceAlt": "#1E222B",
+    "primary": "#4F8CFF",
+    "primaryHover": "#6BA1FF",
+    "accent": "#9A6BFF",
+    "textPrimary": "#F2F4F8",
+    "textSecondary": "#B7BFCC",
+    "textMuted": "#7A8394",
+    "border": "#2C3340",
+    "danger": "#E54D4D",
+    "warning": "#E8A33D",
+    "success": "#3DC07C",
+    "info": "#59B0E8",
+    "overlay": "#00000080"
+  },
+  "typography": {
+    "fonts": {
+      "sans": [],
+      "mono": []
+    },
+    "fallbacks": [
+      "C:\\Windows\\Fonts\\Deng.ttf",
+      "C:\\Windows\\Fonts\\simhei.ttf",
+      "C:\\Windows\\Fonts\\msyh.ttc",
+      "C:\\Windows\\Fonts\\simsun.ttc",
+      "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+      "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"
+    ],
+    "sizes": {
+      "xs": 11.0,
+      "sm": 12.5,
+      "md": 14.5,
+      "lg": 18.0,
+      "xl": 24.0,
+      "display": 32.0
+    },
+    "lineHeights": {
+      "tight": 1.2,
+      "normal": 1.5,
+      "relaxed": 1.75
+    },
+    "weights": {
+      "regular": 400,
+      "medium": 500,
+      "bold": 700
+    }
+  },
+  "spacing": {
+    "xs": 4.0,
+    "sm": 8.0,
+    "md": 12.0,
+    "lg": 16.0,
+    "xl": 24.0,
+    "xxl": 32.0
+  },
+  "radii": {
+    "none": 0.0,
+    "sm": 3.0,
+    "md": 6.0,
+    "lg": 10.0,
+    "pill": 999.0
+  },
+  "shadows": {
+    "sm": { "color": "#00000066", "offset": [0.0, 1.0], "blur": 4.0, "spread": 0.0 },
+    "md": { "color": "#00000066", "offset": [0.0, 4.0], "blur": 12.0, "spread": 0.0 },
+    "lg": { "color": "#00000080", "offset": [0.0, 12.0], "blur": 32.0, "spread": 0.0 }
+  },
+  "motion": {
+    "duration": {
+      "instant": 0,
+      "fast": 120,
+      "normal": 220,
+      "slow": 400
+    },
+    "easing": {
+      "standard": [0.2, 0.0, 0.0, 1.0],
+      "decelerate": [0.0, 0.0, 0.0, 1.0],
+      "accelerate": [0.6, 0.0, 1.0, 1.0]
+    },
+    "reducedMotion": "respect-system"
+  }
+}

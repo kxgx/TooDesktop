@@ -1,0 +1,38 @@
+[package]
+name = "too-launcher"
+version = "0.1.0"
+edition = "2021"
+description = "TooDesktop 便携版应急启动器：网络盘自动附加 --no-sandbox 启动 Electron 主程序"
+
+# 独立 crate，不并入任何 workspace。
+[workspace]
+
+[[bin]]
+name = "too-launcher"
+path = "src/main.rs"
+
+[dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# 构建说明（同 too-core）：本机 MSVC 的 cl.exe 在带 /Z7 编译 C 依赖时会报
+# D8050，因此开发/测试配置不生成调试信息；不影响产物与测试结果。
+[profile.dev]
+debug = false
+
+[profile.test]
+debug = false
+
+# 发布产物：单文件、体积优先；CRT 静态链接见 .cargo/config.toml。
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+incremental = false

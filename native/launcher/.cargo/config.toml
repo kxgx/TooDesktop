@@ -1,0 +1,7 @@
+# 静态 CRT（+crt-static）：发布产物不依赖 VC 运行时（VCRUNTIME140.dll /
+# ucrtbase 之外的 redistributable），单 exe 可直接分发。
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
