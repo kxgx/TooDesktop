@@ -7,10 +7,11 @@
 //!   `host.request('run')`），UI 每帧 [`AgentService::pump`] 取宿主事件与最终回复；
 //! - **流式回复**：宿主的 `text` 事件累积到 [`AgentState::partial`]，`run` 回复里的 history
 //!   在结束时替换为正式消息；
-//! - **模型 RPC**：宿主发来 `model` 请求时由 [`ModelBridge`] 处理。Rust 侧目前**没有**
-//!   在线模型桥（没有 TLS/HTTP 客户端，也没有 ApiKey 存储），因此默认实现
-//!   [`UnconfiguredModel`] 直接返回上游「还没有放好对话模型…」文案；有桥时可注入真实实现，
-//!   并用 `delta` 消息流式回传；
+//! - **模型 RPC**：宿主发来 `model` 请求时由 [`ModelBridge`] 处理。生产实现
+//!   [`crate::logic::model_bridge::ConfiguredModel`] 使用从原版导入（Store 中 DPAPI
+//!   密文）的 profile/key 发 HTTPS 请求，并用 `delta` 边收边回传；没有配置时
+//!   [`UnconfiguredModel`] 保持上游「还没有放好对话模型…」降级文案。`run` 请求会带上
+//!   上游 `ModelChoice`（`run.model`），密钥不离开 Rust 进程；
 //! - **工具分发**：`tool` 请求按 `tools()` 白名单 + 「TA 能做多少事」闸门
 //!   （[`CharacterPermission`]）决策；`desktop_status` / `assets_search` /
 //!   `wallpaper_apply` / `generation_status` 走 [`DesktopPort`]（生产实现
@@ -380,13 +381,21 @@ pub trait ModelBridge: Send + Sync {
     /// 执行一次模型请求。`delta` 可多次调用（宿主逐段显示）。
     fn chat(&self, request: &Value, delta: &mut dyn FnMut(&str)) -> Result<Value, String>;
 
+    /// 宿主 `run` 请求里的 `model` 字段（上游 `modelChoiceSchema` 精确形状）。
+    ///
+    /// 有真实在线配置时由模型桥返回；默认 `None` 保持上游 `managedModel` 语义。
+    fn model_choice(&self) -> Option<Value> {
+        None
+    }
+
     /// 用户文案（没有配置模型时显示）。
     fn unavailable_message(&self) -> &'static str {
         MSG_NO_MODEL
     }
 }
 
-/// 默认模型桥：没有在线模型/ApiKey（Rust 分支尚未接入 HTTPS 模型路由）。
+/// 默认模型桥：没有在线模型/ApiKey（未导入时聊天降级；生产装配见
+/// [`crate::logic::model_bridge::ConfiguredModel`]）。
 #[derive(Debug, Default, Clone, Copy)]
 pub struct UnconfiguredModel;
 
@@ -1070,6 +1079,12 @@ impl AgentService {
             "tools": tools,
             "receipts": [],
         });
+        // 有在线配置时把上游 `ModelChoice` 交给宿主：Pi 用它的 contextWindow/maxTokens
+        // 做预算，用 vision/tools 做能力门；密钥仍只在 Rust（`model` RPC 在本地发出）。
+        let mut data = data;
+        if let Some(choice) = self.model.model_choice() {
+            data["model"] = choice;
+        }
         let host = self.host.clone();
         let (sender, receiver) = mpsc::channel();
         let run_session = session_id.clone();
@@ -1240,16 +1255,16 @@ impl AgentService {
         }
     }
 
-    /// 宿主 `model` 请求：走模型桥；同步流式回 `delta`，最后 `reply`。
+    /// 宿主 `model` 请求：走模型桥；边收边 `delta`，最后 `reply`。
+    ///
+    /// 同步桥在 UI 线程执行，期间不能处理新事件；但增量仍会立即写给宿主，宿主
+    /// 在本次请求返回后按顺序显示，不会把整段回复攒到最后再一次性出现。
     fn handle_model(&mut self, message: HostMessage) {
         let request = message.data.clone().unwrap_or(Value::Null);
-        let mut deltas: Vec<String> = Vec::new();
+        let host = self.host.clone();
         let result = self.model.chat(&request, &mut |text| {
-            deltas.push(text.to_string());
+            let _ = host.send_delta(&message.id, text);
         });
-        for delta in &deltas {
-            let _ = self.host.send_delta(&message.id, delta);
-        }
         match result {
             Ok(value) if value.get("text").is_some() => {
                 let _ = self.host.reply(&message.id, Some(value), None);

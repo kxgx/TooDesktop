@@ -27,6 +27,7 @@ use std::time::Duration;
 use egui::Color32;
 
 use crate::logic::runtime::{Permission, RuntimeScreenData, Way};
+use crate::logic::upstream_import::{ImportState, ImportUi};
 use crate::logic::voice::{self, EnginePhase, ListenOptions, VoiceClient, VoiceHealth, VoicePaths};
 use crate::pixels::{baseline, rect_px, snap, HAIR};
 use crate::skia_painter::fonts::Weight;
@@ -163,6 +164,47 @@ pub const T_VOICE_EVENT: &str = "最近事件：";
 pub const T_VOICE_NO_EVENT: &str = "暂无";
 /// 面板底部说明（降级不阻塞主流程）。
 pub const T_VOICE_DEGRADE: &str = "引擎或模型缺失时，文字聊天照常可用。";
+
+// 「关于与诊断 → 从原版导入对话配置」面板（点设置导航第六项后才绘制；空闲态零像素）。
+/// 面板标题。
+pub const T_DIAG_PANEL: &str = "关于与诊断";
+/// 面板版本行。
+pub const T_DIAG_VERSION: &str = "TooDesktop 0.1.7 · Rust 预览版";
+/// 面板关闭按钮。
+pub const T_DIAG_CLOSE: &str = "关闭";
+/// 导入小节标题。
+pub const T_IMPORT_H3: &str = "从原版导入对话配置";
+/// 未导入。
+pub const T_IMPORT_NONE: &str = "尚未从原版导入对话配置。";
+/// 风险说明（逐行；不换行宽，固定 12px）。
+pub const T_IMPORT_RISK: &[&str] = &[
+    "将从原版 TooDesktop 的数据目录读取在线模型与在线语音的 API 密钥。",
+    "这些密钥由 Windows DPAPI 按当前用户加密；导入时在本机内存中解密一次，",
+    "随后立即用本应用的 DPAPI 重新加密保存。",
+    "不联网、不上传、不写回原版目录；不保存明文、不写日志。",
+    "换 Windows 用户/换电脑后原密文无法解密，需要重新填写。",
+    "同一 Windows 用户下的其它程序与管理员仍可能读取该用户的数据。",
+];
+/// 同意勾选。
+pub const T_IMPORT_AGREE: &str = "我已了解以上风险，并同意只在本机读取一次";
+/// 取消。
+pub const T_IMPORT_CANCEL: &str = "取消";
+/// 同意并导入。
+pub const T_IMPORT_START: &str = "同意并导入";
+/// 导入中。
+pub const T_IMPORT_BUSY: &str = "正在读取原版配置并在本机内存中解密…";
+/// 取消导入。
+pub const T_IMPORT_CANCEL_BUSY: &str = "取消导入";
+/// 重新导入。
+pub const T_IMPORT_REIMPORT: &str = "重新导入…";
+/// 清除。
+pub const T_IMPORT_CLEAR: &str = "清除已导入配置";
+/// 重试。
+pub const T_IMPORT_RETRY: &str = "重试";
+/// 安全说明（结果页）。
+pub const T_IMPORT_SAFE: &str = "密钥只以本应用 DPAPI 密文保存在本机；不会上传。";
+/// 读取范围。
+pub const T_IMPORT_SCOPE: &str = "仅读取 ai/models.json 与 tuling/voice-keys.json。";
 
 /// 本屏用到的全部图标（测试保证 `assets/icons.json` 里存在且可被 Skia 解析）。
 pub const ICONS_USED: &[&str] = &[
@@ -631,6 +673,24 @@ const VOICE_INTERRUPT_HIT: (f32, f32, f32, f32) = (INNER_X + 248.0, VOICE_BUTTON
 const VOICE_LINK_HIT: (f32, f32, f32, f32) =
     (CONTENT_X + 760.0 - 166.0, VOICE_TOP + 56.0, 152.0, 30.0);
 
+// 「关于与诊断 / 从原版导入」面板几何（只在打开时绘制；与命中区共用）。
+const DIAG_NAV_HIT: (f32, f32, f32, f32) = (NAV_X, NAV_Y0 + NAV_STEP * 5.0, NAV_W, NAV_H);
+const DIAG_TOP: f32 = 127.0;
+const DIAG_W: f32 = 760.0;
+const DIAG_H: f32 = 560.0;
+const DIAG_CLOSE_HIT: (f32, f32, f32, f32) =
+    (CONTENT_X + DIAG_W - 62.0, DIAG_TOP + 10.0, 52.0, 30.0);
+const IMPORT_CHECK_HIT: (f32, f32, f32, f32) = (INNER_X, DIAG_TOP + 310.0, 360.0, 26.0);
+const IMPORT_CANCEL_HIT: (f32, f32, f32, f32) = (INNER_X, DIAG_TOP + DIAG_H - 50.0, 84.0, 32.0);
+const IMPORT_START_HIT: (f32, f32, f32, f32) =
+    (INNER_X + 96.0, DIAG_TOP + DIAG_H - 50.0, 128.0, 32.0);
+const IMPORT_RETRY_HIT: (f32, f32, f32, f32) = (INNER_X, DIAG_TOP + DIAG_H - 50.0, 84.0, 32.0);
+const IMPORT_REIMPORT_HIT: (f32, f32, f32, f32) = (INNER_X, DIAG_TOP + DIAG_H - 50.0, 112.0, 32.0);
+const IMPORT_CLEAR_HIT: (f32, f32, f32, f32) =
+    (INNER_X + 124.0, DIAG_TOP + DIAG_H - 50.0, 148.0, 32.0);
+const IMPORT_CLOSE_HIT: (f32, f32, f32, f32) =
+    (INNER_X + 284.0, DIAG_TOP + DIAG_H - 50.0, 72.0, 32.0);
+
 /// 设置屏交互（只在交互模式调用；截图模式没有点击事件）。
 ///
 /// 点设置导航第二项「语音与设备」展开/收起语音面板；面板里的开关、监听、朗读、
@@ -652,6 +712,18 @@ pub fn interact(ui: &mut egui::Ui, screen_id: &str) -> Option<&'static str> {
     };
     let mut target = None;
 
+    // 设置导航第六项：关于与诊断；「从原版导入对话配置」入口在这里（默认不读取）。
+    if clicked(ui, DIAG_NAV_HIT, "settings-runtime-diag-nav") {
+        let mut slot = crate::logic::upstream_import::shared_ui();
+        if let Some(import) = slot.as_mut() {
+            import.toggle();
+            if import.open {
+                lock_voice().open = false;
+            }
+            ui.ctx().request_repaint();
+        }
+    }
+
     if clicked(ui, VOICE_NAV_HIT, "settings-runtime-voice-nav") {
         let opening = {
             let mut panel = lock_voice();
@@ -659,10 +731,105 @@ pub fn interact(ui: &mut egui::Ui, screen_id: &str) -> Option<&'static str> {
             panel.open
         };
         if opening {
+            if let Some(import) = crate::logic::upstream_import::shared_ui().as_mut() {
+                import.open = false;
+            }
             refresh_voice_health();
         }
         ui.ctx().request_repaint();
     }
+
+    // 导入面板打开时优先处理它的按钮；语音面板不再同时绘制。
+    if crate::logic::upstream_import::has_ui() {
+        let mut slot = crate::logic::upstream_import::shared_ui();
+        if let Some(import) = slot.as_mut() {
+            if import.open {
+                if import.poll() {
+                    ui.ctx().request_repaint();
+                }
+                let busy = matches!(
+                    import.state,
+                    crate::logic::upstream_import::ImportState::Busy
+                );
+                if clicked(ui, DIAG_CLOSE_HIT, "settings-runtime-diag-close") {
+                    import.toggle();
+                    ui.ctx().request_repaint();
+                    return target;
+                }
+                if busy {
+                    if clicked(ui, IMPORT_CANCEL_HIT, "settings-runtime-import-cancel-busy") {
+                        import.cancel();
+                        ui.ctx().request_repaint();
+                    }
+                    ui.ctx().request_repaint_after(Duration::from_millis(120));
+                    return target;
+                }
+                let consent_visible = import.summary.is_none() || import.show_consent;
+                match &import.state {
+                    crate::logic::upstream_import::ImportState::Failed(_) => {
+                        if clicked(ui, IMPORT_RETRY_HIT, "settings-runtime-import-retry") {
+                            import.show_consent();
+                            ui.ctx().request_repaint();
+                        }
+                        if clicked(ui, IMPORT_CLOSE_HIT, "settings-runtime-import-close-failed") {
+                            import.hide_consent();
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                    crate::logic::upstream_import::ImportState::Done(_) => {
+                        if clicked(ui, IMPORT_CLEAR_HIT, "settings-runtime-import-clear-done") {
+                            if import.clear().is_err() {
+                                // 错误会通过 Store 失败文案进入状态；这里只触发重绘。
+                            }
+                            ui.ctx().request_repaint();
+                        }
+                        if clicked(ui, IMPORT_CLOSE_HIT, "settings-runtime-import-close-done") {
+                            import.toggle();
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                    _ if consent_visible => {
+                        if clicked(ui, IMPORT_CHECK_HIT, "settings-runtime-import-agree") {
+                            import.set_agreed(!import.agreed);
+                            ui.ctx().request_repaint();
+                        }
+                        if clicked(ui, IMPORT_CANCEL_HIT, "settings-runtime-import-cancel") {
+                            if import.summary.is_some() {
+                                import.hide_consent();
+                            } else {
+                                import.toggle();
+                            }
+                            ui.ctx().request_repaint();
+                        }
+                        if import.agreed
+                            && clicked(ui, IMPORT_START_HIT, "settings-runtime-import-start")
+                        {
+                            let _ = import.begin();
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                    _ => {
+                        if clicked(ui, IMPORT_REIMPORT_HIT, "settings-runtime-import-reimport") {
+                            import.show_consent();
+                            ui.ctx().request_repaint();
+                        }
+                        if clicked(ui, IMPORT_CLEAR_HIT, "settings-runtime-import-clear") {
+                            if import.clear().is_err() {
+                                // 失败时状态已由 Store 错误收敛；保持面板可见。
+                            }
+                            ui.ctx().request_repaint();
+                        }
+                        if clicked(ui, IMPORT_CLOSE_HIT, "settings-runtime-import-close") {
+                            import.toggle();
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                }
+                return target;
+            }
+        }
+    }
+
     let open = lock_voice().open;
     if !open {
         return target;
@@ -924,6 +1091,273 @@ fn voice_button(
     );
 }
 
+/// 画「关于与诊断 / 从原版导入对话配置」面板（只在用户点开过导航第六项后调用）。
+///
+/// 像素边界：面板打开前这条路径完全不执行；`--skia-screen`（无交互）不会创建
+/// 导入状态，所以 12 屏基线逐字节不变。打开后的确认框/结果面板像素变化记录在
+/// `docs/model-bridge-report.md`。
+fn draw_import_overlay(p: &mut Painter) {
+    let slot = crate::logic::upstream_import::shared_ui();
+    if let Some(import) = slot.as_ref() {
+        if import.open {
+            draw_import_panel(p, import);
+        }
+    }
+}
+
+/// [`draw_import_overlay`] 的纯绘制部分（单测注入状态，不碰全局 Store）。
+fn draw_import_panel(p: &mut Painter, import: &ImportUi) {
+    let x0 = CONTENT_X;
+    let y0 = DIAG_TOP;
+    let x1 = x0 + DIAG_W;
+    let y1 = y0 + DIAG_H;
+    p.fill_rect(rect(x0, y0, x1, y1), c::PANEL);
+    p.stroke_rrect(rect(x0, y0, x1, y1), Corners::all(16.0), HAIR, c::LINE);
+    p.text(
+        INNER_X,
+        baseline(y0 + 18.0, 22.5, 15.0),
+        T_DIAG_PANEL,
+        15.0,
+        Weight::SemiBold,
+        c::TEXT,
+    );
+    p.text_right(
+        x1 - 14.0,
+        baseline(y0 + 20.0, 18.0, 12.0),
+        T_DIAG_CLOSE,
+        12.0,
+        Weight::Regular,
+        c::TEXT_MUTED,
+    );
+    p.text(
+        INNER_X,
+        baseline(y0 + 48.0, 18.0, 12.0),
+        T_DIAG_VERSION,
+        12.0,
+        Weight::Regular,
+        c::TEXT_MUTED,
+    );
+    hair_h(p, INNER_X, x1 - 22.0, y0 + 76.0, c::LINE);
+    p.text(
+        INNER_X,
+        baseline(y0 + 92.0, 21.0, 14.0),
+        T_IMPORT_H3,
+        14.0,
+        Weight::SemiBold,
+        c::TEXT,
+    );
+    p.text(
+        INNER_X,
+        baseline(y0 + 118.0, 18.0, 12.0),
+        T_IMPORT_SCOPE,
+        12.0,
+        Weight::Regular,
+        c::TEXT_FAINT,
+    );
+
+    let busy = matches!(import.state, ImportState::Busy);
+    let failed = matches!(import.state, ImportState::Failed(_));
+    let done = matches!(import.state, ImportState::Done(_));
+    let consent_visible = import.summary.is_none() || import.show_consent;
+
+    if busy {
+        p.text(
+            INNER_X,
+            baseline(y0 + 168.0, 20.0, 13.0),
+            T_IMPORT_BUSY,
+            13.0,
+            Weight::Regular,
+            c::TEXT_SECONDARY,
+        );
+        p.text(
+            INNER_X,
+            baseline(y0 + 196.0, 18.0, 12.0),
+            "导入在后台线程完成；失败时不会改动已有配置。",
+            12.0,
+            Weight::Regular,
+            c::TEXT_FAINT,
+        );
+        voice_button(
+            p,
+            IMPORT_CANCEL_HIT,
+            T_IMPORT_CANCEL_BUSY,
+            true,
+            false,
+            c::TEXT,
+        );
+        return;
+    }
+
+    if let ImportState::Failed(message) = &import.state {
+        p.text(
+            INNER_X,
+            baseline(y0 + 164.0, 21.0, 13.0),
+            "导入未完成",
+            13.0,
+            Weight::SemiBold,
+            c::WARNING,
+        );
+        p.text(
+            INNER_X,
+            baseline(y0 + 192.0, 20.0, 12.0),
+            &truncate_text(message, 58),
+            12.0,
+            Weight::Regular,
+            c::TEXT_SECONDARY,
+        );
+        p.text(
+            INNER_X,
+            baseline(y0 + 218.0, 18.0, 12.0),
+            "未写入任何内容；已导入的旧配置保持不变。",
+            12.0,
+            Weight::Regular,
+            c::TEXT_FAINT,
+        );
+        voice_button(p, IMPORT_RETRY_HIT, T_IMPORT_RETRY, true, false, c::TEXT);
+        voice_button(p, IMPORT_CLOSE_HIT, T_DIAG_CLOSE, true, false, c::TEXT);
+        return;
+    }
+
+    if consent_visible && !failed && !done {
+        // 未勾选前不读任何文件；文案逐字写清读取范围、DPAPI 边界与同用户边界。
+        let mut top = y0 + 158.0;
+        for line in T_IMPORT_RISK {
+            p.text(
+                INNER_X,
+                baseline(top, 20.0, 12.0),
+                line,
+                12.0,
+                Weight::Regular,
+                c::TEXT_SECONDARY,
+            );
+            top += 22.0;
+        }
+        let (check_x, check_y, _, _) = IMPORT_CHECK_HIT;
+        let box_rect = rect(check_x, check_y, check_x + 16.0, check_y + 16.0);
+        if import.agreed {
+            p.fill_rrect(box_rect, Corners::all(4.0), c::ACCENT_LINE);
+            p.line(
+                check_x + 3.5,
+                check_y + 8.0,
+                check_x + 7.0,
+                check_y + 11.5,
+                1.6,
+                c::TEXT,
+            );
+            p.line(
+                check_x + 7.0,
+                check_y + 11.5,
+                check_x + 12.5,
+                check_y + 5.0,
+                1.6,
+                c::TEXT,
+            );
+        } else {
+            p.stroke_rrect(box_rect, Corners::all(4.0), HAIR, c::LINE_STRONG);
+        }
+        p.text(
+            check_x + 24.0,
+            baseline(check_y - 1.0, 20.0, 12.0),
+            T_IMPORT_AGREE,
+            12.0,
+            Weight::Regular,
+            c::TEXT,
+        );
+        p.text(
+            INNER_X,
+            baseline(check_y + 26.0, 18.0, 12.0),
+            "未勾选前不会读取原版目录。",
+            12.0,
+            Weight::Regular,
+            c::TEXT_FAINT,
+        );
+        voice_button(p, IMPORT_CANCEL_HIT, T_IMPORT_CANCEL, true, false, c::TEXT);
+        voice_button(
+            p,
+            IMPORT_START_HIT,
+            T_IMPORT_START,
+            import.agreed,
+            true,
+            c::ACCENT_TEXT,
+        );
+        return;
+    }
+
+    // 已导入 / 刚完成。
+    let report = match &import.state {
+        ImportState::Done(report) => Some(report.clone()),
+        _ => import.summary.clone(),
+    };
+    if let Some(report) = report {
+        let line = match &import.state {
+            ImportState::Done(_) => format!(
+                "已导入 {} 条模型配置、{} 个密钥。",
+                report.models, report.keys
+            ),
+            _ => format!(
+                "已导入 {} 条模型配置、{} 个密钥（{}）。",
+                report.models, report.keys, report.imported_local
+            ),
+        };
+        p.text(
+            INNER_X,
+            baseline(y0 + 164.0, 21.0, 13.0),
+            &line,
+            13.0,
+            Weight::SemiBold,
+            c::TEXT,
+        );
+        let names = if report.names.is_empty() {
+            "未导入服务".to_string()
+        } else {
+            report.names.join("；")
+        };
+        let mut top = y0 + 192.0;
+        for chunk in names.chars().collect::<Vec<_>>().chunks(56).take(4) {
+            let text: String = chunk.iter().collect();
+            p.text(
+                INNER_X,
+                baseline(top, 19.0, 12.0),
+                &text,
+                12.0,
+                Weight::Regular,
+                c::TEXT_MUTED,
+            );
+            top += 20.0;
+        }
+        p.text(
+            INNER_X,
+            baseline(top + 8.0, 18.0, 12.0),
+            T_IMPORT_SAFE,
+            12.0,
+            Weight::Regular,
+            c::TEXT_FAINT,
+        );
+        voice_button(
+            p,
+            IMPORT_REIMPORT_HIT,
+            T_IMPORT_REIMPORT,
+            true,
+            false,
+            c::TEXT,
+        );
+        voice_button(p, IMPORT_CLEAR_HIT, T_IMPORT_CLEAR, true, false, c::TEXT);
+        voice_button(p, IMPORT_CLOSE_HIT, T_DIAG_CLOSE, true, false, c::TEXT);
+        return;
+    }
+
+    // 理论上到不了：Idle + 无摘要 已在 consent 分支。
+    p.text(
+        INNER_X,
+        baseline(y0 + 164.0, 20.0, 13.0),
+        T_IMPORT_NONE,
+        13.0,
+        Weight::Regular,
+        c::TEXT_SECONDARY,
+    );
+    voice_button(p, IMPORT_CLOSE_HIT, T_DIAG_CLOSE, true, false, c::TEXT);
+}
+
 /// 渲染「设置 → 运行方式」整屏（1600×1000 CSS 点 → 2000×1250 设备像素）。
 ///
 /// 数据来自真实设置（只读）；布局与像素和参考快照完全同一条绘制代码。
@@ -934,6 +1368,10 @@ pub fn draw(p: &mut Painter) {
     let data = current_data();
     let panel = lock_voice().clone();
     draw_with_voice(p, &data, &panel);
+    // 导入面板只在用户点开过「关于与诊断」后才存在；离屏验收进程从不创建它。
+    if crate::logic::upstream_import::has_ui() {
+        draw_import_overlay(p);
+    }
 }
 
 /// 用给定数据绘制整屏（真实数据与测试夹具共用，保证像素路径唯一）。
@@ -1628,6 +2066,76 @@ mod tests {
         };
         let diff = pixel_diff(&closed, &render_rgba_panel(&reference, &opened));
         assert!(diff > 1_000, "展开语音面板应画出可见卡片，实际差异 {diff}");
+    }
+
+    #[test]
+    fn import_panel_is_invisible_until_opened_and_consent_gate_draws() {
+        let reference = RuntimeScreenData::reference();
+        let closed = render_rgba(&reference);
+
+        let consent = ImportUi::fixture(None, ImportState::Idle);
+        let opened = render_rgba_import(&reference, &consent);
+        let diff = pixel_diff(&closed, &opened);
+        eprintln!("[import-panel] 确认框相对静态屏差异像素：{diff}");
+        assert!(
+            diff > 20_000,
+            "确认框必须画出可见面板与风险说明，实际差异 {diff}"
+        );
+
+        let report = crate::logic::upstream_import::ImportReport {
+            models: 2,
+            keys: 2,
+            names: vec!["在线服务（api.example.com）".to_string()],
+            imported_local: "2026-11-29 13:00".to_string(),
+            skipped: 0,
+        };
+        let done = ImportUi::fixture(Some(report.clone()), ImportState::Done(report));
+        let done_pixels = render_rgba_import(&reference, &done);
+        let done_diff = pixel_diff(&opened, &done_pixels);
+        eprintln!("[import-panel] 结果页相对确认框差异像素：{done_diff}");
+        assert!(done_diff > 1_000, "结果面板应有可见变化，实际 {done_diff}");
+        // 结果文案不含密钥；只显示数量/服务名。
+        assert!(T_IMPORT_SAFE.contains("DPAPI"));
+    }
+
+    fn render_rgba_import(data: &RuntimeScreenData, import: &ImportUi) -> Vec<u8> {
+        let mut surface = skia_safe::surfaces::raster_n32_premul((2000, 1250)).expect("CPU 画布");
+        {
+            let canvas = surface.canvas();
+            let mut p = Painter::new(canvas, 1.25);
+            draw_with(&mut p, data);
+            draw_import_panel(&mut p, import);
+        }
+        let img = surface.image_snapshot();
+        let (w, h) = (img.width(), img.height());
+        let mut pix = vec![0u8; (w * h * 4) as usize];
+        let info = skia_safe::ImageInfo::new(
+            (w, h),
+            skia_safe::ColorType::RGBA8888,
+            skia_safe::AlphaType::Premul,
+            None,
+        );
+        assert!(img.read_pixels(
+            &info,
+            &mut pix,
+            (w * 4) as usize,
+            (0, 0),
+            skia_safe::image::CachingHint::Allow,
+        ));
+        pix
+    }
+
+    #[test]
+    fn import_texts_are_verbatim_user_facing() {
+        assert_eq!(T_IMPORT_H3, "从原版导入对话配置");
+        assert_eq!(T_IMPORT_AGREE, "我已了解以上风险，并同意只在本机读取一次");
+        assert_eq!(T_IMPORT_START, "同意并导入");
+        assert_eq!(T_IMPORT_CLEAR, "清除已导入配置");
+        assert!(T_IMPORT_RISK.iter().any(|line| line.contains("DPAPI")));
+        assert!(T_IMPORT_RISK.iter().any(|line| line.contains("不上传")));
+        assert!(T_IMPORT_RISK
+            .iter()
+            .any(|line| line.contains("同一 Windows 用户")));
     }
 
     #[test]

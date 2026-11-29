@@ -420,6 +420,14 @@ impl Store {
         Ok(())
     }
 
+    /// 删除一个 meta 键（从原版导入的配置「清除」用；其它键不动）。
+    pub fn meta_remove(&self, key: &str) -> Result<(), StoreError> {
+        self.db
+            .execute("DELETE FROM meta WHERE key=?1", [key])
+            .map_err(StoreError::database)?;
+        Ok(())
+    }
+
     /// 当前 schema 文本。
     pub fn schema_version(&self) -> Result<Option<String>, StoreError> {
         self.meta_get("schema")

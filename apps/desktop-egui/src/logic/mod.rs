@@ -27,12 +27,14 @@ pub mod job;
 pub mod lively;
 pub mod media;
 pub mod memory;
+pub mod model_bridge;
 pub mod models;
 pub mod native;
 pub mod playback;
 pub mod runtime;
 pub mod sidecar;
 pub mod store;
+pub mod upstream_import;
 pub mod voice;
 
 use std::path::{Path, PathBuf};

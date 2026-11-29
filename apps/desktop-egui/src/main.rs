@@ -36,11 +36,11 @@ use std::time::Duration;
 
 use too_desktop_egui::chat_live::{ChatAction, ChatLive};
 use too_desktop_egui::logic::agent_service::{
-    AgentRuntime, AgentState, CharacterPermission, UnconfiguredModel, MSG_BUSY, MSG_NOT_READY,
-    MSG_READY,
+    AgentRuntime, AgentState, CharacterPermission, MSG_BUSY, MSG_NOT_READY, MSG_READY,
 };
 use too_desktop_egui::logic::characters::{CharacterFile, CHARACTERS_V2};
 use too_desktop_egui::logic::chat::BUILTIN_CHARACTER;
+use too_desktop_egui::logic::model_bridge;
 use too_desktop_egui::logic::sidecar::{NoopSidecarObserver, SidecarPaths};
 use too_desktop_egui::logic::store::contracts::InteractionPosition;
 use too_desktop_egui::logic::store::{Store, MSG_EMPTY_OUTFIT};
@@ -823,7 +823,7 @@ impl ShellApp {
             mem_profile::log("AgentRuntime::open begin (lazy, first use)");
             match AgentRuntime::open(
                 too_desktop_egui::logic::models::data_dir(),
-                Arc::new(UnconfiguredModel),
+                model_bridge::shared().clone(),
                 Arc::new(NoopSidecarObserver),
             ) {
                 Ok(runtime) => {
@@ -2863,7 +2863,7 @@ fn main() -> eframe::Result<()> {
                     mem_profile::log("AgentRuntime::open begin (eager)");
                     match AgentRuntime::open(
                         too_desktop_egui::logic::models::data_dir(),
-                        Arc::new(UnconfiguredModel),
+                        model_bridge::shared().clone(),
                         Arc::new(NoopSidecarObserver),
                     ) {
                         Ok(runtime) => {
