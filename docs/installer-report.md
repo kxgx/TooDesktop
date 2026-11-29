@@ -5,7 +5,7 @@
 `--cleanup` 支持重试、截图改用演示路径且版本文字为 0.1.8。`cargo fmt/check/build`
 与库单测（77 passed）通过；受本机会话安全策略限制，快捷方式保存与 HKCU 写入的
 真实落盘仍未能在本机完成（见「实测记录」/§9），逻辑路径由注入假实现的单测覆盖。
-0.1.8 的 Setup 工件由 lead 用 0.1.8 payload 重建，体积与嵌入标记待重建后回填（§8）。
+0.1.8 的 Setup 工件已由 lead 用 0.1.8 payload 重建并校验（体积/版本/嵌入标记/哈希见 §8）。
 
 ## 1. 交付物
 
@@ -122,7 +122,7 @@ release 安装器执行 `--setup-shot docs/installer-shots --setup-shot-dir C:\A
 
 本轮回滚改造**不改变** `package-egui.mjs` 的 Setup 产物行为（staging/backup 只是运行时
 在安装目标旁创建的临时目录；打包脚本无需改动）。0.1.8 Setup 由 lead 用 0.1.8 payload
-重新构建，本文体积/标记数据待重建后回填。
+重新构建，体积/版本/标记数据见 §8。
 
 `release-egui.yml` 新增：安装器版本（Cargo.toml/Cargo.lock）一致性检查、`apps/installer`
 缓存、`cargo fmt --check`、`cargo test --lib`、安装器构建、payload 大小/标记/文件版本校验，
@@ -177,7 +177,7 @@ cargo test --lib                      77 passed / 0 failed（2.22s）
 `SKIA_BINARIES_URL` 指向本机已有的 `skia-binaries-*.tar.gz` 缓存（默认 curl
 下载在本机非 ASCII 路径下同样失败）。这只是工具链/依赖缓存路径处理，未绕过安全策略、
 未修改代码或工作流。`cargo test --lib` 与 check/build 均不设置 payload 环境变量
-（CI 同样）；带完整 payload 的 0.1.8 Setup 由 lead 重建。
+（CI 同样）；带完整 payload 的 0.1.8 Setup 已由 lead 重建（见 §8）。
 
 ### 7.2 窗口与截图
 
@@ -240,13 +240,13 @@ dir created=False
 
 见 §8。
 
-## 8. 最终产物（0.1.8 待 lead 重建后回填）
+## 8. 最终产物（0.1.8 重建并校验）
 
 | 产物 | 字节 | 说明 |
 | --- | ---: | --- |
-| `TooDesktop-Portable-0.1.8-x64.zip`（payload） | 待重建后更新 | 由 `package-egui.mjs` 以 0.1.8 源码产出 |
-| `TooDesktop-Setup-0.1.8-x64.exe` | 待重建后更新 | 内嵌 0.1.8 payload + 0.1.8 卸载器 |
-| `too-desktop-uninstall.exe`（release） | 待重建后更新 | 0.1.8 安装器构建输入 |
+| `TooDesktop-Portable-0.1.8-x64.zip`（payload） | **314,892,950 B（300.3 MiB）**，10,767 条目，解压 743.2 MiB | SHA-256 `5A7FE35CB5B2FC9C3A4B2E3851D5685B62ACA78AE5BDC02AD7BFC8130A5401C4`；manifest 0.1.8 |
+| `TooDesktop-Setup-0.1.8-x64.exe` | **372,369,920 B（355.1 MiB）** | SHA-256 `B9C70951826DE590EA7D2A3A1E3FD59D03BF21D7F21D23DF7350888DE40E8E74`；ProductVersion/FileVersion 0.1.8；三处嵌入标记校验通过 |
+| `too-desktop-uninstall.exe`（release） | **21,933,056 B（20.9 MiB）** | 0.1.8 安装器构建输入 |
 
 - **0.1.7 历史参考**（仅作对比，不是 0.1.8 数据）：payload 314,892,167 B（300.3 MiB）、
   Setup 372,277,248 B（355.0 MiB）、卸载器 21,910,016 B（20.9 MiB）；Setup
@@ -387,7 +387,7 @@ dir created=False
 - `cargo fmt --check` / `cargo check --release --all-targets` / `cargo build --release`
   通过；`cargo test --lib` **77 passed / 0 failed**（详见 §7.1/§6）。
 - 本机没有重建 0.1.8 Setup（需要完整 payload 且本机安全策略会拦截未签名 Setup 运行）；
-  `package-egui.mjs` 行为未改，Setup 体积/标记数据待 lead 重建后回填（§8）。
+  `package-egui.mjs` 行为未改，Setup 体积/版本/标记数据见 §8。
 - 未做真实 HKCU/快捷方式落盘与真实安装端到端验收（环境限制，见 §9）。
 
 ## 0.1.8 工件重建与复核（lead 执行）
@@ -399,3 +399,5 @@ dir created=False
   - Setup 体积 ≥ payload ✓
 - 重生成截图：五页均为 0.1.8、演示路径 `C:\Apps\TooDesktop`（无真实用户名）
 - 本机构建备注：本机安全策略会拒绝在仓库外新建随机临时目录（`mkdtemp` EPERM），因此本次安装器手工构建（repo 内 target + 显式 `TOO_INSTALLER_PAYLOAD/UNINSTALLER_EXE`）；CI 在干净 runner 上走 `package-egui.mjs` 自动化路径。
+
+

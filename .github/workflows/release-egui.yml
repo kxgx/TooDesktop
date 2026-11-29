@@ -230,10 +230,11 @@ jobs:
             - 字标使用系统自带的 Segoe UI 字体（Windows 11 完整）；Win10 22H2 缺少该字体时回退开源字体，字标与基线有已知差异
             - 包内含 LICENSE、THIRD_PARTY.md 与 licenses/ 全部许可文本（随包 ffmpeg 为 GPL 构建）
 
-            便携版解压后双击 `TooDesktop.exe` 即可；安装版运行 `TooDesktop-Setup-0.1.7-x64.exe`（未签名，SmartScreen 可能提示）。
+            便携版解压后双击 `TooDesktop.exe` 即可；安装版运行 `TooDesktop-Setup-0.1.8-x64.exe`（未签名，SmartScreen 可能提示）。
           files: |
             dist-egui/*.zip
             dist-egui/*.exe
+
 
 
 

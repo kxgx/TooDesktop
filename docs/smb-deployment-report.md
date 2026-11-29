@@ -95,7 +95,7 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 3. **安全软件（本机安全软件）**：该机装有本机安全软件（`安全软件守护进程`/`安全软件托盘进程`）。它对本机新构建二进制有拦截行为（历史文档已记录：测试二进制写 `%TEMP%` 被拒、`cargo test` 被隔离）。本次实测中：
    - 打包后的 `TooDesktop.exe` 从 `本机绝对路径` 与 `共享路径下的临时目录\...` 启动均正常（未被阻止执行）；
    - 但测试脚本将「本地基线」数据目录指到 `短路径构建目录` 时被拒（`拒绝访问 (os error 5)`），改用工作区内 `TOO_DATA_DIR` 后正常——属本机 AV 环境限制，不影响网络盘主流程；
-   - 执行后的网络盘 `TooDesktop.exe` 在清理时无法删除（**占用句柄无法枚举**：`del/rmdir/rename/attrib` 与强制 `net use 共享盘 /delete /y` 后重连均返回 `Access is denied`，`Get-Process` 找不到占用进程，本机安全软件 Quarantine 中无该文件副本；与 `docs/skia-screen-migration-guide.md` 坑 71 记录的症状同类），详见 §8。
+   - 执行后的网络盘 `TooDesktop.exe` 在清理时无法删除（**占用句柄无法枚举**：`del/rmdir/rename/attrib` 与强制 `net use 共享盘 /delete /y` 后重连均返回 `Access is denied`，`Get-Process` 找不到占用进程，本机安全软件隔离区 中无该文件副本；与 `docs/skia-screen-migration-guide.md` 坑 71 记录的症状同类），详见 §8。
 4. 本机 `%TEMP%` 对测试二进制不可写是既有环境事实（其它报告已记录），本次本地基线因此使用工作区数据目录。
 
 ## 7. 限制与未验证
@@ -112,7 +112,7 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 ## 8. 清理
 
 - 测试临时目录：`共享路径下的临时目录\__cap-smb-20261129\`（共享盘上的独立目录，与既有目录无关）。
-- 结果：**`TooDesktop-Portable-0.1.4-x64` 下其余 43 个文件/目录已删除；`TooDesktop.exe` 删除被拒（`Access is denied`，`del/rmdir/rename/attrib` 均失败，且 `Get-Process`/模块枚举找不到占用进程；疑似本机安全软件或共享服务端扫描持有句柄，本机安全软件 Quarantine 中未出现该文件副本）。临时目录残留 1 个文件（41,682,432 B）**。
+- 结果：**`TooDesktop-Portable-0.1.4-x64` 下其余 43 个文件/目录已删除；`TooDesktop.exe` 删除被拒（`Access is denied`，`del/rmdir/rename/attrib` 均失败，且 `Get-Process`/模块枚举找不到占用进程；疑似本机安全软件或共享服务端扫描持有句柄，本机安全软件隔离区 中未出现该文件副本）。临时目录残留 1 个文件（41,682,432 B）**。
 - 进一步尝试：对 `共享盘` 执行 `net use 共享盘 /delete /y` 强制断开并立即重映射（已恢复 `共享盘 → 网络共享路径`），**重连后删除仍被拒**。由于 `其它映射盘`/`其它映射盘` 仍连着同一服务器（同一 SMB 会话），不能据此排除「本机安全软件经 UNC 持有句柄」；但可确认**无法通过本机枚举/常规手段找到占用者，客户端无法安全解除**。共享盘其余目录/映射（`其它映射盘 直播录像`、`其它映射盘 资料`）未受影响。
 - 处置建议：在本机安全软件中把该共享路径加入排除项/退出本机安全软件后执行 `rd /s /q 共享路径下的临时目录\__cap-smb-20261129`；或重启后重试。除该文件外无其它残留，也未改动共享盘既有目录。
 - 本机测试日志与证据保存在 `短路径构建目录\logs\`（`smb-run1..3.*.log`、`local-run4.err.log`、`smb-result.json`、`smb-run1-screen.png`），不在仓库内。
@@ -137,6 +137,7 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 ```
 
 > **复审补充**：本报告实测对象为 **0.1.4 x64 便携包**（代码 `1f0bc88`）；0.1.5 未在 SMB 重跑。残留 1 个 `TooDesktop.exe`（41,682,432 B）因疑似安全软件持句柄未能删除（尝试 `del/rmdir/rename/attrib`、断开重连映射均失败），建议在本机安全软件排除该共享路径或重启后 `rd /s /q` 清理。清理过程误删的 `其它映射盘` 映射已恢复。
+
 
 
 
