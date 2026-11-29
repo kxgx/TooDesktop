@@ -35,6 +35,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use too_desktop_egui::chat_live::{ChatAction, ChatLive};
+use too_desktop_egui::creation_canvas_live::{
+    CanvasAction, CanvasLive, SCREEN_ID as CREATION_CANVAS_SCREEN_ID,
+};
+use too_desktop_egui::creation_canvas_worker::{CanvasCommand, CanvasEvent, CanvasWorker};
 use too_desktop_egui::logic::agent_service::{
     AgentRuntime, AgentState, CharacterPermission, MSG_BUSY, MSG_NOT_READY, MSG_READY,
 };
@@ -77,7 +81,7 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   too-desktop-egui [--screen <名称>] [--theme <path/to/theme.json>]
   too-desktop-egui --screenshot <out.png> [--screen <名称>] [--theme <theme.json>]
   too-desktop-egui --skia-card <out.png>      Skia GPU 验证卡 + 逐像素验收（容差 0）
-  too-desktop-egui --skia-screen <out.png> [--screen <名称>]  Skia GPU 整屏离屏渲染 + 逐像素验收
+  too-desktop-egui --skia-screen <out.png> [--screen <名称>] [--screen-live]  Skia GPU 整屏离屏渲染 + 逐像素验收
   too-desktop-egui --skia-probe <out.png>     Skia GL/Ganesh 最小探针（Go/No-Go）
   too-desktop-egui --skia-sweep <out.txt>     文字位置 1/4 像素标定扫描
   too-desktop-egui --skia-icon-sweep <out.txt> 图标描边宽度/亚像素原点标定扫描
@@ -95,6 +99,8 @@ const USAGE: &str = "TooDesktop egui 桌面壳
   --screenshot <out.png> 渲染后截取客户区 PNG 并退出（Windows PrintWindow/BitBlt）
   --skia-card <out.png>  离屏渲染 2000×1250 验证卡，并与 docs/pixel-ref 对应区域逐像素对比
   --skia-screen <out.png> 离屏渲染 2000×1250 整屏（迁移到 Skia 的屏幕），并与参考图逐像素对比
+  --screen-live          与 --skia-screen --screen creation-canvas 联用：渲染「有内容态」
+                         （真实工程 + 交互层），并打印与静态屏的差异（容差 0）
   --skia-probe <out.png> 离屏渲染 Go/No-Go 探针（圆角矩形 + 真实文字）
   --skia-sweep <out.txt> 离屏扫描 10 个文字样本的最佳亚像素位置（标定用）
   --skia-icon-sweep <out.txt> 离屏扫描 6 个图标的描边宽度/亚像素原点（标定用）
@@ -153,6 +159,8 @@ struct Cli {
     help: bool,
     skia_card: Option<PathBuf>,
     skia_screen: Option<PathBuf>,
+    /// `--screen-live`：`--skia-screen` 渲染**有内容态**（创作画布的真实工程 + 交互层）。
+    screen_live: bool,
     skia_probe: Option<PathBuf>,
     skia_sweep: Option<PathBuf>,
     skia_icon_sweep: Option<PathBuf>,
@@ -214,6 +222,9 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
                 cli.skia_screen = Some(PathBuf::from(
                     args.get(i).ok_or("--skia-screen 需要输出 PNG 路径")?,
                 ));
+            }
+            "--screen-live" => {
+                cli.screen_live = true;
             }
             "--skia-probe" => {
                 i += 1;
@@ -502,6 +513,9 @@ fn parse_cli(args: &[String]) -> Result<Cli, String> {
     if cli.floatball_exit_secs.is_some() && !cli.floatball_show {
         return Err("--floatball-exit-secs 只能与 --floatball-show 一起使用".into());
     }
+    if cli.screen_live && cli.skia_screen.is_none() {
+        return Err("--screen-live 只能与 --skia-screen 一起使用".into());
+    }
     let one_shot_elsewhere = cli.screenshot.is_some()
         || cli.skia_card.is_some()
         || cli.skia_screen.is_some()
@@ -673,6 +687,12 @@ struct ShellApp {
     show_editor_worker: EditorWorker,
     /// 进入演出编辑器屏后需要强制刷新一次编辑域数据。
     show_editor_refresh: bool,
+    /// 创作画布交互层（真实工程/节点/合成器；空闲态不绘制新像素）。
+    creation_canvas_live: CanvasLive,
+    /// 创作画布 worker：UI 只入队/读事件，工程读取与保存/提交都在 worker 线程。
+    creation_canvas_worker: CanvasWorker,
+    /// 进入创作画布屏后需要强制刷新一次工程数据。
+    creation_canvas_refresh: bool,
     /// 当前屏的交互状态需要从 Store 重新同步。
     live_dirty: bool,
     /// 正在等待 rfd 文件选择器的后台线程（同一时间只允许一个）。
@@ -1361,6 +1381,10 @@ impl ShellApp {
                 // 进入演出编辑器：强制从编辑域读一次草稿列表（并自动打开最近草稿）。
                 self.show_editor_refresh = true;
             }
+            if def.id == CREATION_CANVAS_SCREEN_ID {
+                // 进入创作画布：强制从生成域读一次工程（无工程时 worker 自动新建默认工程）。
+                self.creation_canvas_refresh = true;
+            }
             self.status = format!("侧栏「{}」→ 屏幕 {}「{}」", item.label(), def.id, def.label);
             ctx.request_repaint();
         }
@@ -1438,8 +1462,10 @@ impl ShellApp {
                 }
             }
             TaskAction::OpenCanvas => {
-                if let Some(def) = screens::find_screen("creation-canvas") {
+                if let Some(def) = screens::find_screen(CREATION_CANVAS_SCREEN_ID) {
                     self.current_screen = def;
+                    // 从任务中心进入画布：强制读一次真实工程。
+                    self.creation_canvas_refresh = true;
                     self.status = "任务中心 → 创作画布".to_string();
                     ctx.request_repaint();
                 }
@@ -1678,6 +1704,119 @@ impl ShellApp {
             .shutdown_bounded(Duration::from_secs(2))
         {
             eprintln!("[show-editor] worker 未在 2 s 内退出（后台仍在读编辑域），继续退出");
+        }
+    }
+
+    /// 创作画布 worker 事件（每帧 `logic` 处理；窗口隐藏/最小化时也能收尾）。
+    ///
+    /// **只在工程数据/保存状态/提示真的变化时**请求重绘（`apply_*` 返回是否变化）。
+    fn drain_canvas_events(&mut self, ctx: &egui::Context) {
+        while let Some(event) = self.creation_canvas_worker.try_recv() {
+            let changed = match event {
+                CanvasEvent::Snapshot { data, .. } => match data {
+                    Ok(data) => self.creation_canvas_live.apply_data(data),
+                    Err(error) => self.creation_canvas_live.apply_error(error),
+                },
+                CanvasEvent::Op {
+                    op, result, data, ..
+                } => self.creation_canvas_live.apply_op(op, result, data),
+                CanvasEvent::Error { message, .. } => {
+                    self.creation_canvas_live.apply_error(message)
+                }
+                CanvasEvent::Shutdown { error, .. } => {
+                    if let Some(error) = error {
+                        eprintln!("[creation-canvas] 退出关闭生成域失败: {error}");
+                    }
+                    false
+                }
+            };
+            if changed {
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 进入创作画布屏的首次/轮询刷新（只入队一条 `Refresh`）。
+    fn tick_creation_canvas(&mut self, ctx: &egui::Context) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        let force = self.creation_canvas_refresh;
+        if self
+            .creation_canvas_live
+            .refresh_due(std::time::Instant::now(), force)
+        {
+            self.creation_canvas_refresh = false;
+            self.creation_canvas_live
+                .mark_refreshed(std::time::Instant::now());
+            self.enqueue_canvas(ctx, CanvasCommand::Refresh);
+        } else if let Some(wait) = self.creation_canvas_live.next_poll() {
+            ctx.request_repaint_after(wait);
+        }
+    }
+
+    /// 把一条画布命令交给 worker（首次入队才启动线程）。
+    ///
+    /// 本函数只做一次 mpsc send：不打开 Store、不读数据库、不做文件 I/O。
+    fn enqueue_canvas(&mut self, ctx: &egui::Context, command: CanvasCommand) {
+        match self.creation_canvas_worker.enqueue(command) {
+            Ok(_) => ctx.request_repaint(),
+            Err(error) => {
+                eprintln!("[creation-canvas] 入队失败: {error}");
+                self.status = format!("创作画布命令入队失败：{error}");
+                self.creation_canvas_live.apply_error(error);
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 创作画布动作 → 生成域命令（只入队；读取/保存在 worker）。
+    fn handle_canvas_action(&mut self, ctx: &egui::Context, action: CanvasAction) {
+        match action {
+            CanvasAction::Repaint => ctx.request_repaint(),
+            CanvasAction::Refresh => {
+                self.creation_canvas_refresh = true;
+                ctx.request_repaint();
+            }
+            CanvasAction::NewProject => self.enqueue_canvas(ctx, CanvasCommand::NewProject),
+            CanvasAction::OpenProject(id) => {
+                self.enqueue_canvas(ctx, CanvasCommand::OpenProject { id })
+            }
+            CanvasAction::Save => self.enqueue_canvas(ctx, CanvasCommand::Save),
+            CanvasAction::Apply(mutation) => {
+                self.enqueue_canvas(ctx, CanvasCommand::Apply(mutation))
+            }
+            CanvasAction::Submit(node_id) => {
+                self.enqueue_canvas(ctx, CanvasCommand::Submit { node_id })
+            }
+            CanvasAction::Cancel(job_id) => {
+                self.enqueue_canvas(ctx, CanvasCommand::Cancel { job_id })
+            }
+            CanvasAction::RememberSelection {
+                project_id,
+                node_ids,
+                edge_id,
+            } => self.enqueue_canvas(
+                ctx,
+                CanvasCommand::RememberSelection {
+                    project_id,
+                    node_ids,
+                    edge_id,
+                },
+            ),
+        }
+    }
+
+    /// 退出收尾：有界等待创作画布 worker（不阻塞退出超过 2 s）。
+    fn shutdown_canvas_worker(&mut self) {
+        if !self.creation_canvas_worker.started() {
+            return;
+        }
+        if !self
+            .creation_canvas_worker
+            .shutdown_bounded(Duration::from_secs(2))
+        {
+            eprintln!("[creation-canvas] worker 未在 2 s 内退出（后台仍在读生成域），继续退出");
         }
     }
 
@@ -2289,6 +2428,10 @@ impl ShellApp {
                     // 开发面板进入演出编辑器同样强制刷新一次编辑域。
                     self.show_editor_refresh = true;
                 }
+                if def.id == CREATION_CANVAS_SCREEN_ID {
+                    // 开发面板进入创作画布同样强制刷新一次工程数据。
+                    self.creation_canvas_refresh = true;
+                }
                 self.status = format!("开发面板 → 屏幕 {}「{}」", def.id, def.label);
                 ctx.request_repaint();
             }
@@ -2398,6 +2541,8 @@ impl eframe::App for ShellApp {
         self.drain_task_events(ctx);
         // 演出编辑器 worker 事件：编辑域数据/保存状态变化时请求重绘。
         self.drain_show_editor_events(ctx);
+        // 创作画布 worker 事件：工程数据/保存状态变化时请求重绘。
+        self.drain_canvas_events(ctx);
         // 壁纸/日常轮播调度（只入队 Tick；worker 忙时自行丢弃；每秒一次）。
         self.tick_desktop_media(ctx);
         // P1-1：第二实例按 PID 找到窗口后会直接 ShowWindow；命名事件是备选通道，
@@ -2541,6 +2686,10 @@ impl eframe::App for ShellApp {
                 ctx.request_repaint();
             }
         }
+        // 创作画布：进入屏幕时入队一次工程读取；有进行中任务时按 1 s 轮询。
+        if !screenshot_mode && current.id == CREATION_CANVAS_SCREEN_ID {
+            self.tick_creation_canvas(&ctx);
+        }
         // 懒加载期间组件可用性可能在运行中变化（安装/移除完整版）：只读路径探测，
         // 仅在变化时同步一次（不能每帧 sync，否则会清掉输入态/局部错误）。
         if self.agent.is_none() && self.agent_pending {
@@ -2605,6 +2754,16 @@ impl eframe::App for ShellApp {
         } else {
             None
         };
+        // 创作画布：读到真实工程（或有提示/编辑态）后才走「静态底图 + 动态层」；
+        // 首帧未读到时仍走纯静态屏 → 像素基线不变。
+        let canvas_snapshot = if !screenshot_mode
+            && current.id == CREATION_CANVAS_SCREEN_ID
+            && self.creation_canvas_live.engaged()
+        {
+            Some(self.creation_canvas_live.snapshot())
+        } else {
+            None
+        };
         let mut shell_hit = None;
         let mut settings_target: Option<&'static str> = None;
         let mut chat_action: Option<ChatAction> = None;
@@ -2612,6 +2771,7 @@ impl eframe::App for ShellApp {
         let mut wardrobe_action: Option<WardrobeAction> = None;
         let mut task_action: Option<TaskAction> = None;
         let mut editor_action: Option<ShowEditorAction> = None;
+        let mut canvas_action: Option<CanvasAction> = None;
         {
             let theme = &self.theme;
             egui::CentralPanel::default().show(ui, |ui| {
@@ -2641,6 +2801,10 @@ impl eframe::App for ShellApp {
                 } else if let Some(snapshot) = editor_snapshot.clone() {
                     self.skia.paint_with(ui, move |p| {
                         too_desktop_egui::show_editor_live::draw(p, &snapshot)
+                    });
+                } else if let Some(snapshot) = canvas_snapshot.clone() {
+                    self.skia.paint_with(ui, move |p| {
+                        too_desktop_egui::creation_canvas_live::draw(p, &snapshot)
                     });
                 } else {
                     // 屏幕绘制与改动前完全一致：导航只在绘制之后注册不可见命中区。
@@ -2685,6 +2849,8 @@ impl eframe::App for ShellApp {
                         ui,
                         current.id,
                     );
+                    // 创作画布：节点/连线/合成器/侧栏工程列表（只注册命中区）。
+                    canvas_action = self.creation_canvas_live.interact(ui, current.id);
                 }
             });
         }
@@ -2758,6 +2924,9 @@ impl eframe::App for ShellApp {
         if let Some(action) = editor_action {
             self.handle_show_editor_action(&ctx, action);
         }
+        if let Some(action) = canvas_action {
+            self.handle_canvas_action(&ctx, action);
+        }
         if !screenshot_mode
             && current.id == SHOW_EDITOR_SCREEN_ID
             && self.show_editor_live.playing()
@@ -2811,6 +2980,8 @@ impl eframe::App for ShellApp {
         self.shutdown_task_worker();
         // 演出编辑器 worker：有界 2 s（在 worker 内释放编辑域 Store 连接）。
         self.shutdown_show_editor_worker();
+        // 创作画布 worker：有界 2 s（在 worker 内释放生成域连接）。
+        self.shutdown_canvas_worker();
         // 模型桥异步化：先停后台模型 worker（有界 2 s），不影响下面既有的
         // 「窗口保存 → 下载 shutdown → 托盘 → pid」顺序。
         self.shutdown_model_worker();
@@ -3111,6 +3282,22 @@ fn main() -> eframe::Result<()> {
             },
             None => screens::find_screen("settings-models").expect("settings-models 已注册"),
         };
+        if cli.screen_live {
+            // 有内容态整屏（创作画布真实工程 + 交互层），并输出与静态屏的差异。
+            if screen.id != CREATION_CANVAS_SCREEN_ID {
+                eprintln!("--screen-live 只支持 --screen creation-canvas");
+                std::process::exit(2);
+            }
+            // 独立 CLI 进程：不是 UI 线程，允许在这里同步打开 Store/生成域读一次数据。
+            let data_root = too_desktop_egui::logic::models::data_dir();
+            match too_desktop_egui::creation_canvas_live::evidence(out, &data_root) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    eprintln!("skia-screen --screen-live 失败: {error}");
+                    std::process::exit(3);
+                }
+            }
+        }
         match too_desktop_egui::skia_painter::screen::run(out, screen) {
             Ok(report) => {
                 if report.within_baseline() {
@@ -3275,6 +3462,8 @@ fn main() -> eframe::Result<()> {
             let task_wake = cc.egui_ctx.clone();
             // 演出编辑器 worker 产生结果时唤醒窗口（打开文件对话框期间也要能重绘）。
             let show_editor_wake = cc.egui_ctx.clone();
+            // 创作画布 worker 产生结果时唤醒窗口（保存/提交/读取都在 worker 线程）。
+            let creation_canvas_wake = cc.egui_ctx.clone();
             let theme_name = theme_tokens.name.clone();
             mem_profile::log("theme applied (visuals only; fonts deferred)");
             let mut status = format!("主题「{theme_name}」已应用；字体按需加载");
@@ -3400,6 +3589,11 @@ fn main() -> eframe::Result<()> {
                 show_editor_live: ShowEditorLive::new(),
                 show_editor_worker: EditorWorker::new(move || show_editor_wake.request_repaint()),
                 show_editor_refresh: false,
+                creation_canvas_live: CanvasLive::new(),
+                creation_canvas_worker: CanvasWorker::new(move || {
+                    creation_canvas_wake.request_repaint()
+                }),
+                creation_canvas_refresh: false,
                 live_dirty: true,
                 import_pick: None,
                 import_target: None,

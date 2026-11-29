@@ -8,6 +8,8 @@ pub mod capture;
 pub mod chat;
 pub mod chat_live;
 pub mod creation_canvas;
+pub mod creation_canvas_live;
+pub mod creation_canvas_worker;
 pub mod desktop_media;
 pub mod egui_pen;
 pub mod events_demo;

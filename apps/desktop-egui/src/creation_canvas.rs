@@ -310,17 +310,30 @@ fn text_line(
 /// 离屏验收入口是 `too-desktop-egui --skia-screen <out.png> --screen creation-canvas`。
 pub fn draw(p: &mut Painter) {
     // ---- 画布底（React Flow 的 .generation-stage，裁剪在 workspace 内） ----
-    p.fill_rect(raw(224.0, 44.0, 1600.0, 976.0), c::GENERATION_CANVAS);
-    draw_grid(p);
+    draw_stage(p);
     draw_edges(p);
     draw_prompt_node(p);
     draw_generator_node(p);
     draw_output_node(p);
     draw_node_toolbar(p);
     draw_composer(p);
+    draw_toolbars(p);
+    draw_shell(p);
+}
+
+/// 舞台底：`generation-canvas` 填充 + React Flow 点阵。
+///
+/// 交互层（[`crate::creation_canvas_live`]）在真实工程数据与静态默认态不同时，
+/// 会先用它清空舞台里的静态节点/合成器，再按视图模型重绘。
+pub(crate) fn draw_stage(p: &mut Painter) {
+    p.fill_rect(raw(224.0, 44.0, 1600.0, 976.0), c::GENERATION_CANVAS);
+    draw_grid(p);
+}
+
+/// 舞台内的浮层工具条：左下画布工具条 + 右下缩放控件（不受节点层重绘影响）。
+pub(crate) fn draw_toolbars(p: &mut Painter) {
     draw_canvas_toolbar(p);
     draw_view_tools(p);
-    draw_shell(p);
 }
 
 /// 背景点阵：`<Background gap=22 size=1>`，pattern 平移 -11，圆心在 `11.5 + 22k`。
