@@ -116,7 +116,7 @@ Windows 参考基线由「Skia m152/m153 + DirectWrite `SkScalerContext_DW` 标�
 | 组件 | Windows 现状 | macOS | Linux | 判定 |
 |---|---|---|---|---|
 | 载体 | 纯 Win32：`windows` crate + `GetDriveTypeW`/`CreateProcessW`/Job Object/`MessageBoxW`（`native/launcher/Cargo.toml:15-22`、`src/main.rs:17,29-39,97-101`） | 不存在 | 不存在 | ❌（平台专属，按现状保留） |
-| 目的 | 解决 **Chromium 沙箱在 SMB 网络盘上无法派生子进程**，网络盘自动加 `--no-sandbox`（`src/main.rs:3-15,44`） | 无 Chromium → 无此需求；对应问题是 quarantine/公证 | 无 Chromium → 无此需求 | ✅（新栈**不需要**移植启动器） |
+| 目的 | 解决 **Chromium 沙箱在 SMB 网络盘上无法派生子进程**，网络盘自动加 `--no-sandbox`（`src/main.rs:3-15,44`） | 无 Chromium → 无此需求；对应问题是 macOS 隔离与公证（Gatekeeper） | 无 Chromium → 无此需求 | ✅（新栈**不需要**移植启动器） |
 | 归属 | 保留为 Windows 便携包外壳；启动目标需从 `TooDesktop-app.exe`（`src/main.rs:44`）换成 `too-desktop-egui.exe` | 用 `.app` + `Info.plist` 取代 | 用 `.desktop`/AppImage 取代 | 🟡（改常量 + 平台打包） |
 
 ### 1.8 硬件检测 / 媒体探测的替代方案（结论性）
@@ -341,4 +341,5 @@ Windows 参考基线由「Skia m152/m153 + DirectWrite `SkScalerContext_DW` 标�
 3. **Linux 按「固定镜像 + X11 优先」写进支持矩阵**；Wayland 只承诺结构一致（截图/定位不可自动化）。
 4. **媒体/音频面单独排期**，不要混在「UI 可移植」里：它们的成本主要来自「从零实现 + 许可/体积取舍」，不是「换 API」。
 5. **像素承诺的对外表述**：Windows 保留 `docs/pixel-baseline.md` 原文；macOS/Linux 明确写「平台内自洽 + 结构一致」，并说明「与 Windows 参考图逐像素一致」不在范围内（§3.5）。
+
 
