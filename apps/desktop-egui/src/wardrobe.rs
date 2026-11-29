@@ -67,6 +67,8 @@ pub mod c {
     pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xc4, 0xc4, 0xce);
     /// `--text-muted`
     pub const TEXT_MUTED: Color32 = Color32::from_rgb(0xa1, 0xa1, 0xad);
+    /// `--text-faint`（交互层次要计数；参考帧本身未用到）
+    pub const TEXT_FAINT: Color32 = Color32::from_rgb(0x92, 0x92, 0x9d);
     /// `--line`
     pub const LINE: Color32 = Color32::from_rgb(0x30, 0x30, 0x34);
     /// `--line-strong`
@@ -1276,6 +1278,7 @@ mod tests {
             ("text", c::TEXT),
             ("textSecondary", c::TEXT_SECONDARY),
             ("textMuted", c::TEXT_MUTED),
+            ("textFaint", c::TEXT_FAINT),
             ("line", c::LINE),
             ("lineStrong", c::LINE_STRONG),
             ("pink", c::PINK),

@@ -7,7 +7,7 @@
 //   EGUI_APP_EXE     默认 apps/desktop-egui/target/release/too-desktop-egui.exe
 //   TOO_CORE_EXE     默认 native/too-core/target/release/too-core.exe
 //   TOO_RUNTIME_EXE  默认 native/desktop-runtime/target/x86_64-pc-windows-msvc/release/too-desktop-runtime.exe
-//   TOO_FFMPEG_DIR   默认 C:\ffmpeg\bin（需要 ffmpeg.exe 与 ffprobe.exe）
+//   TOO_FFMPEG_DIR   可指定 ffmpeg 所在目录（需要 ffmpeg.exe 与 ffprobe.exe）
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -115,6 +115,8 @@ if (!noZip) {
   if (result.status !== 0) process.exit(result.status ?? 1)
   console.log(`zip: ${zip} (${(statSync(zip).size / 1048576).toFixed(1)} MB)`)
 }
+
+
 
 
 

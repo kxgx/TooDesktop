@@ -1,6 +1,6 @@
 # P8 助手执行能力接入（AgentService → Pi 侧车 → 桌面运行器）交付报告
 
-日期：2026-11-29。工作目录：`C:\Users\26959\文档\部署测试\TooDesktop-Rust`（Windows 11，
+日期：2026-11-29。工作目录：`‹仓库路径›`（Windows 11，
 `apps/desktop-egui`，x86_64-pc-windows-msvc）。范围：**只改 `apps/desktop-egui/` 与
 `docs/`**；未改 TS、工作流、其它屏的静态绘制。
 
@@ -231,7 +231,7 @@ P8 新增的 42 个默认用例在整进程全量跑中**全部通过**。
    `ERR_MODULE_NOT_FOUND`（与 P7 报告一致，缺 `pi-tui` 依赖树），用例按设计打印跳过并
    返回 ok。回到完整依赖的机器可直接验证 `run → model RPC → MSG_NO_MODEL` 降级链路。
 
-火绒/测试二进制：本次默认 `target/` 未拦截，**未**启用 `CARGO_TARGET_DIR` 新目录与
+本机安全软件/测试二进制：本次默认 `target/` 未拦截，**未**启用 `CARGO_TARGET_DIR` 新目录与
 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL=1`；若某台机器被拦，按任务给的命令
 切新 target 目录重跑即可（代码不依赖 target 路径）。
 
@@ -339,3 +339,5 @@ foreach ($s in 'chat','wardrobe','show-editor','creation-canvas','settings-model
 
 
 > **计数更新（复审修复后，`d55042d`）**：§8.1 的「628 passed / 2 failed」是修复前快照；根因已定位为 `capture` 测试污染进程 DPI 状态（`ExtractIconExW` small 句柄变 NULL）并已修复。最终实测：lib **630 passed / 10 ignored**、全仓 **657 passed / 0 failed / 27 ignored**；CI run 46180823284 全绿。
+
+

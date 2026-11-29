@@ -1,7 +1,7 @@
 # SMB 网络盘直接部署实测报告（x64 便携包）
 
 > 实测日期：2026-11-29 ｜ 代码：HEAD `1f0bc88`（版本 0.1.4）｜ 性质：**不安装、不复制到本地**，直接从网络共享盘运行
-> 共享：`\\192.168.2.2\AI`（Samba，`net view` 显示 `xgxv server (Samba TRIM)`），映射为 `X:`
+> 共享：`‹网络共享路径›`（SMB 共享，映射为 `‹网络盘›:`
 > 测试机：Windows 11 x64（Build 26300，Ryzen 7 7840U）｜ 客户端可用空间约 809.6 GB
 
 ## 1. 结论
@@ -19,7 +19,7 @@
 ## 2. 打包与输入
 
 ```powershell
-$env:TOO_FFMPEG_DIR = 'C:\ffmpeg\bin'
+$env:TOO_FFMPEG_DIR = '‹ffmpeg 目录›'
 node scripts/package-egui.mjs --out dist-egui-smb --no-zip   # 本次为直接目录部署，未生成 zip
 ```
 
@@ -38,7 +38,7 @@ node scripts/package-egui.mjs --out dist-egui-smb --no-zip   # 本次为直接�
 
 ```powershell
 robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
-         X:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
+         ‹网络盘›:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
 ```
 
 | 项 | 值 |
@@ -59,9 +59,9 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 
 - 网络盘启动比本地慢约 **0.78–0.88 s**（数据目录写入本身 <0.3 s；差值未逐项拆分，主要来自 SMB 读取主程序/资源与首次初始化）。
 - 冷/温启动差异在测量噪声内（1.32 s vs 1.42 s，各 1 次），没有观察到“首次 SMB 启动特别慢”的额外惩罚。
-- `[theme] 加载 X:\__cap-smb-20261129\...\docs\theme.json`、`[floatball] 独立窗口已创建 …`、`[tray] 系统托盘已创建` 均出现在 stderr，说明相对路径资源、悬浮球、托盘从网络盘均正常工作。
+- `[theme] 加载 ‹网络盘›:\__cap-smb-20261129\...\docs\theme.json`、`[floatball] 独立窗口已创建 …`、`[tray] 系统托盘已创建` 均出现在 stderr，说明相对路径资源、悬浮球、托盘从网络盘均正常工作。
 - **无控制台**：PE 头 `Machine=0x8664`、`Subsystem=2 (WINDOWS_GUI)`；启动后 `Win32_Process` 子进程列表为空（无 `conhost.exe`）。测试时 stderr 被测试脚本重定向到本地文件以取得上述日志，不改变应用的 GUI 子系统属性。
-- 全屏截图存证（本机测试产物，未入库）：`C:\tdarm\logs\smb-run1-screen.png`，可见标题 `TooDesktop` 的聊天界面。
+- 全屏截图存证（本机测试产物，未入库）：`‹构建目录›\logs\smb-run1-screen.png`，可见标题 `TooDesktop` 的聊天界面。
 
 ## 5. 单实例与退出
 
@@ -92,10 +92,10 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 
 1. **主窗口识别**：`Process.MainWindowHandle` 会命中应用创建的悬浮球/工具窗口（标题为空、visible），导致“关窗不退出”的假象。必须用 `EnumWindows` 按 PID + 可见 + 标题前缀 `TooDesktop` 选主窗口；本次修正后退出行为完全符合设计。
 2. **SMB 服务器时钟偏差**：本机 `2026-11-29 04:45:23.223` 写入 `X:` 的文件，服务端读回 mtime 为 `04:46:15.777`，**快约 52.5 s**。因此不能用共享盘文件的 mtime 计算启动/落盘延迟，本报告全部用本地单调时钟轮询。
-3. **安全软件（火绒）**：该机装有火绒（`HipsDaemon`/`HipsTray`）。它对本机新构建二进制有拦截行为（历史文档已记录：测试二进制写 `%TEMP%` 被拒、`cargo test` 被隔离）。本次实测中：
-   - 打包后的 `TooDesktop.exe` 从 `C:\...` 与 `X:\...` 启动均正常（未被阻止执行）；
-   - 但测试脚本将「本地基线」数据目录指到 `C:\tdarm` 时被拒（`拒绝访问 (os error 5)`），改用工作区内 `TOO_DATA_DIR` 后正常——属本机 AV 环境限制，不影响网络盘主流程；
-   - 执行后的网络盘 `TooDesktop.exe` 在清理时无法删除（**占用句柄无法枚举**：`del/rmdir/rename/attrib` 与强制 `net use X: /delete /y` 后重连均返回 `Access is denied`，`Get-Process` 找不到占用进程，火绒 Quarantine 中无该文件副本；与 `docs/skia-screen-migration-guide.md` 坑 71 记录的症状同类），详见 §8。
+3. **安全软件（本机安全软件）**：该机装有本机安全软件（`HipsDaemon`/`HipsTray`）。它对本机新构建二进制有拦截行为（历史文档已记录：测试二进制写 `%TEMP%` 被拒、`cargo test` 被隔离）。本次实测中：
+   - 打包后的 `TooDesktop.exe` 从 `C:\...` 与 `‹网络盘›:\...` 启动均正常（未被阻止执行）；
+   - 但测试脚本将「本地基线」数据目录指到 `‹构建目录›` 时被拒（`拒绝访问 (os error 5)`），改用工作区内 `TOO_DATA_DIR` 后正常——属本机 AV 环境限制，不影响网络盘主流程；
+   - 执行后的网络盘 `TooDesktop.exe` 在清理时无法删除（**占用句柄无法枚举**：`del/rmdir/rename/attrib` 与强制 `net use X: /delete /y` 后重连均返回 `Access is denied`，`Get-Process` 找不到占用进程，本机安全软件 Quarantine 中无该文件副本；与 `docs/skia-screen-migration-guide.md` 坑 71 记录的症状同类），详见 §8。
 4. 本机 `%TEMP%` 对测试二进制不可写是既有环境事实（其它报告已记录），本次本地基线因此使用工作区数据目录。
 
 ## 7. 限制与未验证
@@ -106,34 +106,37 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 | macOS / Linux 从 SMB 启动 | ❌ 未验证（无环境；SMB 客户端语义不同） |
 | 网络抖动/断线重连、多客户端并发运行同一份包 | ❌ 未测 |
 | 只读共享盘部署 | ❌ 未测（数据目录在 exe 同级，需要可写；可用 `TOO_DATA_DIR` 指向可写路径，但该组合未在 SMB 上实测） |
-| 大文件首启 AV 扫描对启动耗时的影响 | ⚠️ 本机火绒未阻止执行，但耗时未与“无 AV 环境”做 A/B |
+| 大文件首启 AV 扫描对启动耗时的影响 | ⚠️ 本机本机安全软件未阻止执行，但耗时未与“无 AV 环境”做 A/B |
 | 无 VC++ 运行时的干净机器 | ❌ 未测：便携包未随附 `VCRUNTIME140.dll`/`MSVCP140.dll`（x64 版），本机已安装 VC++ 运行时；干净机器需先装 x64 VC++ Redistributable，否则 too-core/runtime/egui 无法启动 |
 
 ## 8. 清理
 
-- 测试临时目录：`X:\__cap-smb-20261129\`（Samba 共享上的独立目录，与既有 `TooDesktop`、`__accept-*`、`__egui-accept` 等目录无关）。
-- 结果：**`TooDesktop-Portable-0.1.4-x64` 下其余 43 个文件/目录已删除；`TooDesktop.exe` 删除被拒（`Access is denied`，`del/rmdir/rename/attrib` 均失败，且 `Get-Process`/模块枚举找不到占用进程；疑似本机安全软件或 Samba 服务端扫描持有句柄，火绒 Quarantine 中未出现该文件副本）。临时目录残留 1 个文件（41,682,432 B）**。
-- 进一步尝试：对 `X:` 执行 `net use X: /delete /y` 强制断开并立即重映射（已恢复 `X: → \\192.168.2.2\AI`），**重连后删除仍被拒**。由于 `Y:`/`Z:` 仍连着同一服务器（同一 SMB 会话），不能据此排除「本机安全软件经 UNC 持有句柄」；但可确认**无法通过本机枚举/常规手段找到占用者，客户端无法安全解除**。共享盘其余目录/映射（`Y: 直播录像`、`Z: 资料`）未受影响。
-- 处置建议：在火绒中把该共享路径加入排除项/退出火绒后执行 `rd /s /q X:\__cap-smb-20261129`；或重启后重试。除该文件外无其它残留，也未改动共享盘既有目录。
-- 本机测试日志与证据保存在 `C:\tdarm\logs\`（`smb-run1..3.*.log`、`local-run4.err.log`、`smb-result.json`、`smb-run1-screen.png`），不在仓库内。
+- 测试临时目录：`‹网络盘›:\__cap-smb-20261129\`（共享盘上的独立目录，与既有目录无关）。
+- 结果：**`TooDesktop-Portable-0.1.4-x64` 下其余 43 个文件/目录已删除；`TooDesktop.exe` 删除被拒（`Access is denied`，`del/rmdir/rename/attrib` 均失败，且 `Get-Process`/模块枚举找不到占用进程；疑似本机安全软件或共享服务端扫描持有句柄，本机安全软件 Quarantine 中未出现该文件副本）。临时目录残留 1 个文件（41,682,432 B）**。
+- 进一步尝试：对 `X:` 执行 `net use X: /delete /y` 强制断开并立即重映射（已恢复 `X: → ‹网络共享路径›`），**重连后删除仍被拒**。由于 `Y:`/`Z:` 仍连着同一服务器（同一 SMB 会话），不能据此排除「本机安全软件经 UNC 持有句柄」；但可确认**无法通过本机枚举/常规手段找到占用者，客户端无法安全解除**。共享盘其余目录/映射（`Y: 直播录像`、`Z: 资料`）未受影响。
+- 处置建议：在本机安全软件中把该共享路径加入排除项/退出本机安全软件后执行 `rd /s /q ‹网络盘›:\__cap-smb-20261129`；或重启后重试。除该文件外无其它残留，也未改动共享盘既有目录。
+- 本机测试日志与证据保存在 `‹构建目录›\logs\`（`smb-run1..3.*.log`、`local-run4.err.log`、`smb-result.json`、`smb-run1-screen.png`），不在仓库内。
 
 ## 9. 复现命令摘要
 
 ```powershell
 # 1) 打包（仓库根）
-$env:TOO_FFMPEG_DIR='C:\ffmpeg\bin'
+$env:TOO_FFMPEG_DIR='‹ffmpeg 目录›'
 node scripts/package-egui.mjs --out dist-egui-smb --no-zip
 
 # 2) 复制到共享
 robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
-         X:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
+         ‹网络盘›:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
 
-# 3) 启动并计时（脚本见 C:\tdarm\smb-test.ps1 的 Wait-Launch：
+# 3) 启动并计时（脚本见 ‹构建目录›\smb-test.ps1 的 Wait-Launch：
 #    EnumWindows 找标题前缀 TooDesktop 的可见主窗口；数据目录用本地 Stopwatch 轮询）
-X:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64\TooDesktop.exe
+‹网络盘›:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64\TooDesktop.exe
 
 # 4) 单实例：再执行同一条命令，应在 <1 s 内 exit 0 并置前已有窗口
 # 5) 退出：进程主窗口 PostMessage WM_CLOSE；托盘禁用时加 $env:TOO_TRAY_DISABLE='1'
 ```
 
-> **复审补充**：本报告实测对象为 **0.1.4 x64 便携包**（代码 `1f0bc88`）；0.1.5 未在 SMB 重跑。残留 1 个 `TooDesktop.exe`（41,682,432 B）因疑似安全软件持句柄未能删除（尝试 `del/rmdir/rename/attrib`、断开重连映射均失败），建议在火绒排除该共享路径或重启后 `rd /s /q` 清理。清理过程误删的 `Z:` 映射已恢复。
+> **复审补充**：本报告实测对象为 **0.1.4 x64 便携包**（代码 `1f0bc88`）；0.1.5 未在 SMB 重跑。残留 1 个 `TooDesktop.exe`（41,682,432 B）因疑似安全软件持句柄未能删除（尝试 `del/rmdir/rename/attrib`、断开重连映射均失败），建议在本机安全软件排除该共享路径或重启后 `rd /s /q` 清理。清理过程误删的 `Z:` 映射已恢复。
+
+
+

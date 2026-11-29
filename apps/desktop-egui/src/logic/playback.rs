@@ -38,7 +38,7 @@ use std::collections::VecDeque;
 
 use serde_json::{json, Map, Value};
 
-use super::desktop::{DesktopPlayback, NextDirection};
+use super::desktop::{ApplyTarget, DesktopPlayback, NextDirection};
 use super::store::contracts::{
     asset_duration_ms, spec_id, video_asset_ids, DesktopItem, DesktopMode, DesktopState, ItemKind,
     PlaylistTiming, PublishedEvent, WallpaperFit, WallpaperLayout, CODE_INVALID_REQUEST,
@@ -1362,6 +1362,56 @@ impl PlaybackController {
         }
     }
 
+    /// `desktop.outfit.apply`：先按 P2 语义把本套装扮的日常写进图零零播放列表，
+    /// 再按媒体宿主应用；媒体失败时回滚到替换前状态（与 [`PlaybackController::play`]
+    /// 的 rollback 语义一致）。
+    ///
+    /// 上游 `DesktopPlayback.applyOutfit` 走的是 `playOnce(..., outfitApply)`：替换列表、
+    /// 当前项设为第一条日常、`autoPlay=true`，随后 `applyProfile(next,'tuling')`。
+    /// Rust 的 [`super::desktop::DesktopPlayback::outfit_apply`] 负责同一份持久化语义，
+    /// 本方法只补「媒体宿主应用 + 失败回滚」这一段（P4b 的窗口层接线）。
+    pub fn apply_outfit(
+        &mut self,
+        store: &Store,
+        outfit_id: &str,
+        target: &ApplyTarget,
+    ) -> Result<(), StoreError> {
+        if self.closed {
+            return Err(StoreError::new(CODE_BUSY, "桌面正在切换，请稍后重试"));
+        }
+        self.machine.init(store)?;
+        let before = self.machine.state().cloned();
+        self.machine.outfit_apply(store, outfit_id, target)?;
+        let Some(state) = self.machine.state().cloned() else {
+            return Err(StoreError::new(CODE_INVALID_REQUEST, "桌面状态尚未初始化"));
+        };
+        let profile = state.profiles.get(DesktopMode::Tuling);
+        let Some(current) = profile.current.clone() else {
+            return Err(StoreError::new(CODE_INVALID_REQUEST, "没有可播放的内容"));
+        };
+        let auto = profile.auto_play;
+        match self
+            .host
+            .apply(store, DesktopMode::Tuling, &state, &current, None, auto)
+        {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                let _ = self.host.stop();
+                let restore = before
+                    .map(|before| rollback_state(before))
+                    .map(|before| self.machine.restore_state(store, before))
+                    .transpose();
+                match restore {
+                    Ok(_) => Err(error),
+                    Err(restore_error) => Err(StoreError::new(
+                        "restore_failed",
+                        format!("桌面切换失败；上一桌面恢复失败：{restore_error}"),
+                    )),
+                }
+            }
+        }
+    }
+
     /// `desktop.stop`（`desktop-playback.ts:158`）：先停媒体，再清持久化状态。
     pub fn stop(&mut self, store: &Store) -> Result<(), StoreError> {
         if self.closed {
@@ -1514,7 +1564,9 @@ fn rollback_state(mut state: DesktopState) -> DesktopState {
 mod tests {
     use super::*;
     use crate::logic::desktop::{DesktopPlayback, NextDirection};
-    use crate::logic::store::contracts::{PlaylistTiming, PublishedEvent, WallpaperLayout};
+    use crate::logic::store::contracts::{
+        OutfitAssignment, PlaylistTiming, PublishedEvent, WallpaperLayout,
+    };
     use crate::logic::store::{Store, StoreOptions};
     use rusqlite::{params as sql_params, Connection};
     use serde_json::json;
@@ -2541,6 +2593,123 @@ mod tests {
             before.profiles.tuling.current
         );
         assert!(!after.profiles.tuling.auto_play, "回滚会关闭自动播放");
+        assert_eq!(
+            probe
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .stopped,
+            1
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn apply_outfit_replaces_daily_playlist_and_runs_media_host() {
+        let (store, root, _) = base("controller-outfit");
+        // 本套装扮的日常：只归属视频（图片不参与）。
+        let mut state = store.desktop_state().unwrap();
+        state.outfit_assignments = vec![OutfitAssignment {
+            item: DesktopItem::asset(VIDEO),
+            outfit_id: Some("shirt-v1".to_string()),
+        }];
+        store.save_desktop_state(&state).unwrap();
+        let (mut playback, probe) = controller();
+        playback
+            .apply_outfit(
+                &store,
+                "shirt-v1",
+                &ApplyTarget::Single {
+                    display_id: "primary".to_string(),
+                },
+            )
+            .unwrap();
+        let after = store.desktop_state().unwrap();
+        assert_eq!(after.active_mode, Some(DesktopMode::Tuling));
+        assert_eq!(
+            after.profiles.tuling.current,
+            Some(DesktopItem::asset(VIDEO))
+        );
+        assert!(after.profiles.tuling.auto_play);
+        let list = after
+            .profiles
+            .tuling
+            .playlist(&after.profiles.tuling.selected_playlist_id)
+            .unwrap();
+        assert_eq!(list.items, vec![DesktopItem::asset(VIDEO)]);
+        assert_eq!(list.timing, PlaylistTiming::Duration);
+        {
+            let probe = probe.lock().unwrap_or_else(|error| error.into_inner());
+            assert_eq!(probe.applied.len(), 1);
+            assert_eq!(probe.applied[0].0, DesktopMode::Tuling);
+            assert_eq!(probe.applied[0].1, DesktopItem::asset(VIDEO));
+            assert!(probe.applied[0].2, "outfit.apply 走 autoPlay=true");
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn apply_outfit_without_dailies_keeps_playlist_and_reports_upstream_text() {
+        let (store, root, _) = base("controller-outfit-empty");
+        let before = store.desktop_state().unwrap();
+        let (mut playback, probe) = controller();
+        let error = playback
+            .apply_outfit(
+                &store,
+                "shirt-v1",
+                &ApplyTarget::Single {
+                    display_id: "primary".to_string(),
+                },
+            )
+            .unwrap_err();
+        assert_eq!(error.code, "empty_outfit");
+        assert_eq!(error.message, "这套装扮暂无日常壁纸，当前播放列表已保留");
+        assert!(probe
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .applied
+            .is_empty());
+        let after = store.desktop_state().unwrap();
+        assert_eq!(
+            after.profiles.tuling.playlists,
+            before.profiles.tuling.playlists
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn apply_outfit_rolls_back_when_media_host_fails() {
+        let (store, root, _) = base("controller-outfit-fail");
+        let mut state = store.desktop_state().unwrap();
+        state.outfit_assignments = vec![OutfitAssignment {
+            item: DesktopItem::asset(VIDEO),
+            outfit_id: Some("shirt-v1".to_string()),
+        }];
+        store.save_desktop_state(&state).unwrap();
+        let before = store.desktop_state().unwrap();
+        let (mut playback, probe) = controller();
+        probe
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .fail_apply = Some(StoreError::new(
+            "backend_unavailable",
+            "找不到 Lively 壁纸引擎，请先运行环境安装",
+        ));
+        let error = playback
+            .apply_outfit(
+                &store,
+                "shirt-v1",
+                &ApplyTarget::Single {
+                    display_id: "primary".to_string(),
+                },
+            )
+            .unwrap_err();
+        assert_eq!(error.code, "backend_unavailable");
+        let after = store.desktop_state().unwrap();
+        assert_eq!(after.active_mode, before.active_mode);
+        assert_eq!(
+            after.profiles.tuling.playlists, before.profiles.tuling.playlists,
+            "媒体失败必须回滚整套日常替换"
+        );
         assert_eq!(
             probe
                 .lock()

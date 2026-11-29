@@ -109,12 +109,12 @@ UI 有界队列 → 到期才呈递 / 晚帧丢弃或追赶
 
 ### 2.2 本次测试运行时（已记录来源/大小/版本）
 
-本机 PATH 上已有 scoop 安装的官方静态构建，无需联网下载；为满足 ASCII 测试路径，已硬链接到 `C:\ffmpeg\bin`：
+本机 PATH 上已有 scoop 安装的官方静态构建，无需联网下载；为满足 ASCII 测试路径，已硬链接到 `‹ffmpeg 目录›`：
 
 | 文件 | 大小 | 备注 |
 |---|---:|---|
-| `C:\ffmpeg\bin\ffmpeg.exe` | 222,248,960 B（211.95 MiB） | 硬链接自 `%USERPROFILE%\scoop\apps\ffmpeg\current\bin\ffmpeg.exe` |
-| `C:\ffmpeg\bin\ffprobe.exe` | 222,044,160 B（211.76 MiB） | 同上 |
+| `‹ffmpeg 目录›\ffmpeg.exe` | 222,248,960 B（211.95 MiB） | 硬链接自 `%USERPROFILE%\scoop\apps\ffmpeg\current\bin\ffmpeg.exe` |
+| `‹ffmpeg 目录›\ffprobe.exe` | 222,044,160 B（211.76 MiB） | 同上 |
 | 合计 | **424,293,120 B（404.61 MiB）** | 静态全功能构建，无外部 DLL |
 
 - 版本：`ffmpeg version 9.0-full_build-www.gyan.dev`，GCC 16.1.0；libavutil 61.1.100 / libavcodec 63.1.100 /
@@ -123,7 +123,7 @@ UI 有界队列 → 到期才呈递 / 晚帧丢弃或追赶
   `https://github.com/GyanD/codexffmpeg/releases/download/9.0/ffmpeg-9.0-full_build.7z`；许可证 **GPLv3**
   （`--enable-gpl --enable-version3 --enable-static`）。
 - SHA256：`ffmpeg.exe` `05F4251B…C2FC740`；`ffprobe.exe` `51E0780C…B158896B`（完整哈希可作为固定版本校验）。
-- 测试时通过 `TOO_FFMPEG_DIR=C:\ffmpeg\bin` 验证 `EnvDir` 优先级；另用 PATH/临时目录单测覆盖文件系统布局顺序。
+- 测试时通过 `TOO_FFMPEG_DIR=‹ffmpeg 目录›` 验证 `EnvDir` 优先级；另用 PATH/临时目录单测覆盖文件系统布局顺序。
 
 ### 2.3 分发方式
 
@@ -179,7 +179,7 @@ ProRes 的 LGPL 构建通常可行，但需重新验证 libvpx/HEVC 支持）。
 | 能力 | 状态 |
 |---|---|
 | 本机盘/Unicode 路径 | ✅（集成测试 `透明 视频 测试.mp4`） |
-| SMB / UNC 路径 | ✅（`X:\media-ffmpeg-test` 实测，见 §4.4） |
+| SMB / UNC 路径 | ✅（`‹网络盘›:\media-ffmpeg-test` 实测，见 §4.4） |
 | seek | ✅ 帧精确（输入 `-ss` + 重启），代价 ~0.15–0.3 s |
 | 暂停/播放 | ✅ UI 侧暂停；worker 因有界队列停止解码 |
 | 循环 | ✅ 进程重启；循环间隙 = ffmpeg 重启（~0.15–0.3 s，末帧保持） |
@@ -240,7 +240,7 @@ ProRes 的 LGPL 构建通常可行，但需重新验证 libvpx/HEVC 支持）。
 Static 全功能 ffmpeg 子进程内存明显高于 spike 的 gpl-shared（1080p 237 MB）；这是“体积不限 + 官方全功能静态构建”
 的直接代价。100 MB 内存目标在本媒体面下不成立（spike 已给出同结论）。
 
-### 4.4 SMB（`X:` = `\\192.168.2.2\AI`）
+### 4.4 SMB（`X:` = `‹网络共享路径›`）
 
 | 项目 | 结果 |
 |---|---|
@@ -279,7 +279,7 @@ ffmpeg 直接以 SMB 路径为输入，无需先复制到本地；与 spike 的�
 .\target\release\too-desktop-egui.exe --media-bench .\clip-1080p60.mp4 --media-bench-frames 360
 
 # 运行时覆盖（否则按 resources/ffmpeg → .runtime/ffmpeg → PATH 查找）
-$env:TOO_FFMPEG_DIR = 'C:\ffmpeg\bin'
+$env:TOO_FFMPEG_DIR = '‹ffmpeg 目录›'
 ```
 
 `--media-demo` 的自动退出会打印一行 `media-demo: {...}`，包含 `present_fps/decode_fps/dropped/startup_ms/
@@ -367,7 +367,7 @@ cargo test                     # 默认：不启动任何 ffmpeg/ffprobe
 cargo fmt --check
 
 # 媒体集成（启动真实子进程；CI 用 --include-ignored）
-$env:TOO_FFMPEG_DIR = 'C:\ffmpeg\bin'
+$env:TOO_FFMPEG_DIR = '‹ffmpeg 目录›'
 cargo test --test media_ffmpeg -- --include-ignored --test-threads=1
 cargo build --release
 
@@ -376,3 +376,4 @@ cargo build --release
 .\target\release\too-desktop-egui.exe --media-bench .\out\media-fixtures\clip-1080p60.mp4 --media-bench-frames 360
 .\target\release\too-desktop-egui.exe --skia-card out\card.png
 ```
+

@@ -1,7 +1,7 @@
 # P5b AI 创作逻辑迁移报告
 
 > 日期：2026-11-28（logic-p5b，DSH 子代理）
-> 工作目录：`C:\Users\26959\文档\部署测试\TooDesktop-Rust`
+> 工作目录：`‹仓库路径›`
 > 范围：`apps/desktop-egui/src/logic/generation.rs` 及子模块、`logic/store/generation.rs`、
 > `logic/{mod,store,desktop}.rs` 的最小接线、`tests/p5b_generation.rs`、`docs/`。
 > **未改** `packages/**`、工作流、`native/**`、`too-core`、屏幕绘制/Skia 代码、SQLite DDL/schema；
@@ -237,3 +237,4 @@ rustfmt --edition 2021 --check src\logic\generation.rs src\logic\generation\*.rs
 | 共享树格式检查（仅 archive.rs 差异） | `apps/desktop-egui/target/p5b-fmt1.log` |
 | 源码 | `apps/desktop-egui/src/logic/generation.rs`、`src/logic/generation/*.rs`、`src/logic/store/generation.rs`、`tests/p5b_generation.rs` |
 | 计划勾选 | `docs/rust-port-plan.md` §P5 |
+

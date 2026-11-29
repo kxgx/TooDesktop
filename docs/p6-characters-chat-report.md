@@ -1,7 +1,7 @@
 # P6 角色、记忆与聊天域迁移报告
 
 > 日期：2026-11-28（logic-p6，DSH 子代理）
-> 工作目录：`C:\Users\26959\文档\部署测试\TooDesktop-Rust`
+> 工作目录：`‹仓库路径›`
 > 范围：`apps/desktop-egui/src/logic/{characters,characters/package,memory,chat}.rs`、
 > `logic/{desktop,mod}.rs` 的最小接线、`tests/p6_{characters,memory,chat}.rs`、
 > `tests/fixtures/p6/**`、`tools/p6-fixtures.mjs`（手动 fixture 工具）、`docs/`。
@@ -259,3 +259,4 @@ foreach ($screen in 'chat','wardrobe','show-editor','creation-canvas','settings-
 7. **音频探测**：非 WAV 参考录音/音频素材需要媒体层补探测（与 P5a 报告遗留项相同）。
 8. **UI/快照接线**：`CharactersState`/`TulingState` 尚未加入全局 `Snapshot`，角色页/衣橱/
    聊天页的按钮与 `character.ensureDefaults` 启动钩子属屏幕层（本任务约束不改屏幕绘制）。
+

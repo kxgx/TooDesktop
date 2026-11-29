@@ -4,7 +4,7 @@
 //! 对“测试二进制启动子进程”误报隔离。CI/本地显式验证：
 //!
 //! ```powershell
-//! $env:TOO_FFMPEG_DIR='C:\ffmpeg\bin'   # 或 PATH 上已有 ffmpeg/ffprobe
+//! $env:TOO_FFMPEG_DIR='<ffmpeg 目录>'   # 或 PATH 上已有 ffmpeg/ffprobe
 //! cargo test --test media_ffmpeg -- --include-ignored --nocapture
 //! ```
 //!

@@ -51,7 +51,7 @@ pub fn normalize_path(raw: &str) -> String {
     s
 }
 
-/// 提取盘符根目录（`X:\`）。UNC 与相对路径返回 `None`。
+/// 提取盘符根目录（`‹盘符›:\`）。UNC 与相对路径返回 `None`。
 pub fn drive_root(path: &str) -> Option<String> {
     let b = path.as_bytes();
     if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
@@ -420,3 +420,4 @@ mod tests {
         );
     }
 }
+

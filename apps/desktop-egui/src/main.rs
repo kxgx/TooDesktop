@@ -35,6 +35,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use too_desktop_egui::chat_live::{ChatAction, ChatLive};
+use too_desktop_egui::desktop_media::DesktopMedia;
 use too_desktop_egui::logic::agent_service::{
     AgentRuntime, AgentState, CharacterPermission, UnconfiguredModel, MSG_BUSY, MSG_NOT_READY,
     MSG_READY,
@@ -45,6 +46,8 @@ use too_desktop_egui::logic::sidecar::{NoopSidecarObserver, SidecarPaths};
 use too_desktop_egui::logic::store::contracts::InteractionPosition;
 use too_desktop_egui::logic::store::Store;
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
+use too_desktop_egui::wallpaper_live::{WallpaperAction, WallpaperLive};
+use too_desktop_egui::wardrobe_live::{WardrobeAction, WardrobeLive};
 use too_desktop_egui::{
     capture, events_demo, floating_ball_window, mem_profile, overlay_demo, screens, theme, tray,
     window,
@@ -558,6 +561,15 @@ fn read_active_permission(data_root: &std::path::Path) -> CharacterPermission {
         .unwrap_or(CharacterPermission::Chat)
 }
 
+/// 一次文件选择器的目标（壁纸库 / 衣橱「添加视频」）。
+#[derive(Debug, Clone)]
+enum ImportTarget {
+    /// 我的壁纸：图片或视频。
+    Wallpaper,
+    /// 衣橱：视频，导入后绑定到该装扮。
+    Video { outfit_id: String },
+}
+
 /// egui 桌面壳。
 struct ShellApp {
     theme: theme::Theme,
@@ -636,6 +648,20 @@ struct ShellApp {
     agent_boot_permission: CharacterPermission,
     /// 聊天屏输入/流式/确认层（P8；空闲态不绘制新像素）。
     chat_live: ChatLive,
+    /// 壁纸库/衣橱的真实媒体后端（懒加载：首次进入两屏/首次交互才打开第二个 Store 并装配宿主）。
+    desktop_media: Option<DesktopMedia>,
+    /// 壁纸库交互层（应用/停止/导入；空闲态不绘制新像素）。
+    wallpaper_live: WallpaperLive,
+    /// 衣橱交互层（选中装扮/设为桌面/添加视频/本套内容；空闲态不绘制新像素）。
+    wardrobe_live: WardrobeLive,
+    /// 当前屏的交互状态需要从 Store 重新同步。
+    live_dirty: bool,
+    /// 正在等待 rfd 文件选择器的后台线程（同一时间只允许一个）。
+    import_pick: Option<std::sync::mpsc::Receiver<Option<Vec<PathBuf>>>>,
+    /// 本次文件选择的目标。
+    import_target: Option<ImportTarget>,
+    /// 上一次播放调度 tick（每秒一次推进轮播）。
+    last_media_tick: std::time::Instant,
 }
 
 impl ShellApp {
@@ -1299,9 +1325,226 @@ impl ShellApp {
         let def = screens::find_screen(target).expect("命中表里的屏幕均已注册");
         if def.id != self.current_screen.id {
             self.current_screen = def;
+            if matches!(def.id, "wallpaper-library" | "wardrobe") {
+                self.live_dirty = true;
+            }
             self.status = format!("侧栏「{}」→ 屏幕 {}「{}」", item.label(), def.id, def.label);
             ctx.request_repaint();
         }
+    }
+
+    /// 懒加载壁纸/衣橱媒体后端（第二个 Store 连接 + `PlaybackController`）。
+    ///
+    /// 只在进入两屏或首次交互时调用；截图/离屏验收模式不打开 Store/不装配宿主。
+    fn ensure_desktop_media(&mut self) -> bool {
+        if self.desktop_media.is_some() {
+            return true;
+        }
+        if self.screenshot.is_some() {
+            return false;
+        }
+        match DesktopMedia::open(too_desktop_egui::logic::models::data_dir()) {
+            Ok(media) => {
+                eprintln!(
+                    "[desktop-media] 已装配真实宿主（Store + Lively + NativeClientFactory；尚未 spawn）"
+                );
+                self.desktop_media = Some(media);
+                true
+            }
+            Err(error) => {
+                let message = format!("桌面媒体后端不可用：{}", error.message);
+                eprintln!("[desktop-media] {message}");
+                match self.current_screen.id {
+                    "wallpaper-library" => self.wallpaper_live.set_error(message),
+                    "wardrobe" => self.wardrobe_live.set_error(message),
+                    _ => {}
+                }
+                false
+            }
+        }
+    }
+
+    /// 从 Store 重新同步当前交互屏（进入屏幕、导入完成、轮播 tick 后）。
+    fn sync_live_state(&mut self) {
+        let id = self.current_screen.id;
+        if !matches!(id, "wallpaper-library" | "wardrobe") {
+            self.live_dirty = false;
+            return;
+        }
+        if !self.ensure_desktop_media() {
+            self.live_dirty = false;
+            return;
+        }
+        if let Some(media) = self.desktop_media.as_mut() {
+            if id == "wallpaper-library" {
+                self.wallpaper_live.sync(media);
+            } else {
+                self.wardrobe_live.sync(media);
+            }
+        }
+        self.live_dirty = false;
+    }
+
+    /// 每秒驱动一次播放调度（轮播推进/失败关闭自动播放）；两屏打开时同步屏状态。
+    fn tick_desktop_media(&mut self, ctx: &egui::Context) {
+        if self.desktop_media.is_none() || self.screenshot.is_some() {
+            return;
+        }
+        let wait = Duration::from_secs(1).saturating_sub(self.last_media_tick.elapsed());
+        if !wait.is_zero() {
+            ctx.request_repaint_after(wait);
+            return;
+        }
+        self.last_media_tick = std::time::Instant::now();
+        if let Some(media) = self.desktop_media.as_mut() {
+            if let Err(error) = media.tick() {
+                eprintln!("[desktop-media] 轮播调度失败: {}", error.message);
+            }
+        }
+        if matches!(self.current_screen.id, "wallpaper-library" | "wardrobe") {
+            self.live_dirty = true;
+            ctx.request_repaint();
+        }
+        ctx.request_repaint_after(Duration::from_secs(1));
+    }
+
+    /// 打开 rfd 文件选择器（后台线程，避免阻塞 painter）；结果由 [`Self::poll_import_pick`] 取回。
+    fn start_import_pick(&mut self, ctx: &egui::Context, target: ImportTarget) {
+        if self.import_pick.is_some() || self.screenshot.is_some() {
+            return;
+        }
+        match &target {
+            ImportTarget::Wallpaper => self.wallpaper_live.set_picking(),
+            ImportTarget::Video { .. } => self.wardrobe_live.set_picking(),
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.import_pick = Some(rx);
+        self.import_target = Some(target.clone());
+        let notify = ctx.clone();
+        std::thread::spawn(move || {
+            let dialog = rfd::FileDialog::new();
+            let picked = match target {
+                ImportTarget::Wallpaper => dialog
+                    .set_title("导入壁纸")
+                    .add_filter(
+                        "图片或视频",
+                        &["png", "jpg", "jpeg", "webp", "mp4", "webm", "mov"],
+                    )
+                    .pick_files(),
+                ImportTarget::Video { .. } => dialog
+                    .set_title("选择日常视频")
+                    .add_filter("视频", &["mp4", "webm", "mov"])
+                    .pick_files(),
+            };
+            let _ = tx.send(picked);
+            notify.request_repaint();
+        });
+        ctx.request_repaint();
+    }
+
+    /// 取回 rfd 结果并执行导入/绑定（主线程；文件导入本身是同步的）。
+    fn poll_import_pick(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.import_pick.take() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(picked) => {
+                let target = self.import_target.take();
+                let paths = picked.unwrap_or_default();
+                if paths.is_empty() {
+                    // 取消：与上游 `paths.length === 0` 一样保持安静。
+                    self.wallpaper_live.cancel_picking();
+                    self.wardrobe_live.cancel_picking();
+                } else if let Some(target) = target {
+                    self.run_import(target, paths);
+                }
+                ctx.request_repaint();
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.import_pick = Some(rx);
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.import_target = None;
+                self.wallpaper_live.cancel_picking();
+                self.wardrobe_live.cancel_picking();
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 导入并绑定（壁纸库只入库；衣橱导入后绑定到点击时的装扮）。
+    fn run_import(&mut self, target: ImportTarget, paths: Vec<PathBuf>) {
+        if !self.ensure_desktop_media() {
+            return;
+        }
+        let paths: Vec<String> = paths
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let Some(media) = self.desktop_media.as_mut() else {
+            return;
+        };
+        match target {
+            ImportTarget::Wallpaper => self.wallpaper_live.import_paths(&paths, media),
+            ImportTarget::Video { outfit_id } => {
+                // 选择器打开期间装扮选择被 `busy` 挡住；这里守住绑定目标与当前装扮一致。
+                debug_assert_eq!(outfit_id, self.wardrobe_live.outfit_id());
+                self.wardrobe_live.import_videos(&paths, media)
+            }
+        }
+    }
+
+    /// 执行壁纸库动作（主窗口持有 Store/媒体宿主）。
+    fn handle_wallpaper_action(&mut self, ctx: &egui::Context, action: WallpaperAction) {
+        match action {
+            WallpaperAction::Import => self.start_import_pick(ctx, ImportTarget::Wallpaper),
+            WallpaperAction::Apply(index) => {
+                if self.ensure_desktop_media() {
+                    if let Some(media) = self.desktop_media.as_mut() {
+                        self.wallpaper_live.apply(index, media);
+                    }
+                }
+                ctx.request_repaint();
+            }
+            WallpaperAction::Stop => {
+                if self.ensure_desktop_media() {
+                    if let Some(media) = self.desktop_media.as_mut() {
+                        self.wallpaper_live.stop(media);
+                    }
+                }
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 执行衣橱动作。
+    fn handle_wardrobe_action(&mut self, ctx: &egui::Context, action: WardrobeAction) {
+        match action {
+            WardrobeAction::OpenContent => self.wardrobe_live.open_content(),
+            WardrobeAction::CloseContent => self.wardrobe_live.close_content(),
+            WardrobeAction::AddVideo => self.start_import_pick(
+                ctx,
+                ImportTarget::Video {
+                    outfit_id: self.wardrobe_live.outfit_id().to_string(),
+                },
+            ),
+            WardrobeAction::Select(index) => {
+                if self.ensure_desktop_media() {
+                    if let Some(media) = self.desktop_media.as_mut() {
+                        self.wardrobe_live.select(index, media);
+                    }
+                }
+            }
+            WardrobeAction::Apply => {
+                if self.ensure_desktop_media() {
+                    if let Some(media) = self.desktop_media.as_mut() {
+                        self.wardrobe_live.apply(media);
+                    }
+                }
+            }
+        }
+        ctx.request_repaint();
     }
 
     /// 打开开发面板时才加载主题字体（16.5 MiB 解码后的全量 CJK 字体）。
@@ -1505,6 +1748,8 @@ impl eframe::App for ShellApp {
         self.tick_window(ctx, frame);
         // 独立悬浮球窗口：首帧创建，之后每帧取事件（主窗口隐藏/最小化时 logic 仍会跑）。
         self.tick_floatball(ctx);
+        // 壁纸/日常轮播调度（只在媒体后端已装配时运行；每秒一次）。
+        self.tick_desktop_media(ctx);
         // P1-1：第二实例按 PID 找到窗口后会直接 ShowWindow；命名事件是备选通道，
         // 后台监听线程置位后 `request_repaint`，这里恢复/置前（含托盘隐藏态）。
         if let Some(instance) = &self.single_instance {
@@ -1627,6 +1872,13 @@ impl eframe::App for ShellApp {
         }
 
         let current = self.current_screen;
+        // 壁纸库/衣橱：取回文件选择器结果，并按需从 Store 重新同步交互状态。
+        if !screenshot_mode {
+            self.poll_import_pick(&ctx);
+            if self.live_dirty {
+                self.sync_live_state();
+            }
+        }
         // 懒加载期间组件可用性可能在运行中变化（安装/移除完整版）：只读路径探测，
         // 仅在变化时同步一次（不能每帧 sync，否则会清掉输入态/局部错误）。
         if self.agent.is_none() && self.agent_pending {
@@ -1656,9 +1908,26 @@ impl eframe::App for ShellApp {
         } else {
             None
         };
+        // 两屏的交互层：只有 engaged 时才走「静态底图 + 动态层」，空闲态仍走纯静态屏。
+        let wallpaper_snapshot = if !screenshot_mode
+            && current.id == "wallpaper-library"
+            && self.wallpaper_live.engaged()
+        {
+            Some(self.wallpaper_live.snapshot())
+        } else {
+            None
+        };
+        let wardrobe_snapshot =
+            if !screenshot_mode && current.id == "wardrobe" && self.wardrobe_live.engaged() {
+                Some(self.wardrobe_live.snapshot())
+            } else {
+                None
+            };
         let mut shell_hit = None;
         let mut settings_target: Option<&'static str> = None;
         let mut chat_action: Option<ChatAction> = None;
+        let mut wallpaper_action: Option<WallpaperAction> = None;
+        let mut wardrobe_action: Option<WardrobeAction> = None;
         {
             let theme = &self.theme;
             egui::CentralPanel::default().show(ui, |ui| {
@@ -1673,6 +1942,14 @@ impl eframe::App for ShellApp {
                 if let Some(snapshot) = chat_snapshot.clone() {
                     self.skia
                         .paint_with(ui, move |p| too_desktop_egui::chat_live::draw(p, &snapshot));
+                } else if let Some(snapshot) = wallpaper_snapshot.clone() {
+                    self.skia.paint_with(ui, move |p| {
+                        too_desktop_egui::wallpaper_live::draw(p, &snapshot)
+                    });
+                } else if let Some(snapshot) = wardrobe_snapshot.clone() {
+                    self.skia.paint_with(ui, move |p| {
+                        too_desktop_egui::wardrobe_live::draw(p, &snapshot)
+                    });
                 } else {
                     // 屏幕绘制与改动前完全一致：导航只在绘制之后注册不可见命中区。
                     screens::render_screen(ui, theme, current, &self.skia);
@@ -1692,6 +1969,18 @@ impl eframe::App for ShellApp {
                     }
                     // 聊天屏输入框/发送/权限/确认（P8；只注册命中区，绘制由 Skia 完成）。
                     chat_action = self.chat_live.interact(ui, current.id);
+                    // 壁纸库：卡片「设为桌面」/ 停止 / 导入（只注册命中区）。
+                    wallpaper_action = too_desktop_egui::wallpaper_live::interact(
+                        &self.wallpaper_live,
+                        ui,
+                        current.id,
+                    );
+                    // 衣橱：装扮格 / 设为桌面 / 本套内容 / 添加视频（只注册命中区）。
+                    wardrobe_action = too_desktop_egui::wardrobe_live::interact(
+                        &self.wardrobe_live,
+                        ui,
+                        current.id,
+                    );
                 }
             });
         }
@@ -1749,6 +2038,12 @@ impl eframe::App for ShellApp {
             }
             ctx.request_repaint();
         }
+        if let Some(action) = wallpaper_action {
+            self.handle_wallpaper_action(&ctx, action);
+        }
+        if let Some(action) = wardrobe_action {
+            self.handle_wardrobe_action(&ctx, action);
+        }
         let busy = self.agent.as_ref().is_some_and(|agent| agent.state().busy);
         if busy {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -1796,6 +2091,10 @@ impl eframe::App for ShellApp {
         // P8：先优雅关闭助手侧车（DisconnectNamedPipe → 最多 3 s → Job 终止）。
         if let Some(agent) = &mut self.agent {
             agent.close();
+        }
+        // 壁纸/日常播放：停止媒体宿主并恢复系统桌面（Lively 缺失时幂等空操作）。
+        if let Some(mut media) = self.desktop_media.take() {
+            media.close();
         }
         self.skia.shutdown();
     }
@@ -2362,6 +2661,13 @@ fn main() -> eframe::Result<()> {
                 agent_boot_available,
                 agent_boot_permission,
                 chat_live,
+                desktop_media: None,
+                wallpaper_live: WallpaperLive::new(),
+                wardrobe_live: WardrobeLive::new(),
+                live_dirty: true,
+                import_pick: None,
+                import_target: None,
+                last_media_tick: std::time::Instant::now(),
             }))
         }),
     )

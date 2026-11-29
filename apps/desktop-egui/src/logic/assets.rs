@@ -131,6 +131,69 @@ pub enum AssetSource {
     Generated,
 }
 
+/// 交互屏使用的可播放素材视图（壁纸库 / 衣橱）。
+///
+/// 只保留命中、文案与状态判断需要的字段，避免把整份 [`Asset`]（含 URL/派生信息）
+/// 复制进每帧的 Skia 快照。由 [`MediaItem::from_asset`] 从 [`Asset`] 转换。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaItem {
+    /// 素材 id（v4 UUID）。
+    pub id: String,
+    /// 展示名。
+    pub name: String,
+    /// 图片或视频（音频被过滤）。
+    pub kind: MediaKind,
+    /// 原始宽度。
+    pub width: u32,
+    /// 原始高度。
+    pub height: u32,
+}
+
+/// 交互屏可播放的素材种类（音频不在两屏的可应用范围内）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKind {
+    /// 静态图片。
+    Image,
+    /// 动态视频。
+    Video,
+}
+
+impl MediaKind {
+    /// 与 `Asset.kind` 相同的英文键（诊断/日志用）。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MediaKind::Image => "image",
+            MediaKind::Video => "video",
+        }
+    }
+
+    /// 中文类型角标（壁纸库/衣橱的屏上文案）。
+    pub fn label(self) -> &'static str {
+        match self {
+            MediaKind::Image => "静态壁纸",
+            MediaKind::Video => "动态壁纸",
+        }
+    }
+}
+
+impl MediaItem {
+    /// 从素材转换；音频或未知类型返回 `None`。
+    pub fn from_asset(asset: &Asset) -> Option<Self> {
+        let kind = match asset.kind {
+            AssetKind::Image => MediaKind::Image,
+            AssetKind::Video => MediaKind::Video,
+            AssetKind::Audio => return None,
+        };
+        Some(Self {
+            id: asset.id.clone(),
+            name: asset.name.clone(),
+            kind,
+            width: asset.width,
+            height: asset.height,
+        })
+    }
+}
+
 /// 素材（`contracts/index.ts:90`；字段顺序与 `store.ts:140` 的对象字面量一致）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

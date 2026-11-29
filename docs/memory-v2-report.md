@@ -390,7 +390,7 @@ $env:TOO_FLOATBALL_RASTER=1   # 强制悬浮球 CPU raster（无 WGL 环境回�
 | `cargo check --release --all-targets` | 通过 |
 | `cargo build --release` | 通过（最终 41,682,432 B） |
 | `cargo build --release`（strip+thin LTO 对照） | 通过（42,194,944 B；已回滚） |
-| `cargo test --release` | **测试二进制被本机火绒拦截**：首次构建已编译全部 test target，但执行时 `CreateProcess` 报 `拒绝访问 (os error 5)`；把 test exe 复制到 `out/mem-v2/av/` 后同样被拦。最终代码重试 `cargo test --release --no-run` 时，链接器对同一 test exe 报 `LNK1104: 无法打开文件`（被安全软件锁定）。按任务约定，保证 `fmt/check/build` 通过并如实记录；**本次未能执行测试** |
+| `cargo test --release` | **测试二进制被本机本机安全软件拦截**：首次构建已编译全部 test target，但执行时 `CreateProcess` 报 `拒绝访问 (os error 5)`；把 test exe 复制到 `out/mem-v2/av/` 后同样被拦。最终代码重试 `cargo test --release --no-run` 时，链接器对同一 test exe 报 `LNK1104: 无法打开文件`（被安全软件锁定）。按任务约定，保证 `fmt/check/build` 通过并如实记录；**本次未能执行测试** |
 
 测试环境（实际使用）：
 
@@ -441,8 +441,9 @@ target/release/too-desktop-egui.exe --floatball-shot out/mem-v2/final/release/fl
    需要直接删 `probe_agent_boot`/`ensure_agent` 才彻底回滚）。
 4. 悬浮球共享渲染在主窗口隐藏/最小化时依赖 2 s 超时回退 CPU；极端情况下（隐藏时改 DPI）
    该帧为 CPU AA 差异，主窗口恢复后自动回到 GPU 共享路径。已在代码/报告中记录。
-5. 本机火绒曾拦截测试二进制执行；CI 上 `cargo test --include-ignored` 全绿（657 passed / 0 failed / 27 ignored），以此为准。
+5. 本机本机安全软件曾拦截测试二进制执行；CI 上 `cargo test --include-ignored` 全绿（657 passed / 0 failed / 27 ignored），以此为准。
 
 
 > **复审补充（`e294ffa` 后）**：① 采样脚本用 `MainWindowHandle` 置顶时命中的实际是悬浮球窗口（`TooDesktop.FloatingBall.v1`），主窗口置顶复测 WS=123.23 / Private=123.49，与报告区间一致，绝对值可信；② `show_main_window` 已加 `FloatBallHost::refresh()`，主窗口恢复可见时会立即切回共享 GPU 渲染（不再等下一次球事件）；③ 文档前置：干净系统需要 x64 VC++ 2015-2022 Redistributable（已写入 README/使用说明/Release 正文）。
+
 

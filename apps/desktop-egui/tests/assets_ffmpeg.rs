@@ -4,7 +4,7 @@
 //! 可能对测试二进制产生误报。显式运行：
 //!
 //! ```powershell
-//! $env:TOO_FFMPEG_DIR='C:\ffmpeg\bin'   # 或 PATH 上已有 ffmpeg/ffprobe
+//! $env:TOO_FFMPEG_DIR='<ffmpeg 目录>'   # 或 PATH 上已有 ffmpeg/ffprobe
 //! cargo test --test assets_ffmpeg -- --include-ignored --nocapture
 //! ```
 //!
@@ -37,16 +37,9 @@ fn fixture_dir(tag: &str) -> PathBuf {
     dir
 }
 
-/// 优先 `C:\ffmpeg\bin`（任务约定），否则按媒体层顺序在 PATH/打包目录定位。
+/// 按媒体层顺序在 TOO_FFMPEG_DIR、PATH、打包目录定位；测试环境不写死任何本机路径。
 fn tools() -> FfmpegTools {
-    static INIT: std::sync::Once = std::sync::Once::new();
-    INIT.call_once(|| {
-        let bundled = Path::new("C:\\ffmpeg\\bin");
-        if bundled.join("ffmpeg.exe").is_file() && bundled.join("ffprobe.exe").is_file() {
-            std::env::set_var("TOO_FFMPEG_DIR", bundled);
-        }
-    });
-    locate_ffmpeg().expect("应定位到 ffmpeg/ffprobe（C:\\ffmpeg\\bin 或 PATH）")
+    locate_ffmpeg().expect("应定位到 ffmpeg/ffprobe（TOO_FFMPEG_DIR、PATH 或打包目录）")
 }
 
 fn make_synthetic_video(tools: &FfmpegTools, destination: &Path) {

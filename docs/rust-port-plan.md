@@ -490,7 +490,7 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 | `logic/assets/range.rs` | ✅ `too-asset` 等价：URL 解析（`too-asset://media/<uuid>[/thumb]`）、`Content-Type` 表、`Accept-Ranges`/CORS/缓存头、`Range` 200/206/416 语义、`range(start,end) → bytes`、404 空响应 |
 | 删除/使用情况 | ✅ 内置素材拒绝（`内置内容不能删除`）、演出/桌面播放占用拒绝（`store.ts:95-99` 文案逐字）、清理两套桌面列表/当前项/旧 settings/角色素材/内容归属 → 删行 → 删文件与缩略图；`assets.usage` 走同一 `AssetUsage` |
 | 命令接线 | ✅ `Application` 新增 `assets.import`（`purpose`/`paths` 严格解析 + zod 约束）与 `assets.delete`；`assets.usage` 改由 `AssetService` 提供；导入返回与 TS 同字段的素材对象数组 |
-| 测试点 | ✅ 图片导入/缩略/删除/占用拒绝/内置拒绝/半成品清理/命名冲突（默认测试，24 个）；✅ 真实库副本旧素材可读；✅ 视频探测/首帧缩略/`Range`（`#[ignore]`，ffmpeg 合成视频）；✅ SMB 36 MB 复制/改名（`#[ignore]`，`X:\` 独立临时目录） |
+| 测试点 | ✅ 图片导入/缩略/删除/占用拒绝/内置拒绝/半成品清理/命名冲突（默认测试，24 个）；✅ 真实库副本旧素材可读；✅ 视频探测/首帧缩略/`Range`（`#[ignore]`，ffmpeg 合成视频）；✅ SMB 36 MB 复制/改名（`#[ignore]`，`‹网络盘›:\` 独立临时目录） |
 | 数据/兼容 | ✅ 未改 schema/DDL；`meta.schema` 保持 7；文件名与缩略图命名仍为 Electron 的 `<uuid><ext>` / `<uuid>.thumb.png`；`cargo test` 228 lib + 2 bin 通过、0 失败；`cargo fmt --check` 0 diff |
 | 像素 | ✅ `--skia-card` 912（与基线一致）；10 屏离屏回归全部与 P2 数字逐项相同（chat 5529、wardrobe 4055、show-editor 12773、creation-canvas 9485、settings-models 4711、settings-runtime 3943、wizard 2603、floating-ball 2095、rps 4508、music-mode 4270），全部 PASS |
 | 退出条件 | ✅ 图片可导入/缩略/删除；✅ 视频探测/缩略 + ffmpeg 播放方案（既有 media 测试 10/10）验证；✅ 旧素材行/缩略图/字节服务可读 |
@@ -689,4 +689,5 @@ queue(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL,
 - UI 规格：`docs/ui-spec.md:427-456`；`apps/desktop-egui/src/settings_models.rs:1-15,106-126,656-995,1036-1146`。
 - 体积实测：`apps/desktop-egui/target/release/too-desktop-egui.exe` 22.6 MB；`.runtime/node/node.exe` 88.5 MB；`out/` 15.3 MB（构建 JS，不代表发行包）。
 - 既有 Rust：`native/too-core`（README:101 项测试）、`native/launcher`、`native/desktop-runtime`、`apps/desktop-egui`。
+
 

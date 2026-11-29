@@ -25,7 +25,7 @@
 ## 2. 构建（真实结果）
 
 ```powershell
-cd C:\Users\26959\文档\部署测试\TooDesktop-Rust
+cd ‹仓库路径›
 node scripts/voice-build.mjs
 # dotnet SDK 9.0.313（本机）
 # voice engine -> ...\native\voice-engine\bin\publish\win-x64
@@ -294,7 +294,7 @@ cargo test -- --test-threads=1
   另一次并行运行出现既有 `logic::api::tests::body_limit_is_exactly_64_kibibytes` 的
   时序抖动（408 vs 200），该用例单独重跑通过，串行全量也通过。最终证据取串行全量
   （`out/voice-final/full-test-serial.log`）。
-- 本次没有遇到火绒拦截测试二进制，因此未使用 `CARGO_TARGET_DIR` +
+- 本次没有遇到本机安全软件拦截测试二进制，因此未使用 `CARGO_TARGET_DIR` +
   `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL=1` 的兜底；真实引擎用例在同一环境下
   直接运行成功。
 - `cargo fmt --check`：0 diff；`cargo check --all-targets`：通过、无警告；
@@ -314,7 +314,7 @@ cargo test -- --test-threads=1
    `VoicePanel` 迁到独立屏而不改 `logic::voice`。
 5. **进程生命周期**：停止监听后引擎进程保留（便于再次开始）；应用退出时 `on_exit` 主动
    stop，Job Object 再做级联兜底。若宿主被强杀，Job 的 `KILL_ON_JOB_CLOSE` 负责清理。
-6. **火绒/沙箱**：默认全量测试需要可写的 `TEMP`；CI 若同样限制，请沿用
+6. **本机安全软件/沙箱**：默认全量测试需要可写的 `TEMP`；CI 若同样限制，请沿用
    `TEMP`/`TMP` 指到工作区，或使用任务说明里的 `CARGO_TARGET_DIR` 新目录兜底。
 
 ## 9. 变更文件
@@ -330,3 +330,5 @@ cargo test -- --test-threads=1
 未改：`native/voice-engine/**`（.NET 源码）、`packages/**`、`scripts/**`、工作流、其他屏幕绘制。
 
 > **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
+
+

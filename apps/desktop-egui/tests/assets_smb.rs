@@ -1,13 +1,13 @@
 //! SMB/映射盘上的大文件导入（复制 → `.partial` → 改名 → 缩略图 → 删除）。
 //!
-//! 只在显式请求时运行（`#[ignore]`），且只使用 `X:\` 下新建的独立临时目录，
+//! 只在显式请求时运行（`#[ignore]`），且只使用 `TOO_TEST_SMB_DIR` 下新建的独立临时目录，
 //! 不读取/修改任何用户数据。数据根也放在 SMB 上，用来验证 R9（SMB 复制/改名）：
 //!
 //! ```powershell
 //! cargo test --test assets_smb -- --include-ignored --nocapture
 //! ```
 //!
-//! 没有 `X:\` 的机器会打印跳过原因并成功返回（不阻塞 CI）。
+//! 未设置 `TOO_TEST_SMB_DIR`（或目录不存在）时打印跳过原因并成功返回（不阻塞 CI）。
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,11 @@ use std::time::{Instant, SystemTime};
 use too_desktop_egui::logic::assets::AssetService;
 use too_desktop_egui::logic::store::{Store, StoreOptions};
 
-const SMB_ROOT: &str = "X:\\";
+/// 网络盘测试目录由环境变量提供（不写死任何环境路径）。
+fn smb_root() -> Option<PathBuf> {
+    std::env::var_os("TOO_TEST_SMB_DIR").map(PathBuf::from)
+}
+
 /// 生成 ~36 MB 的 PNG（3000x3000 RGBA，伪随机像素几乎不可压缩）。
 const LARGE_SIDE: u32 = 3000;
 
@@ -47,11 +51,14 @@ fn large_png(width: u32, height: u32) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "需要 X:\\ 网络盘；会写大文件（只用自己的临时目录）"]
+#[ignore = "需要 TOO_TEST_SMB_DIR 指向网络盘；会写大文件（只用自己的临时目录）"]
 fn smb_large_png_import_copies_renames_and_deletes() {
-    let smb_root = Path::new(SMB_ROOT);
+    let Some(smb_root) = smb_root() else {
+        eprintln!("跳过：未设置 TOO_TEST_SMB_DIR");
+        return;
+    };
     if !smb_root.is_dir() {
-        eprintln!("跳过：{SMB_ROOT} 不存在");
+        eprintln!("跳过：TOO_TEST_SMB_DIR 不存在");
         return;
     }
     let stamp = SystemTime::now()

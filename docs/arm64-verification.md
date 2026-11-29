@@ -9,18 +9,18 @@
 |---|---|
 | Rust | `rustc 1.100.0 (0ef1bc386 2026-11-09)` / `cargo 1.100.0` |
 | ARM64 target | `aarch64-pc-windows-msvc`（`rustup target list --installed` 已含，无需重装） |
-| C 编译器（ring 等） | LLVM 23.1.6，`C:\Users\26959\scoop\apps\llvm\current\bin`（`clang --version` → 23.1.6） |
+| C 编译器（ring 等） | LLVM 23.1.6，`‹LLVM 安装目录›\bin`（`clang --version` → 23.1.6） |
 | MSVC ARM64 库 | VS2022 Community（本机 14.42/14.44 两套均在；x64 主机链接 arm64 成功） |
-| 构建目录 | `CARGO_TARGET_DIR=C:\tdarm`（短路径，规避中文长路径） |
+| 构建目录 | `CARGO_TARGET_DIR=‹构建目录›`（短路径，规避中文长路径） |
 | Skia 二进制 | `SKIA_BINARIES_URL=file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz`（复用本地 arm64 预编译包） |
 
 每条构建命令实际使用的环境（PowerShell）：
 
 ```powershell
-$env:PATH          = 'C:\Users\26959\scoop\apps\llvm\current\bin;' + $env:PATH
-$env:LLVM_HOME     = 'C:\Users\26959\scoop\apps\llvm\current'
-$env:LIBCLANG_PATH = 'C:\Users\26959\scoop\apps\llvm\current\bin'
-$env:CARGO_TARGET_DIR = 'C:\tdarm'
+$env:PATH          = '‹LLVM 安装目录›\bin;' + $env:PATH
+$env:LLVM_HOME     = '‹LLVM 安装目录›'
+$env:LIBCLANG_PATH = '‹LLVM 安装目录›\bin'
+$env:CARGO_TARGET_DIR = '‹构建目录›'
 # egui 组件额外：
 $env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
 ```
@@ -40,16 +40,16 @@ $env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
 | d' | `apps/desktop-egui`（附带二进制） | 同上 | `pxdiff.exe` | **6,041,600 / 5.76 MiB** | 同上 | `0xAA64` ARM64 / 3 (CUI) |
 
 - 四个组件 **0 error、0 warning**（日志中 `^error`/`^warning` 计数均为 0），无失败项。
-- 产物目录统一为 `C:\tdarm\aarch64-pc-windows-msvc\release\`。
-- 耗时含依赖编译；四条命令共用同一个 `C:\tdarm`，依赖库（windows crate、serde、regex、egui 栈等）跨组件复用。
+- 产物目录统一为 `‹构建目录›\aarch64-pc-windows-msvc\release\`。
+- 耗时含依赖编译；四条命令共用同一个 `‹构建目录›`，依赖库（windows crate、serde、regex、egui 栈等）跨组件复用。
 - PE 头实测机器码 `0xAA64`，确认不是把 x64 产物改名。
 
 ## 3. Skia arm64 预编译包复用证据
 
 - `skia-bindings 0.153.3` 生成的 `key`：
   `b7f043e0b1e2a850e702-aarch64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf`
-  （`C:\tdarm\aarch64-pc-windows-msvc\release\build\skia-bindings\2b1ff62664fbbca6\out\skia\key.txt`）
-- 对应本地缓存包：`C:\skia-bin\0.153.3\skia-binaries-b7f043e0b1e2a850e702-aarch64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz`，**7,005,454 B（6.68 MiB）**。
+  （`‹构建目录›\aarch64-pc-windows-msvc\release\build\skia-bindings\2b1ff62664fbbca6\out\skia\key.txt`）
+- 对应本地缓存包：`‹本地 Skia 缓存目录›\0.153.3\skia-binaries-b7f043e0b1e2a850e702-aarch64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz`，**7,005,454 B（6.68 MiB）**。
 - 解包产物：`skia.lib` **21,661,818 B**、`skia-bindings.lib` 1,225,870 B、`bindings.rs`（bindgen 生成）。
 - 结论：走的是**官方 arm64 预编译二进制 + 本地 file:// 缓存**，没有从 Skia 源码全量 C++ 编译（否则耗时不可能约 2 分钟）。
   这也意味着新依赖（tray-icon/muda/rfd/windows-sys）没有改变 Skia feature key，缓存可直接复用。
@@ -82,10 +82,10 @@ $env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
 
 本轮**没有构建失败**。要复现成功，以下条件必须同时满足（任一条不满足即失败）：
 
-1. **短路径 `CARGO_TARGET_DIR`**：首轮实测，仓库位于中文长路径时 arm64 交叉编译的 ring 汇编阶段会报 clang `unable to make temporary file: permission denied`。用 `C:\tdarm` 后正常。
+1. **短路径 `CARGO_TARGET_DIR`**：首轮实测，仓库位于中文长路径时 arm64 交叉编译的 ring 汇编阶段会报 clang `unable to make temporary file: permission denied`。用 `‹构建目录›` 后正常。
 2. **LLVM 必须是 23.1.6 且环境变量显式覆盖**：`LLVM_HOME` 当前为空、`LIBCLANG_PATH` 可能被 esp-clang 占位（bindgen 失败/生成错误绑定）。每个新 shell 都要重新设置。
 3. **VS2022 的 ARM64 库**：链接 `too-desktop-egui.exe` 时需要；缺失会在 link 阶段失败（找不到 arm64 库/机器类型冲突）。
-4. **arm64 Skia 预编译包按目标三元组缓存**：x64 包与 arm64 包同名不同 key；若本地无 arm64 包，skia-bindings 会尝试从 GitHub 下载（离线/受限网络下失败）或回退源码编译（耗时数十分钟）。本轮条件：`SKIA_BINARIES_URL` 指向 `C:\skia-bin\0.153.3\`。
+4. **arm64 Skia 预编译包按目标三元组缓存**：x64 包与 arm64 包同名不同 key；若本地无 arm64 包，skia-bindings 会尝试从 GitHub 下载（离线/受限网络下失败）或回退源码编译（耗时数十分钟）。本轮条件：`SKIA_BINARIES_URL` 指向 `‹本地 Skia 缓存目录›\0.153.3\`。
 5. `rustup target add aarch64-pc-windows-msvc`（本轮已安装，未重复执行）。
 
 ## 6. 与首轮（2026-11-28）对比
@@ -116,7 +116,7 @@ cd native/too-core;      cargo build --release --target aarch64-pc-windows-msvc
 cd ../desktop-runtime;   cargo build --release --target aarch64-pc-windows-msvc
 cd ../launcher;          cargo build --release --target aarch64-pc-windows-msvc
 cd ../../apps/desktop-egui; cargo build --release --target aarch64-pc-windows-msvc
-# 产物：C:\tdarm\aarch64-pc-windows-msvc\release\{too-core,too-desktop-runtime,too-launcher,too-desktop-egui,pxdiff}.exe
+# 产物：‹构建目录›\aarch64-pc-windows-msvc\release\{too-core,too-desktop-runtime,too-launcher,too-desktop-egui,pxdiff}.exe
 ```
 
 （首轮结论仍成立：纯 msvc 通道可行，不依赖 gnullvm/libunwind；Electron 旧栈的 `scripts/package-arm64.mjs` 链路不在新栈交付范围内。）
@@ -132,4 +132,5 @@ cd ../../apps/desktop-egui; cargo build --release --target aarch64-pc-windows-ms
 | launcher | ✅ | 0.22 MB |
 | too-desktop-egui | ✅ | 36.89 MB |
 
-条件同前：`CARGO_TARGET_DIR=C:\tdarm`、`LLVM_HOME`/`LIBCLANG_PATH` 指向 LLVM 23.1.6、`SKIA_BINARIES_URL` 指向本地 arm64 包。真机运行仍未验证（无 ARM64 硬件）。
+条件同前：`CARGO_TARGET_DIR=‹构建目录›`、`LLVM_HOME`/`LIBCLANG_PATH` 指向 LLVM 23.1.6、`SKIA_BINARIES_URL` 指向本地 arm64 包。真机运行仍未验证（无 ARM64 硬件）。
+

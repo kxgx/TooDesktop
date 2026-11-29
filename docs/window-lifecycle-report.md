@@ -317,11 +317,11 @@ cargo test --lib window::tests
 | | `screen_layout_default_is_a_sane_single_primary` | 布局默认值/居中 |
 
 > 测试数据目录使用 `apps/desktop-egui/target/window-state-tests/`（进程内唯一名，用后删除），
-> 不依赖 `%TEMP%`，避免本机火绒对临时目录的拒绝访问干扰。
+> 不依赖 `%TEMP%`，避免本机本机安全软件对临时目录的拒绝访问干扰。
 
 ## 7. 整仓测试结果（并行语音模块落盘前）
 
-命令（本机火绒会让既有 `logic::lively` 测试向 `%TEMP%` 写目录返回 `拒绝访问 (os error 5)`，
+命令（本机本机安全软件会让既有 `logic::lively` 测试向 `%TEMP%` 写目录返回 `拒绝访问 (os error 5)`，
 与本次改动无关；按上一轮报告口径把 TEMP/TMP 指到工作区）：
 
 ```powershell
@@ -342,7 +342,7 @@ doc-tests    : 0 passed / 0 failed
 
 说明：
 
-- 未设置 TEMP 覆盖时，本机火绒使既有 `logic::lively` 8 个临时目录用例失败
+- 未设置 TEMP 覆盖时，本机本机安全软件使既有 `logic::lively` 8 个临时目录用例失败
   （`Os { code: 5, PermissionDenied }`），与本任务无关；设置后全绿。
 - 曾观察到 1 次既有偶发 `logic::api::tests::body_limit_is_exactly_64_kibibytes` 失败
   （并行时序，与本改动无关）；单跑与随后全量复跑均通过。
@@ -525,3 +525,4 @@ target\release\too-desktop-egui.exe --skia-card out\review-fix\card.png
 - **隐藏态二次启动**：A 关闭到托盘（隐藏）后启动 B → A 被恢复并置前（`visible=True, iconic=False`，`foreground=A`），B 退出码 0；激活使用 PID 身份（`已按进程身份激活已有窗口 hwnd=… pid=…`），不再按标题查找。
 - **窗口记忆**：DB `meta['window-bounds:v1']={"x":338,"y":386,"width":1616,"height":1039,"maximized":false}`，重启后 `GetWindowRect=(338,386)-(1954,1425)` 完全一致。
 - 证据文件：`apps/desktop-egui/out/final2-*.err.txt`（本地，未入库）。
+

@@ -260,7 +260,7 @@ desktop(zod): activeMode=null playlists=1 outfits=1
 ### 6.3 真实库未被修改
 
 ```text
-原文件 C:\Users\26959\文档\部署测试\TooDesktop\.data\app\too-desktop.sqlite
+原文件 ‹本地路径›\TooDesktop\.data\app\too-desktop.sqlite
   SHA-256 ACF4CA54A3193AAA533AA0950138CD11F6B70C02013D768BD4D3DA22E7CD5E00
 复制件 apps/desktop-egui/out/p2-compat/source.sqlite
   SHA-256 ACF4CA54A3193AAA533AA0950138CD11F6B70C02013D768BD4D3DA22E7CD5E00  （相同）
@@ -380,3 +380,4 @@ cargo build --release            # 47.02 s 首建；媒体代理修复后重建 
 | `docs/rust-port-plan.md` | 更新 §P2 完成状态 + 遗留项 |
 
 `cargo fmt --check` 最终状态：0 diff（格式化了本轮所有新/改文件；媒体代理格式化其 `player.rs`/`main.rs` 两处后复核）。
+

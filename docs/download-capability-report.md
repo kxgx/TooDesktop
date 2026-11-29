@@ -288,7 +288,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored
 {"data":{"bytes":10671,"path":"…"},"ok":true,"op":"download"}
 ```
 
-本机**没有触发火绒拦截**，未需要 `CARGO_TARGET_DIR` 新目录或
+本机**没有触发本机安全软件拦截**，未需要 `CARGO_TARGET_DIR` 新目录或
 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL=1`。
 
 ### 4.3 构建与格式
@@ -487,8 +487,9 @@ cargo test --lib（全量）                   ✅ 576 passed / 0 failed / 10 ig
    跳过下载、仍执行 `too-core import`（幂等）。
 5. **真实退出冒烟待 lead**：本次未启动 GUI 下载真实大文件后强制退出观察进程树；建议用
    慢速流用例验证「退出后任务管理器无 `too-core` 残留、`.partial` 不再增长」。
-6. **测试环境**：本机已有 debug `target` 下测试二进制未被火绒拦截，因此未需要
+6. **测试环境**：本机已有 debug `target` 下测试二进制未被本机安全软件拦截，因此未需要
    `CARGO_TARGET_DIR` 新目录 / release opt-level 覆盖；`TEMP/TMP` 仍按上一轮口径指到
    `target/av-temp`。
 
 > **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
+

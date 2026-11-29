@@ -31,7 +31,7 @@
 - **像素基线**：`--skia-card` **912**（已接受基线 912，容差 0），PNG SHA-256 与改动前相同；
   12 屏 `--skia-screen` 全部 PASS 且 PNG SHA-256 **逐字节等于**改动前
   `out/final-regress-*.png` / `final-wallpaper-library.png`（§5.3）。
-- **本机限制（重要）**：从仓库目录 `C:\Users\26959\文档\部署测试\...` 启动 exe 时，托盘图标不会
+- **本机限制（重要）**：从仓库目录 `‹本地路径›\...` 启动 exe 时，托盘图标不会
   出现在通知区域——这是 **DSH/沙盒给工作目录打的 Low integrity 标签** 导致子进程以 Low IL
   运行、被 UIPI 挡住 `Shell_NotifyIcon(NIM_ADD)`，**与托盘实现无关**（同一 exe 复制到
   `%TEMP%` 即正常注册）。证据与本地测试方法见 §7。
@@ -191,9 +191,9 @@
 | `ico_frames_match_brand_pngs_within_measured_baseline`（Windows） | ② LoadImageW 帧 pxdiff + §3 回归上界 |
 | `extract_icon_ex_frames_are_32_and_16`（Windows） | ② ExtractIconExW 帧尺寸 + 与 LoadImageW 交叉一致 |
 
-### 5.2 本机火绒与测试执行
+### 5.2 本机本机安全软件与测试执行
 
-- 本机火绒会让测试进程向 `%TEMP%` 写目录时返回 `拒绝访问 (os error 5)`，导致既有
+- 本机本机安全软件会让测试进程向 `%TEMP%` 写目录时返回 `拒绝访问 (os error 5)`，导致既有
   `logic::lively` 的 8 个临时目录用例失败（与本改动无关）。把 `TEMP`/`TMP` 指到工作区
   `apps/desktop-egui/target/av-temp` 后全部通过：
   ```powershell
@@ -283,13 +283,13 @@ exited=True code=0
 
 ### 根因（已实测）
 
-- 工作目录 `C:\Users\26959\文档\部署测试` 带 Low mandatory label（沙盒 ACL）：
+- 工作目录 `‹本地路径›` 带 Low mandatory label（沙盒 ACL）：
   ```
   Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)
   ```
   其下 exe 文件同样继承 `Low Mandatory Level`。
 - 从该目录启动的进程实测 token 完整性级别 **IL=4096（Low）**；同一 exe 复制到
-  `%TEMP%`、`C:\Users\26959\文档\部署测试2` 等无标签路径后启动为 **IL=8192（Medium）**。
+  `%TEMP%`、`‹本地路径›2` 等无标签路径后启动为 **IL=8192（Medium）**。
 - Explorer 以 Medium 运行；Low IL 进程的窗口消息/Shell_NotifyIcon 被 UIPI 挡住 →
   `NIM_ADD` 失败（tray-icon 不检查返回值），随后 `NIM_DELETE` 也失败（打印上述错误）。
 - 对照实验：**与本项目无关的最小 eframe 探针**（同样 `tray-icon`，无 Skia/主题/自定义图标）
@@ -324,3 +324,5 @@ Copy-Item $exe "$env:TEMP\TooDesktop-tray-test.exe" -Force
 | `apps/desktop-egui/out/`（忽略产物） | `tray-icon-parity.txt`、`tray-verify-*.png`、`tray-verify-screens.txt`、`tray-verify-screen-hashes.json`、`tray-smoke-ok.txt`、`tray-smoke-lowil.txt`、`tray-smoke-click.txt` |
 
 > **时效说明（复审修复后更新）**：本报告完成于 `74468e1`（托盘+下载批次）。此后窗口生命周期批次实现了「关闭到托盘」与状态落盘，`save_required_state()` 也不再为空；测试计数以全仓最终实测为准（复审时 592 passed / 25 ignored）。本报告保留为当时快照。
+
+

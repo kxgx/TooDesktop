@@ -440,7 +440,7 @@
     并在打开抽屉后确认种子节点仍在（React 重渲染可能清掉注入节点：本屏实测 9 行仍在）。
     否则「差异」里会混入底图状态差，无法把残差归因到抽屉本身。参考图里 `generationJobs=[]`
     是独立数据目录的默认值，换机器复验前先确认没有历史任务（有任务卡时本屏基线不适用）。
-71. **杀软假阳性会让 `cargo test`/`cargo build` 卡在构建脚本链接（LNK1104）**：本机火绒把
+71. **杀软假阳性会让 `cargo test`/`cargo build` 卡在构建脚本链接（LNK1104）**：本机本机安全软件把
     `target/release/build/too-desktop-egui/<hash>/out/too_desktop_egui-<hash>.exe`（62 MB）
     隔离后，链接该构建脚本报 `LNK1104: 无法打开文件 …`；`del`/`rename` 同样被拒，且
     `Get-Process`/`tasklist` 找不到任何占用进程——同时
@@ -600,3 +600,4 @@ python tools\shift-scan-screen.py out\<screen>.png
 > 迁移后单屏没有「双份维护」：egui 绘制函数已删除；仍被 chat 屏使用的 egui 画笔
 > 统一挪到 `src/egui_pen.rs`，几何基线（`snap/rect_px/baseline`）在 `src/pixels.rs`，
 > 两套画笔共用同一份数值。
+
