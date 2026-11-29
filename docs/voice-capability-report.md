@@ -50,7 +50,7 @@ self-contained）；运行时需要 `resources/dotnet`（打包态）或系统 .
 真实冒烟（手工，stdin 喂 NDJSON）：
 
 ```text
-{"ready":true,"version":"0.1.0","arch":"x64","models":{"root":"...\\.data\\app\\models","asr":"models/asr：需要 Fun-ASR-Nano ...","vad":"models/vad：需要 silero_vad.onnx","wake":"models/wake：需要唤醒词模型 ...","voice":"models/voice：需要中文语音合成模型 ..."}}
+{"ready":true,"version":"0.1.0","arch":"x64","models":{"root":"数据目录下的 models","asr":"models/asr：需要 Fun-ASR-Nano ...","vad":"models/vad：需要 silero_vad.onnx","wake":"models/wake：需要唤醒词模型 ...","voice":"models/voice：需要中文语音合成模型 ..."}}
 {"id":"s1","ok":true,"models":{...},"listening":false,"device":""}
 ```
 
@@ -330,6 +330,7 @@ cargo test -- --test-threads=1
 未改：`native/voice-engine/**`（.NET 源码）、`packages/**`、`scripts/**`、工作流、其他屏幕绘制。
 
 > **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
+
 
 
 

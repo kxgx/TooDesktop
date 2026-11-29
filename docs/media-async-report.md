@@ -178,7 +178,7 @@ cargo build --release      # exit 0
 
 ### 6.3 本机安全软件导致的 release 测试拦截（如实记录）
 
-- 本机运行**火绒安全**（服务 `HRWSCCtrl` / 进程 `HipsDaemon`、`HipsTray`）。release lib 测试
+- 本机运行**安全软件**（含实时防护/行为引擎）。release lib 测试
   二进制被其拦截：
   1. 既有 `target/` 的 release lib 测试二进制：`CreateProcess` 返回
      `os error 5（拒绝访问）`，进程未执行；链接器当时也无法重新写入该 exe
@@ -261,3 +261,6 @@ foreach ($s in @('chat','creation-canvas','floating-ball','music-mode','rps',
    覆盖回滚/文案/P2，真实 12 s 启动耗时未现场复测。
 5. **UI 自动化点击**：未做真实鼠标回放；命中区、队列、事件、像素覆盖层由单测与静态守护
    覆盖，启动冒烟未在本轮重复。
+
+
+> **像素基线口径说明**：本报告与复审沟通中出现的两套数字来自不同路径——`--skia-screen`（容差 0，直接离屏渲染）为 5529/4055/12773/3299 等；`--screenshot`（窗口路径，±2 通道容差）为 4370/3431/10399/2959 等。两者各自与历史一致；**权威零回归证据是 12 屏主 PNG + 热力图 SHA 与基线文件 0 mismatch**，以及 `--skia-card` 912 不变。
