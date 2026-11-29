@@ -5,6 +5,38 @@
 //! 运行中检测优先命名互斥体（与主程序 `Local\TooDesktop.SingleInstance.v1` 同名），
 //! 再枚举 `TooDesktop.exe` 进程兜底。
 
+/// cleanup 自删除失败的内部重试次数；仍失败时保留临时副本，可重新运行 `--cleanup`。
+#[cfg(windows)]
+const CLEANUP_ATTEMPTS: usize = 3;
+#[cfg(windows)]
+const CLEANUP_RETRY_DELAY_MS: u64 = 300;
+
+/// 反复执行删除动作，吸收父进程刚退出时的短暂句柄释放延迟。
+#[cfg(windows)]
+fn retry_cleanup<F>(
+    attempts: usize,
+    delay: std::time::Duration,
+    mut action: F,
+) -> Result<(), String>
+where
+    F: FnMut() -> Result<(), String>,
+{
+    let attempts = attempts.max(1);
+    let mut last_error = String::new();
+    for attempt in 0..attempts {
+        match action() {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                last_error = error;
+                if attempt + 1 < attempts && !delay.is_zero() {
+                    std::thread::sleep(delay);
+                }
+            }
+        }
+    }
+    Err(last_error)
+}
+
 #[cfg(windows)]
 mod imp {
     use std::ffi::c_void;
@@ -27,8 +59,8 @@ mod imp {
         TH32CS_SNAPPROCESS,
     };
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-        KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
+        RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegOpenKeyExW, RegSetValueExW, HKEY,
+        HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
     };
     use windows::Win32::System::SystemInformation::GetLocalTime;
     use windows::Win32::System::Threading::{
@@ -107,6 +139,10 @@ mod imp {
 
         fn delete_uninstall_entry(&self) -> Result<(), String> {
             delete_uninstall_entry()
+        }
+
+        fn uninstall_entry_exists(&self) -> Result<bool, String> {
+            uninstall_entry_exists()
         }
     }
 
@@ -240,6 +276,32 @@ mod imp {
         }
     }
 
+    /// 读取卸载键是否存在（覆盖安装回滚时避免误删旧项的卸载入口）。
+    fn uninstall_entry_exists() -> Result<bool, String> {
+        unsafe {
+            let mut key = HKEY::default();
+            let status = RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                &HSTRING::from(crate::UNINSTALL_SUBKEY),
+                None,
+                KEY_READ,
+                &mut key,
+            );
+            if status.0 == 0 {
+                let _ = RegCloseKey(key);
+                Ok(true)
+            } else if status.0 == ERROR_FILE_NOT_FOUND {
+                Ok(false)
+            } else {
+                Err(format!(
+                    "RegOpenKeyExW(HKCU\\{}) 失败: Win32 {}",
+                    crate::UNINSTALL_SUBKEY,
+                    status.0
+                ))
+            }
+        }
+    }
+
     pub struct KnownFoldersResolver;
 
     impl KnownFoldersResolver {
@@ -327,7 +389,7 @@ mod imp {
         Ok(temp)
     }
 
-    /// cleanup 子进程：等父进程退出 → 删除安装目录 → 安排自身删除。
+    /// cleanup 子进程：等父进程退出 → 删除安装目录（短暂失败重试）→ 安排自身删除。
     pub fn run_cleanup(
         install_dir: &Path,
         keep_data: bool,
@@ -336,8 +398,20 @@ mod imp {
         if let Some(pid) = parent_pid {
             wait_for_pid(pid, 15_000);
         }
-        crate::uninstall::remove_install_tree(install_dir, !keep_data)
-            .map_err(|e| format!("清理安装目录 {} 失败: {e}", install_dir.display()))?;
+        super::retry_cleanup(
+            super::CLEANUP_ATTEMPTS,
+            std::time::Duration::from_millis(super::CLEANUP_RETRY_DELAY_MS),
+            || {
+                crate::uninstall::remove_install_tree(install_dir, !keep_data).map(|_| ())
+            },
+        )
+        .map_err(|error| {
+            format!(
+                "清理安装目录 {} 失败（已重试 {} 次；临时卸载器会保留，可重新运行其 --cleanup 命令）：{error}",
+                install_dir.display(),
+                super::CLEANUP_ATTEMPTS
+            )
+        })?;
         // 自身在 TEMP，无法立即删除；注册重启删除，避免残留（不阻塞卸载完成）。
         if let Ok(current) = std::env::current_exe() {
             unsafe {
@@ -394,6 +468,9 @@ mod imp_stub {
             Err("仅支持 Windows".into())
         }
         fn delete_uninstall_entry(&self) -> Result<(), String> {
+            Err("仅支持 Windows".into())
+        }
+        fn uninstall_entry_exists(&self) -> Result<bool, String> {
             Err("仅支持 Windows".into())
         }
     }
@@ -468,5 +545,32 @@ mod tests {
     #[test]
     fn free_space_probe_returns_value_for_existing_dir() {
         assert!(free_space(&std::env::temp_dir()).unwrap_or(0) > 0);
+    }
+
+    #[test]
+    fn cleanup_retry_succeeds_after_transient_failure() {
+        let mut calls = 0;
+        let result = retry_cleanup(3, std::time::Duration::ZERO, || {
+            calls += 1;
+            if calls < 3 {
+                Err("文件仍被占用".to_string())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(result.is_ok());
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn cleanup_retry_reports_last_error_after_exhaustion() {
+        let mut calls = 0;
+        let result = retry_cleanup(3, std::time::Duration::ZERO, || {
+            calls += 1;
+            Err(format!("第 {calls} 次仍被占用"))
+        });
+        assert_eq!(calls, 3);
+        let error = result.unwrap_err();
+        assert!(error.contains("第 3 次"), "{error}");
     }
 }

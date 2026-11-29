@@ -1352,4 +1352,3 @@ mod tests {
         eprintln!("closed = {:?}", client.closed_reason());
     }
 }
-

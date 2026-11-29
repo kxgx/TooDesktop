@@ -1210,4 +1210,3 @@ mod tests {
         assert_eq!(DESKTOP_STATE_KEY, "desktop-playback:v1");
     }
 }
-

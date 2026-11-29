@@ -6,6 +6,7 @@
 //! - `--setup-shot` 用与窗口帧完全相同的 `ui::draw_page` 离屏渲染，作为风格证据。
 
 pub mod args;
+pub mod fs;
 pub mod gui;
 pub mod install;
 pub mod paths;

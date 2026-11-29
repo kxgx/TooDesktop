@@ -1787,4 +1787,3 @@ mod tests {
         assert!(config.keys.model.len() == config.models.len());
     }
 }
-

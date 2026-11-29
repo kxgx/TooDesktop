@@ -1692,4 +1692,3 @@ mod tests {
         assert!(!is_relative_file("..\\a"));
     }
 }
-

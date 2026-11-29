@@ -11,6 +11,7 @@
 | [本机运行](runtime-operations.md) | 命令、数据位置、故障定位 |
 | [诊断与错误报告](diagnostics.md) | 统一日志、复制诊断入口、报告内容与脱敏规则 |
 | [本机 API](local-api.md) | 本机壁纸接口：令牌、命令、错误 |
+| [测试稳定性](test-stability-report.md) | 全量 lib 测试偶发失败的根因（Windows accept 非阻塞继承）、修复与重复运行记录 |
 | [演出编辑器](editor-guide.md) | 演出编辑器的用法 |
 | [第三方依赖](third-party.md) | 依赖来源与许可 |
 | [接口说明](contracts/) | 各模块的数据格式和边界：壁纸、演出、窗口、鼠标、图标物理、音乐模式、猜拳、悬浮球、桌面宿主进程、AI 创作生成包、本地模型、助手等 |

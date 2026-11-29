@@ -1,6 +1,7 @@
 # 安装器版本设计（安装器风格与主程序一致 / 可选安装路径）
 
-状态：需求已确认，待功能收口后实现（0.1.x 后续版本）。
+状态：0.1.8 已实现（安装器/卸载器；事务与回滚设计见
+[`installer-report.md`](installer-report.md) §10）。
 优先级：低于「界面与功能迁移」，高于收尾打磨。
 
 ## 目标
@@ -29,7 +30,9 @@
 - 字体：与主程序相同（`TooDesktopSans` 系列 + 运行时系统字标），文字光栅走同一 Skia 管线。
 - 图标/字标：`icon-256.png` + 在安装器标题区显示与主程序一致的字标。
 - 页面：欢迎（许可摘要 + 继续）→ 安装位置（路径输入 + 浏览 + 空间提示）→ 选项（快捷方式/安装后启动）→ 进度（逐项：复制组件、写快捷方式、注册卸载）→ 完成。
-- 像素验收：对每页做 `--installer-shot` 离屏渲染，和设计基线比对；复用 `--skia-card` 的 0 容差思路。
+- 像素验收：对每页做 `--setup-shot` 离屏渲染，截图使用演示路径（默认
+  `C:\Apps\TooDesktop`，可用 `--setup-shot-dir` 或 `TOO_INSTALLER_DEMO_DIR` 覆盖），
+  提交到仓库的 PNG 不得包含本机真实用户名/绝对路径；复用 `--skia-card` 的 0 容差思路。
 
 ## 安装逻辑
 
@@ -41,7 +44,8 @@
 
 ## 打包与发布
 
-- `package-egui.mjs` 追加输出 `TooDesktop-Setup-<version>-x64.exe`（安装器 exe + payload），或单独 `--installer` 开关。
+- `package-egui.mjs` 追加输出 `TooDesktop-Setup-0.1.8-x64.exe`（安装器 exe + payload），
+  或单独 `--installer` 开关；0.1.8 工件由 lead 用 0.1.8 payload 重建。
 - 发布工作流新增「构建安装器」步骤，Release 资产同时上传便携 zip 与安装器 exe；校验安装器内 payload 版本与 manifest 一致。
 - 已知限制：安装器不签名（后续可加 Authenticode）；不做自动更新；ARM64 安装器待 arm64 产物齐备。
 

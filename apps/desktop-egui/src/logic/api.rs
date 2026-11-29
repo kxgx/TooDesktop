@@ -1,7 +1,7 @@
 //! 本机 HTTP API（P7）：`packages/core/api.ts` + `docs/local-api.md` 的 Rust 版。
 //!
 //! - 仅监听 `127.0.0.1` 的随机端口（`TcpListener::bind("127.0.0.1:0")`）。
-//! - 连接配置 `<data>/local-api.json`：`{endpoint, token, protocol:1}`，
+//! - 连接配置 `数据目录/local-api.json`：`{endpoint, token, protocol:1}`，
 //!   2 空格缩进、无结尾换行（与 `JSON.stringify(...,null,2)` 相同）；Windows 上把
 //!   DACL 收窄为「仅当前用户 + 受保护（不继承）」，失败时在状态里报告而不阻止启动
 //!   （TS 写普通文件；收窄是 Rust 侧增强）。
@@ -542,6 +542,11 @@ fn serve(listener: TcpListener, state: Arc<ApiState>) {
     while !state.shutdown.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
+                // Windows 上 `accept` 返回的 socket 会继承 listener 的非阻塞属性。
+                // 必须显式恢复阻塞，否则 `handle_connection` 里设置的读超时不会生效，
+                // 分段到达的正文会在 `read_body` 中立刻读到 WouldBlock 并被误判成
+                // ReadTimeout（408）；并发/负载高时表现为大正文请求偶发失败。
+                let _ = stream.set_nonblocking(false);
                 let state = state.clone();
                 let _ = thread::Builder::new()
                     .name("local-api-conn".to_string())

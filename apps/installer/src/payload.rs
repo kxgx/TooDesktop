@@ -311,9 +311,26 @@ pub fn extract(
     install_dir: &Path,
     progress: &mut dyn FnMut(ExtractProgress, &str),
 ) -> Result<ExtractReport, String> {
+    extract_with(
+        &crate::fs::RealFileOps,
+        zip_bytes,
+        layout,
+        install_dir,
+        progress,
+    )
+}
+
+/// 同 [`extract`]，但文件写入走可注入的 [`crate::fs::FileOps`]（安装事务/测试）。
+pub fn extract_with(
+    fs: &dyn crate::fs::FileOps,
+    zip_bytes: &[u8],
+    layout: &PayloadLayout,
+    install_dir: &Path,
+    progress: &mut dyn FnMut(ExtractProgress, &str),
+) -> Result<ExtractReport, String> {
     let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
         .map_err(|e| format!("payload 不是有效 zip：{e}"))?;
-    std::fs::create_dir_all(install_dir)
+    fs.create_dir_all(install_dir)
         .map_err(|e| format!("创建安装目录 {} 失败：{e}", install_dir.display()))?;
 
     let files_total = layout.file_count as u64;
@@ -344,10 +361,11 @@ pub fn extract(
             .split('/')
             .fold(install_dir.to_path_buf(), |p, part| p.join(part));
         if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)
+            fs.create_dir_all(parent)
                 .map_err(|e| format!("创建目录 {} 失败：{e}", parent.display()))?;
         }
-        let mut out = std::fs::File::create(&dest)
+        let mut out = fs
+            .create_file(&dest)
             .map_err(|e| format!("写入 {} 失败：{e}", dest.display()))?;
         let written = std::io::copy(&mut entry, &mut out)
             .map_err(|e| format!("写入 {} 失败：{e}", dest.display()))?;

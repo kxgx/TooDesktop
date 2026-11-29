@@ -319,4 +319,3 @@ fn commands_persist_pointer_appended_messages_and_clear() {
     );
     let _ = std::fs::remove_dir_all(data);
 }
-

@@ -205,6 +205,10 @@ impl InstallerApp {
                     shortcuts: report.shortcuts.len(),
                     launched,
                     launch_error,
+                    notice: report
+                        .partial_state
+                        .clone()
+                        .or_else(|| report.warnings.first().cloned()),
                 });
                 self.page = Page::Done;
                 self.running_warning = None;

@@ -1421,6 +1421,9 @@ mod tests {
     // -----------------------------------------------------------------------
 
     /// 本地 TCP HTTP/1.1 测试服务器（单连接；`Drop` 时停线程并 join）。
+    ///
+    /// 每次 `spawn` 都绑定 `127.0.0.1:0` 的独立端口，所有状态都在实例内，不共享
+    /// 全局 listener/端口，因此全量并行执行时不会和其它用例抢 socket。
     struct FakeHttp {
         port: u16,
         stop: Arc<AtomicBool>,
@@ -1439,25 +1442,33 @@ mod tests {
             let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
             let thread_stop = stop.clone();
             let thread_requests = requests.clone();
-            let handle = thread::spawn(move || {
-                let deadline = Instant::now() + Duration::from_secs(10);
-                while !thread_stop.load(Ordering::SeqCst) && Instant::now() < deadline {
-                    match listener.accept() {
-                        Ok((mut stream, _)) => {
-                            let request = read_request(&mut stream);
-                            if let Ok(mut requests) = thread_requests.lock() {
-                                requests.push(request);
+            let handle = thread::Builder::new()
+                .name(format!("fake-http-{port}"))
+                .spawn(move || {
+                    let deadline = Instant::now() + Duration::from_secs(30);
+                    while !thread_stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+                        match listener.accept() {
+                            Ok((mut stream, _)) => {
+                                // Windows 上 accept 出的 socket 会继承 listener 的非阻塞属性；
+                                // 不显式恢复阻塞时，read_request 可能在请求字节尚未到达时就
+                                // 拿到 WouldBlock 并提前关连接，客户端表现为「连接中断」。
+                                stream.set_nonblocking(false).expect("测试连接应能设为阻塞");
+                                let request = read_request(&mut stream, &thread_stop);
+                                if let Ok(mut requests) = thread_requests.lock() {
+                                    requests.push(request);
+                                }
+                                handler(&mut stream, &thread_stop);
+                                return;
                             }
-                            handler(&mut stream, &thread_stop);
-                            return;
+                            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                                thread::sleep(Duration::from_millis(2));
+                            }
+                            Err(_) if thread_stop.load(Ordering::SeqCst) => return,
+                            Err(_) => thread::sleep(Duration::from_millis(2)),
                         }
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            thread::sleep(Duration::from_millis(2));
-                        }
-                        Err(_) => return,
                     }
-                }
-            });
+                })
+                .expect("启动假 HTTP 线程");
             Self {
                 port,
                 stop,
@@ -1480,10 +1491,9 @@ mod tests {
                 .map(|requests| requests.clone())
                 .unwrap_or_default()
         }
-    }
 
-    impl Drop for FakeHttp {
-        fn drop(&mut self) {
+        /// 显式停止并 join 服务线程：用例结束时不留下仍在 accept/读写的后台线程。
+        fn finish(&mut self) {
             self.stop.store(true, Ordering::SeqCst);
             if let Some(handle) = self.handle.take() {
                 let _ = handle.join();
@@ -1491,32 +1501,51 @@ mod tests {
         }
     }
 
+    impl Drop for FakeHttp {
+        fn drop(&mut self) {
+            self.finish();
+        }
+    }
+
     /// 读取一条 HTTP 请求（含 `Content-Length` 正文），用于让服务端在回包前把请求收完。
-    fn read_request(stream: &mut TcpStream) -> String {
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    ///
+    /// 连接已被显式设为阻塞；这里仍对 `WouldBlock`/读超时做有限重试，避免机器负载高时
+    /// 把一个尚在传输中的请求当成完整请求（那会让发送端看到连接被提前关闭）。
+    fn read_request(stream: &mut TcpStream, stop: &Arc<AtomicBool>) -> String {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let deadline = Instant::now() + Duration::from_secs(5);
         let mut data = Vec::new();
         let mut buffer = [0u8; 4096];
         loop {
+            // 已收到完整请求头 + 正文才继续等；否则读下一段。
+            if let Some(end) = data.windows(4).position(|window| window == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&data[..end]);
+                let length = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        if name.eq_ignore_ascii_case("content-length") {
+                            value.trim().parse::<usize>().ok()
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or(0);
+                if data.len() >= end + 4 + length {
+                    break;
+                }
+            }
+            if stop.load(Ordering::SeqCst) || Instant::now() >= deadline {
+                break;
+            }
             match stream.read(&mut buffer) {
                 Ok(0) => break,
-                Ok(read) => {
-                    data.extend_from_slice(&buffer[..read]);
-                    let Some(end) = data.windows(4).position(|window| window == b"\r\n\r\n") else {
-                        continue;
-                    };
-                    let headers = String::from_utf8_lossy(&data[..end]).to_string();
-                    let length = headers
-                        .lines()
-                        .find_map(|line| {
-                            let (name, value) = line.split_once(':')?;
-                            if name.eq_ignore_ascii_case("content-length") {
-                                value.trim().parse::<usize>().ok()
-                            } else {
-                                None
-                            }
-                        })
-                        .unwrap_or(0);
-                    if data.len() >= end + 4 + length {
+                Ok(read) => data.extend_from_slice(&buffer[..read]),
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::WouldBlock
+                        || error.kind() == std::io::ErrorKind::TimedOut =>
+                {
+                    if Instant::now() >= deadline {
                         break;
                     }
                 }
@@ -1653,7 +1682,7 @@ mod tests {
 
     #[test]
     fn fake_http_cancel_stops_stream_within_one_poll() {
-        let server = FakeHttp::spawn(|stream, stop| {
+        let mut server = FakeHttp::spawn(|stream, stop| {
             write_headers(stream, "200 OK", "text/event-stream");
             let _ = stream.write_all(
                 b"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"you\"}}]}\n\n",
@@ -1693,6 +1722,8 @@ mod tests {
             "取消应在一次轮询内生效（elapsed={:?}；CI 负载下放宽）",
             started.elapsed()
         );
+        // 客户端已关闭，服务端线程应能停并 join 成功（不遗留后台线程）。
+        server.finish();
     }
 
     #[test]
@@ -1766,12 +1797,11 @@ mod tests {
 
     #[test]
     fn fake_http_connection_failure_does_not_leak_address() {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("占位端口");
-        let port = listener.local_addr().expect("端口").port();
-        drop(listener);
-        let mut dead = profile();
-        dead.location = Location::Local;
-        dead.base_url = format!("http://127.0.0.1:{port}/v1");
+        // 服务端收完请求后不写任何响应直接关闭：确定性的连接中断，且不依赖
+        // 「先 bind 再 drop 一个端口、再期望它没被别人复用」这种竞态。
+        let mut server = FakeHttp::spawn(|_stream, _| {});
+        let dead = server.profile(Protocol::OpenAiCompatible);
+        let port = server.port;
         let request = chat_request();
         let started = Instant::now();
         let error =
@@ -1781,11 +1811,13 @@ mod tests {
         assert!(!error.contains("127.0.0.1"));
         assert!(!error.contains(&port.to_string()));
         assert!(started.elapsed() < Duration::from_secs(3));
+        assert_eq!(server.requests().len(), 1, "假服务器应确实收到一次请求");
+        server.finish();
     }
 
     #[test]
     fn configured_model_abortable_uses_fake_port_and_streams() {
-        let server = FakeHttp::spawn(|stream, _| {
+        let mut server = FakeHttp::spawn(|stream, _| {
             write_headers(stream, "200 OK", "text/event-stream");
             for chunk in [
                 "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"好\"}}]}\n\n",
@@ -1794,7 +1826,6 @@ mod tests {
             ] {
                 let _ = stream.write_all(chunk.as_bytes());
                 let _ = stream.flush();
-                thread::sleep(Duration::from_millis(5));
             }
         });
         let model = ConfiguredModel::empty();
@@ -1810,5 +1841,14 @@ mod tests {
         assert_eq!(deltas, vec!["好"]);
         assert_eq!(value["text"], "好");
         assert_eq!(value["inputTokens"], 0);
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1, "假服务器应恰好收到一次请求");
+        assert!(
+            requests[0].starts_with("POST /v1/chat/completions HTTP/1.1"),
+            "请求行：{}",
+            requests[0]
+        );
+        // 客户端已结束；显式 join，证明服务线程能退出（不靠进程结束兜底）。
+        server.finish();
     }
 }

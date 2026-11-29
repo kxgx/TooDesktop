@@ -951,7 +951,7 @@ impl AgentService {
 
     /// 按当前构建定位侧车并构造（`TOO_AGENT_NODE`/`TOO_AGENT_HOST` → 打包 → 开发）。
     ///
-    /// `chat_root` = `<data>/tuling`（Pi 数据在 `<chat_root>/agent`，与 Electron 一致）。
+    /// `chat_root` = `数据目录/tuling`（Pi 数据在 `<chat_root>/agent`，与 Electron 一致）。
     pub fn discover(
         chat_root: impl Into<PathBuf>,
         options: SidecarOptions,
@@ -1762,7 +1762,7 @@ pub struct AgentRuntime {
 }
 
 impl AgentRuntime {
-    /// 打开数据根（`<data>`；聊天数据在 `<data>/tuling`）。
+    /// 打开数据根（`数据目录`；聊天数据在 `数据目录/tuling`）。
     pub fn open(
         data_root: impl AsRef<Path>,
         model: Arc<dyn ModelBridge>,

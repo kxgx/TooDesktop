@@ -5,8 +5,12 @@
 //! TooDesktop-Setup-<ver>-x64.exe [--silent|/S] [--dir <path>|/D=<path>]
 //!                                 [--no-desktop] [--no-start-menu] [--launch]
 //!                                 [--setup-shot <png|dir> [-welcome|-path|-options|-progress|-done]]
+//!                                 [--setup-shot-dir <path>]
 //!                                 [--help] [--version]
 //! ```
+//!
+//! `--setup-shot-dir` / `TOO_INSTALLER_DEMO_DIR` 只影响离屏截图/演示中的显示路径，
+//! 不改变真实默认安装目录（`%LOCALAPPDATA%\Programs\TooDesktop`）。
 //!
 //! 卸载器:
 //! ```text
@@ -87,6 +91,8 @@ pub struct InstallerArgs {
     pub no_start_menu: bool,
     pub launch: bool,
     pub setup_shot: Option<SetupShot>,
+    /// 仅用于 `--setup-shot` 的显示路径（演示/截图）；真实安装默认目录不受影响。
+    pub demo_dir: Option<PathBuf>,
     pub help: bool,
     pub version: bool,
 }
@@ -178,6 +184,14 @@ pub fn parse_installer_args(args: &[String]) -> Result<InstallerArgs, String> {
                 out: PathBuf::from(value),
                 page: pending_page.take(),
             });
+        } else if let Some(value) = arg.strip_prefix("--setup-shot-dir=") {
+            set_demo_dir(&mut out, value)?;
+        } else if arg == "--setup-shot-dir" {
+            i += 1;
+            let value = args
+                .get(i)
+                .ok_or_else(|| "--setup-shot-dir 需要演示目录参数".to_string())?;
+            set_demo_dir(&mut out, value)?;
         } else if let Some(page) = arg.strip_prefix("--page=") {
             set_page(&mut out, &mut pending_page, page)?;
         } else if arg == "--page" {
@@ -200,10 +214,22 @@ pub fn parse_installer_args(args: &[String]) -> Result<InstallerArgs, String> {
     if out.silent && out.setup_shot.is_some() {
         return Err("--silent 与 --setup-shot 不能同时使用".to_string());
     }
+    if out.demo_dir.is_some() && out.setup_shot.is_none() {
+        return Err("--setup-shot-dir 只能与 --setup-shot 一起使用".to_string());
+    }
     if pending_page.is_some() {
         return Err("页面参数必须与 --setup-shot <png|dir> 一起使用".to_string());
     }
     Ok(out)
+}
+
+fn set_demo_dir(args: &mut InstallerArgs, value: &str) -> Result<(), String> {
+    let path = PathBuf::from(value);
+    if path.as_os_str().is_empty() {
+        return Err("--setup-shot-dir 不能为空".to_string());
+    }
+    args.demo_dir = Some(path);
+    Ok(())
 }
 
 /// 页面参数可出现在 `--setup-shot` 之前或之后（两者顺序都支持）。
@@ -357,6 +383,30 @@ mod tests {
     fn setup_shot_without_page_means_all_pages() {
         let parsed = parse_installer_args(&args(&["--setup-shot", "dir"])).unwrap();
         assert_eq!(parsed.setup_shot.unwrap().page, None);
+    }
+
+    #[test]
+    fn setup_shot_demo_dir_is_demo_only() {
+        let parsed = parse_installer_args(&args(&[
+            "--setup-shot",
+            "shots",
+            "--setup-shot-dir",
+            r"C:\Apps\TooDesktop",
+        ]))
+        .unwrap();
+        assert_eq!(parsed.demo_dir, Some(PathBuf::from(r"C:\Apps\TooDesktop")));
+        assert_eq!(parsed.dir, None, "演示目录不得影响真实安装目录");
+        let parsed = parse_installer_args(&args(&[
+            "--setup-shot=out.png",
+            "--setup-shot-dir=D:\\Demo\\TooDesktop",
+        ]))
+        .unwrap();
+        assert_eq!(parsed.demo_dir, Some(PathBuf::from(r"D:\Demo\TooDesktop")));
+        assert!(
+            parse_installer_args(&args(&["--setup-shot-dir", r"C:\Apps"]))
+                .unwrap_err()
+                .contains("--setup-shot")
+        );
     }
 
     #[test]

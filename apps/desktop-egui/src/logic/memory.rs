@@ -3556,4 +3556,3 @@ mod tests {
         assert!(recall.ends_with("] "));
     }
 }
-

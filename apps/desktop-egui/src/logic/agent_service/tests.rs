@@ -1696,4 +1696,3 @@ mod tempfile {
         Ok(TempDir(dir))
     }
 }
-

@@ -5,7 +5,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use too_desktop_installer::args::{self, SetupShot};
 use too_desktop_installer::gui::{self, InstallerStart};
@@ -33,8 +33,9 @@ fn main() -> eframe::Result<()> {
         print_version();
         return Ok(());
     }
-    if let Some(shot) = parsed.setup_shot {
-        match render_shots(&shot) {
+    if let Some(shot) = parsed.setup_shot.as_ref() {
+        let demo_dir = setup_demo_dir(&parsed);
+        match render_shots(shot, demo_dir.as_deref()) {
             Ok(outputs) => {
                 for output in outputs {
                     println!(
@@ -88,8 +89,20 @@ fn main() -> eframe::Result<()> {
     result
 }
 
-fn render_shots(shot: &SetupShot) -> Result<Vec<too_desktop_installer::ui::ShotOutput>, String> {
-    too_desktop_installer::ui::render_setup_shots(shot)
+fn render_shots(
+    shot: &SetupShot,
+    demo_dir: Option<&Path>,
+) -> Result<Vec<too_desktop_installer::ui::ShotOutput>, String> {
+    too_desktop_installer::ui::render_setup_shots(shot, demo_dir)
+}
+
+/// 演示安装路径：`--setup-shot-dir` 优先，其次环境变量；仅用于离屏截图/演示。
+fn setup_demo_dir(parsed: &args::InstallerArgs) -> Option<PathBuf> {
+    parsed.demo_dir.clone().or_else(|| {
+        std::env::var_os("TOO_INSTALLER_DEMO_DIR")
+            .map(PathBuf::from)
+            .filter(|path| !path.as_os_str().is_empty())
+    })
 }
 
 fn silent_install(parsed: &args::InstallerArgs, install_dir: PathBuf) -> i32 {
@@ -134,6 +147,9 @@ fn silent_install(parsed: &args::InstallerArgs, install_dir: PathBuf) -> i32 {
             );
             for warning in &report.warnings {
                 eprintln!("[installer] 告警：{warning}");
+            }
+            if let Some(partial) = &report.partial_state {
+                eprintln!("[installer] 部分完成：{partial}");
             }
             if config.launch_on_finish {
                 match std::process::Command::new(
@@ -198,6 +214,8 @@ fn help_text() -> String {
          风格截图（离屏，不安装）：\n\
            --setup-shot <png|目录> [-welcome|-path|-options|-progress|-done]\n\
            目录模式输出 setup-welcome.png … setup-done.png 五页。\n\
+            --setup-shot-dir <path>   截图/演示用安装路径（默认 C:\\Apps\\TooDesktop，\n\
+                                      也可用 TOO_INSTALLER_DEMO_DIR；不影响真实安装）\n\
          \n\
          其它：\n\
            --version                 输出版本/嵌入标记\n\

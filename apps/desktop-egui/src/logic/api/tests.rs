@@ -59,6 +59,22 @@ impl Harness {
     fn round_trip_with(&self, raw: Vec<u8>, auto_reply: bool, hold: bool) -> (u16, Value) {
         let port = self.api.port();
         let client = thread::spawn(move || send_raw(port, raw));
+        self.pump_client(client, auto_reply, hold)
+    }
+
+    /// 分两次写入同一条请求（中间固定短暂停顿），覆盖正文分段到达的读取路径。
+    fn round_trip_split(&self, raw: Vec<u8>, split_at: usize) -> (u16, Value) {
+        let port = self.api.port();
+        let client = thread::spawn(move || send_raw_split(port, raw, split_at));
+        self.pump_client(client, true, false)
+    }
+
+    fn pump_client(
+        &self,
+        client: thread::JoinHandle<(u16, Value)>,
+        auto_reply: bool,
+        hold: bool,
+    ) -> (u16, Value) {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut held = Vec::new();
         loop {
@@ -130,6 +146,23 @@ fn send_raw(port: u16, raw: Vec<u8>) -> (u16, Value) {
         .unwrap();
     // 服务端对 64 KiB 超限会在读完正文前直接 400 并关闭，写失败是允许的。
     let _ = stream.write_all(&raw);
+    let _ = stream.flush();
+    read_response(&mut stream)
+}
+
+/// 分成两次写同一条请求，中间留一个固定的小停顿，让正文确定性地跨多次 `read` 到达。
+/// 只用于验证服务端按「阻塞 + 读超时」读取，不依赖任何墙钟阈值断言。
+fn send_raw_split(port: u16, raw: Vec<u8>, split_at: usize) -> (u16, Value) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let split_at = split_at.min(raw.len());
+    let (first, rest) = raw.split_at(split_at);
+    stream.write_all(first).unwrap();
+    stream.flush().unwrap();
+    thread::sleep(Duration::from_millis(25));
+    let _ = stream.write_all(rest);
     let _ = stream.flush();
     read_response(&mut stream)
 }
@@ -326,6 +359,21 @@ fn body_limit_is_exactly_64_kibibytes() {
         body["error"].as_str().unwrap().contains("请求超过大小限制"),
         "{body}"
     );
+}
+
+/// 回归守护：Windows 上 `accept()` 返回的 socket 会继承 listener 的非阻塞属性。
+/// 若 `serve()` 没把它恢复成阻塞，正文在两次到达之间就会读到 WouldBlock，被误判为
+/// 读超时并返回 408。固定 25 ms 的发送间隔只用于让正文确定性地分段，不做时序断言。
+#[test]
+fn body_limit_accepts_body_arriving_in_two_parts() {
+    let harness = Harness::new(options());
+    let compact = envelope("snapshot");
+    let exact = format!("{compact}{}", " ".repeat(MAX_BODY_BYTES - compact.len()));
+    let raw = harness.authed(&exact);
+    let split = raw.len() / 2;
+    assert!(split > 256, "切分点应落在正文中段（split={split}）");
+    let (status, _) = harness.round_trip_split(raw, split);
+    assert_eq!(status, 200);
 }
 
 #[test]

@@ -1055,4 +1055,3 @@ mod tests {
         assert_eq!(hostname(""), "");
     }
 }
-

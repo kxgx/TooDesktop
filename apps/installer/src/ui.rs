@@ -308,6 +308,8 @@ pub struct DoneView {
     pub shortcuts: usize,
     pub launched: bool,
     pub launch_error: Option<String>,
+    /// 安装成功但存在明确的部分状态/清理告警（例如快捷方式未全部创建）。
+    pub notice: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -330,11 +332,25 @@ pub struct UiSnapshot {
     pub running_warning: Option<String>,
 }
 
+/// 离屏截图/演示用的安装路径：不包含真实开发机用户名或本机路径。
+pub const DEMO_INSTALL_DIR: &str = r"C:\Apps\TooDesktop";
+
+/// 演示路径解析：显式覆盖优先，否则固定使用 [`DEMO_INSTALL_DIR`]。
+pub fn demo_install_dir(override_dir: Option<&Path>) -> PathBuf {
+    override_dir
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from(DEMO_INSTALL_DIR))
+}
+
 impl UiSnapshot {
+    /// 截图/演示快照：可见文本使用演示安装路径，不含真实用户目录。
     pub fn sample(page: Page) -> Self {
-        let install_dir = crate::paths::default_install_dir(&crate::paths::SystemDirs::from_env())
-            .display()
-            .to_string();
+        Self::sample_with_install_dir(page, PathBuf::from(DEMO_INSTALL_DIR))
+    }
+
+    /// 指定显示路径的快照（`--setup-shot-dir` / `TOO_INSTALLER_DEMO_DIR`）。
+    pub fn sample_with_install_dir(page: Page, install_dir: PathBuf) -> Self {
+        let install_dir = install_dir.display().to_string();
         Self {
             page,
             version: crate::VERSION.to_string(),
@@ -368,6 +384,7 @@ impl UiSnapshot {
                 shortcuts: 2,
                 launched: true,
                 launch_error: None,
+                notice: None,
             }),
             hover: None,
             caret_on: true,
@@ -1269,6 +1286,22 @@ fn draw_done(painter: &mut Painter, snapshot: &UiSnapshot, palette: &Palette) {
             palette.success,
         );
     }
+    if let Some(notice) = &done.notice {
+        painter.text_centered(
+            center_x,
+            422.0,
+            &ellipsize(
+                painter,
+                &format!("注意：{notice}"),
+                10.5,
+                Weight::Regular,
+                CONTENT_W,
+            ),
+            10.5,
+            Weight::Regular,
+            palette.danger,
+        );
+    }
     let _ = snapshot.options;
 }
 
@@ -1405,12 +1438,19 @@ pub struct ShotOutput {
     pub accent_rgb: [u8; 3],
 }
 
-/// `--setup-shot`：按页面渲染 PNG。无页面参数时输出五张到目录。
-pub fn render_setup_shots(shot: &SetupShot) -> Result<Vec<ShotOutput>, String> {
+/// `--setup-shot`：按页面渲染 PNG。
+///
+/// `demo_dir` 只影响页面上的可见安装路径（默认 [`DEMO_INSTALL_DIR`]），
+/// 不会改变真实默认安装目录，也不会触发任何安装副作用。
+pub fn render_setup_shots(
+    shot: &SetupShot,
+    demo_dir: Option<&Path>,
+) -> Result<Vec<ShotOutput>, String> {
     let (width, height) = (
         (WIDTH * SHOT_DPI).round() as i32,
         (HEIGHT * SHOT_DPI).round() as i32,
     );
+    let demo = demo_install_dir(demo_dir);
     let mut gpu = too_desktop_egui::skia_painter::gpu::SkiaGpu::new()?;
     let mut surface = gpu.surface(width, height)?;
     let pages: Vec<Page> = match shot.page {
@@ -1435,7 +1475,10 @@ pub fn render_setup_shots(shot: &SetupShot) -> Result<Vec<ShotOutput>, String> {
         {
             let canvas = surface.canvas();
             let mut painter = Painter::new(canvas, SHOT_DPI);
-            draw_page(&mut painter, &UiSnapshot::sample(page));
+            draw_page(
+                &mut painter,
+                &UiSnapshot::sample_with_install_dir(page, demo.clone()),
+            );
         }
         gpu.flush();
         let (w, h, pixels) = too_desktop_egui::skia_painter::gpu::read_rgba(&mut surface)?;
@@ -1446,7 +1489,7 @@ pub fn render_setup_shots(shot: &SetupShot) -> Result<Vec<ShotOutput>, String> {
             let index = (y * w as usize + x) * 4;
             [pixels[index], pixels[index + 1], pixels[index + 2]]
         };
-        let layout = layout(&UiSnapshot::sample(page));
+        let layout = layout(&UiSnapshot::sample_with_install_dir(page, demo.clone()));
         let accent = layout
             .buttons
             .iter()
@@ -1626,6 +1669,39 @@ mod tests {
             .any(|b| b.action == Action::OpenFolder));
         assert!(computed.buttons.iter().any(|b| b.action == Action::Finish));
         assert!(snapshot.done.is_some());
+    }
+
+    #[test]
+    fn demo_snapshots_do_not_contain_real_user_paths() {
+        for page in Page::ALL {
+            let snapshot = UiSnapshot::sample(page);
+            assert_eq!(snapshot.install_dir, DEMO_INSTALL_DIR);
+            assert_eq!(snapshot.version, crate::VERSION);
+            assert!(
+                !snapshot.install_dir.contains(r"Users\"),
+                "截图参数不得包含真实用户目录：{}",
+                snapshot.install_dir
+            );
+            assert!(
+                !snapshot
+                    .install_dir
+                    .to_ascii_lowercase()
+                    .contains(r"appdata\local\programs"),
+                "截图参数不得包含本机默认路径：{}",
+                snapshot.install_dir
+            );
+            if let Some(done) = &snapshot.done {
+                assert_eq!(done.install_dir, PathBuf::from(DEMO_INSTALL_DIR));
+                assert!(done.notice.is_none());
+            }
+        }
+        let overridden =
+            UiSnapshot::sample_with_install_dir(Page::Path, PathBuf::from(r"D:\Demo\TooDesktop"));
+        assert_eq!(overridden.install_dir, r"D:\Demo\TooDesktop");
+        assert_eq!(
+            demo_install_dir(Some(Path::new(r"E:\Demo"))),
+            PathBuf::from(r"E:\Demo")
+        );
     }
 
     #[test]

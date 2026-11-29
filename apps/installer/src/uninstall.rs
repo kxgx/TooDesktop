@@ -1,12 +1,19 @@
-//! 卸载流程：删除快捷方式、HKCU 卸载项与安装目录文件；默认保留 `<install>\data`。
+//! 卸载流程：先删安装文件，成功后再删除快捷方式与 HKCU 卸载项；默认保留 `<install>\data`。
+//!
+//! 顺序是刻意的：文件删除失败（占用/权限）时卸载注册项仍然存在、卸载器仍在，
+//! 用户修复后可以重新运行卸载；只有文件删除成功后才清理快捷方式与注册项。
+//! 若注册项删除失败且卸载器自身仍在安装目录内，则**保留**安装目录与卸载器
+//! （不启动自删除 cleanup），便于重试。
 //!
 //! 卸载器自身正在运行，不能删除自己的 exe：先删其它文件，再由 cleanup 子进程
 //! （见 [`crate::win::spawn_self_cleanup`]）在父进程退出后删剩余文件与目录。
-//! 删除前有安全边界：目标必须「像安装目录」（含 `TooDesktop.exe` 或卸载器 exe）。
+//! 删除前有安全边界：目标必须「像安装目录」（含 `TooDesktop.exe` 或卸载器 exe），
+//! 且遍历不进入 junction / 符号链接（见 [`crate::fs::remove_tree`]）。
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::fs::{self as fsops, FileOps, RealFileOps, RemoveTreeOptions};
 use crate::install::{KnownFolders, SystemOps};
 use crate::paths::{self, PathProblem, SystemDirs};
 
@@ -36,6 +43,8 @@ pub enum UninstallError {
     InvalidPath(PathProblem),
     AlreadyRunning(String),
     NotAnInstallDir,
+    /// 安装目录本身是符号链接/junction：拒绝递归删除。
+    ReparsePoint,
     Io(String),
 }
 
@@ -43,7 +52,9 @@ impl UninstallError {
     pub fn exit_code(&self) -> i32 {
         match self {
             UninstallError::AlreadyRunning(_) => 3,
-            UninstallError::InvalidPath(_) | UninstallError::NotAnInstallDir => 4,
+            UninstallError::InvalidPath(_)
+            | UninstallError::NotAnInstallDir
+            | UninstallError::ReparsePoint => 4,
             UninstallError::Io(_) => 6,
         }
     }
@@ -60,6 +71,10 @@ impl std::fmt::Display for UninstallError {
                 f,
                 "目标目录不像 TooDesktop 安装目录，已拒绝删除（缺少 TooDesktop.exe / 卸载器）"
             ),
+            UninstallError::ReparsePoint => write!(
+                f,
+                "目标目录是链接/重解析点，已拒绝递归删除（防止删除安装目录之外的内容）"
+            ),
             UninstallError::Io(e) => write!(f, "卸载失败：{e}"),
         }
     }
@@ -75,6 +90,17 @@ pub struct RemovalReport {
     pub dir_removed: bool,
 }
 
+impl From<fsops::TreeRemoval> for RemovalReport {
+    fn from(value: fsops::TreeRemoval) -> Self {
+        Self {
+            files_removed: value.files_removed,
+            bytes_freed: value.bytes_freed,
+            data_preserved: value.top_data_preserved,
+            dir_removed: value.dir_removed,
+        }
+    }
+}
+
 /// 删除安装目录内容；`delete_data=false` 时完整保留顶层 `data/`。
 pub fn remove_install_tree(dir: &Path, delete_data: bool) -> Result<RemovalReport, String> {
     remove_install_tree_excluding(dir, delete_data, &[])
@@ -86,110 +112,36 @@ pub fn remove_install_tree_excluding(
     delete_data: bool,
     skip: &[PathBuf],
 ) -> Result<RemovalReport, String> {
-    if !dir.exists() {
-        return Ok(RemovalReport {
-            dir_removed: true,
-            ..Default::default()
-        });
-    }
-    if !dir.is_dir() {
-        return Err(format!("{} 不是目录", dir.display()));
-    }
-    let mut report = RemovalReport::default();
-    let mut first_error: Option<String> = None;
-    let skip_norm: Vec<String> = skip.iter().map(|p| paths::normalize(p)).collect();
-    let root_norm = paths::normalize(dir);
+    remove_install_tree_excluding_with(&RealFileOps, dir, delete_data, skip)
+}
 
-    fn walk(
-        dir: &Path,
-        root_norm: &str,
-        delete_data: bool,
-        skip_norm: &[String],
-        report: &mut RemovalReport,
-        first_error: &mut Option<String>,
-    ) {
-        let is_install_root = paths::normalize(dir) == root_norm;
-        let entries = match std::fs::read_dir(dir) {
-            Ok(entries) => entries,
-            Err(error) => {
-                first_error
-                    .get_or_insert_with(|| format!("读取目录 {} 失败: {error}", dir.display()));
-                return;
-            }
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name();
-            // 只保留安装根目录下的 `data/`；依赖包内部的 `.../data/` 必须照常删除。
-            if !delete_data && is_install_root && name.to_string_lossy() == "data" {
-                report.data_preserved = true;
-                continue;
-            }
-            if skip_norm
-                .iter()
-                .any(|skip| *skip == paths::normalize(&path))
-            {
-                continue;
-            }
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => {
-                    walk(
-                        &path,
-                        root_norm,
-                        delete_data,
-                        skip_norm,
-                        report,
-                        first_error,
-                    );
-                    if !path.exists() {
-                        continue;
-                    }
-                    // 目录可能还有被跳过/保留的内容；只删空目录。
-                    match std::fs::remove_dir(&path) {
-                        Ok(()) => {}
-                        Err(_) => {}
-                    }
-                }
-                Ok(kind) if kind.is_file() => {
-                    let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                    match std::fs::remove_file(&path) {
-                        Ok(()) => {
-                            report.files_removed += 1;
-                            report.bytes_freed += size;
-                        }
-                        Err(error) => {
-                            first_error.get_or_insert_with(|| {
-                                format!("删除 {} 失败: {error}", path.display())
-                            });
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    walk(
+/// 同 [`remove_install_tree_excluding`]，文件操作可注入（测试）。
+pub fn remove_install_tree_excluding_with(
+    fs: &dyn FileOps,
+    dir: &Path,
+    delete_data: bool,
+    skip: &[PathBuf],
+) -> Result<RemovalReport, String> {
+    fsops::remove_tree(
+        fs,
         dir,
-        &root_norm,
-        delete_data,
-        &skip_norm,
-        &mut report,
-        &mut first_error,
-    );
+        RemoveTreeOptions {
+            delete_top_data: delete_data,
+            skip,
+        },
+    )
+    .map(RemovalReport::from)
+    .map_err(|error| error.message)
+}
 
-    // data 被保留时目录继续存在；否则尝试删除空目录。
-    if !report.data_preserved && dir.exists() {
-        match std::fs::remove_dir(dir) {
-            Ok(()) => report.dir_removed = true,
-            Err(_) => report.dir_removed = false,
-        }
-    }
-    if let Some(error) = first_error {
-        return Err(error);
-    }
-    report.dir_removed = !dir.exists();
-    Ok(report)
+fn looks_like_install_dir_with(fs: &dyn FileOps, dir: &Path) -> Result<bool, String> {
+    let is_file = |name: &str| -> Result<bool, String> {
+        Ok(fs
+            .try_symlink_metadata(&dir.join(name))?
+            .map(|entry| entry.is_file)
+            .unwrap_or(false))
+    };
+    Ok(is_file(crate::APP_FILE_NAME)? || is_file(crate::UNINSTALLER_FILE_NAME)?)
 }
 
 /// 卸载流程（快捷方式/注册表可注入假实现；文件删除在临时目录里可测试）。
@@ -200,6 +152,18 @@ pub fn uninstall_with(
     ops: &dyn SystemOps,
     progress: &mut dyn FnMut(&str),
 ) -> Result<UninstallReport, UninstallError> {
+    uninstall_with_fs(config, folders, dirs, ops, progress, &RealFileOps)
+}
+
+/// 同 [`uninstall_with`]，文件操作可注入（失败回滚测试）。
+pub fn uninstall_with_fs(
+    config: &UninstallConfig,
+    folders: &KnownFolders,
+    dirs: &SystemDirs,
+    ops: &dyn SystemOps,
+    progress: &mut dyn FnMut(&str),
+    fs: &dyn FileOps,
+) -> Result<UninstallReport, UninstallError> {
     let started = Instant::now();
     let install_dir = config.install_dir.clone();
 
@@ -207,13 +171,53 @@ pub fn uninstall_with(
         return Err(UninstallError::AlreadyRunning(what));
     }
 
-    let exists = install_dir.exists();
-    if exists {
+    let install_meta = fs
+        .try_symlink_metadata(&install_dir)
+        .map_err(UninstallError::Io)?;
+    let exists = install_meta.is_some();
+    if let Some(meta) = &install_meta {
+        if meta.is_reparse {
+            return Err(UninstallError::ReparsePoint);
+        }
+        if !meta.is_dir {
+            return Err(UninstallError::NotAnInstallDir);
+        }
         paths::validate_uninstall_path(&install_dir, dirs).map_err(UninstallError::InvalidPath)?;
-        if !paths::looks_like_install_dir(&install_dir) {
+        if !looks_like_install_dir_with(fs, &install_dir).map_err(UninstallError::Io)? {
             return Err(UninstallError::NotAnInstallDir);
         }
     }
+
+    let current_exe = std::env::current_exe().ok();
+    let skip: Vec<PathBuf> = current_exe
+        .iter()
+        .filter(|exe| paths::normalize(exe).starts_with(&(paths::normalize(&install_dir) + r"\")))
+        .cloned()
+        .collect();
+
+    // 先删文件：失败时保留快捷方式与卸载注册项，卸载仍可重试。
+    let removal = if exists {
+        progress("删除安装文件");
+        match remove_install_tree_excluding_with(fs, &install_dir, config.delete_data, &skip) {
+            Ok(report) => report,
+            Err(error) => {
+                return Err(UninstallError::Io(format!(
+                    "{error}；快捷方式与卸载注册信息已保留，可修复占用/权限后重试"
+                )));
+            }
+        }
+    } else {
+        RemovalReport {
+            dir_removed: true,
+            ..Default::default()
+        }
+    };
+
+    let dir_still_exists = fs
+        .try_symlink_metadata(&install_dir)
+        .map_err(UninstallError::Io)?
+        .is_some();
+    let mut needs_cleanup = !skip.is_empty() && dir_still_exists;
 
     let mut warnings = Vec::new();
     progress("删除快捷方式");
@@ -234,24 +238,12 @@ pub fn uninstall_with(
             false
         }
     };
-
-    progress("删除安装文件");
-    let current_exe = std::env::current_exe().ok();
-    let skip: Vec<PathBuf> = current_exe
-        .iter()
-        .filter(|exe| paths::normalize(exe).starts_with(&(paths::normalize(&install_dir) + r"\")))
-        .cloned()
-        .collect();
-    let needs_cleanup = !skip.is_empty();
-    let removal = if exists {
-        remove_install_tree_excluding(&install_dir, config.delete_data, &skip)
-            .map_err(UninstallError::Io)?
-    } else {
-        RemovalReport {
-            dir_removed: true,
-            ..Default::default()
-        }
-    };
+    if needs_cleanup && !registry_removed {
+        // 注册项仍指向卸载器：不能启动自删除，否则卸载入口会失效。
+        warnings
+            .push("卸载注册信息未删除：已保留安装目录与卸载器，可重新运行卸载器重试".to_string());
+        needs_cleanup = false;
+    }
     progress("清理完成");
 
     Ok(UninstallReport {
@@ -281,7 +273,7 @@ pub fn uninstall_real(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{dirs, folders, temp_dir, FakeOps};
+    use crate::test_support::{dirs, folders, temp_dir, FakeFs, FakeOps};
 
     fn install_config(dir: &Path, delete_data: bool) -> UninstallConfig {
         UninstallConfig {
@@ -385,6 +377,67 @@ mod tests {
     }
 
     #[test]
+    fn uninstall_file_removal_failure_keeps_registry_and_shortcuts() {
+        let dir = fake_install("locked");
+        std::fs::write(dir.join("keep.lock"), b"locked").unwrap();
+        let fs = FakeFs {
+            fail_remove_file_suffix: vec!["keep.lock".to_string()],
+            ..Default::default()
+        };
+        let ops = FakeOps::default();
+        let mut statuses = Vec::new();
+        let error = uninstall_with_fs(
+            &install_config(&dir, false),
+            &folders(),
+            &dirs(),
+            &ops,
+            &mut |status| statuses.push(status.to_string()),
+            &fs,
+        )
+        .unwrap_err();
+        assert!(matches!(error, UninstallError::Io(_)));
+        assert!(
+            error.to_string().contains("快捷方式与卸载注册信息已保留"),
+            "{error}"
+        );
+        assert!(
+            ops.deleted_shortcuts.borrow().is_empty(),
+            "不得先删快捷方式"
+        );
+        assert!(!*ops.registry_deleted.borrow(), "不得先删注册项");
+        assert!(dir.join("keep.lock").is_file());
+        assert!(
+            !dir.join(crate::APP_FILE_NAME).exists(),
+            "其它文件应尽力删除，便于重试时缩小范围"
+        );
+        assert!(statuses.iter().any(|status| status == "删除安装文件"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn uninstall_registry_failure_is_reported_as_warning() {
+        let dir = fake_install("registry-warn");
+        let ops = FakeOps {
+            fail_delete_registry: Some("拒绝访问".into()),
+            ..Default::default()
+        };
+        let report = uninstall_with(
+            &install_config(&dir, true),
+            &folders(),
+            &dirs(),
+            &ops,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(!report.registry_removed);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("拒绝访问")));
+        assert!(!dir.exists(), "文件删除已成功，目录应移除");
+    }
+
+    #[test]
     fn remove_tree_skips_current_uninstaller_exe() {
         let dir = fake_install("skip");
         let uninstaller = dir.join(crate::UNINSTALLER_FILE_NAME);
@@ -416,5 +469,53 @@ mod tests {
         let report = remove_install_tree(&dir, false).unwrap();
         assert!(report.dir_removed);
         assert_eq!(report.files_removed, 0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn uninstall_refuses_reparse_root_without_touching_target() {
+        let root = temp_dir("uninstall-reparse");
+        let outside = root.join("outside");
+        let link = root.join("install");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), b"secret").unwrap();
+        std::fs::write(outside.join("TooDesktop.exe"), b"app").unwrap();
+        if !make_junction(&link, &outside) {
+            eprintln!("跳过：当前环境无法创建 junction");
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        }
+        let ops = FakeOps::default();
+        let error = uninstall_with(
+            &install_config(&link, true),
+            &folders(),
+            &dirs(),
+            &ops,
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(error, UninstallError::ReparsePoint));
+        assert_eq!(error.exit_code(), 4);
+        assert!(outside.join("secret.txt").is_file());
+        assert!(outside.join("TooDesktop.exe").is_file());
+        assert!(ops.deleted_shortcuts.borrow().is_empty());
+        assert!(!*ops.registry_deleted.borrow());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    fn make_junction(link: &Path, target: &Path) -> bool {
+        if std::os::windows::fs::symlink_dir(target, link).is_ok() {
+            return true;
+        }
+        std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false)
     }
 }
