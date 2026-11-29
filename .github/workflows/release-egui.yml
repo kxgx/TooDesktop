@@ -42,8 +42,12 @@ jobs:
           $lockText = Get-Content apps/desktop-egui/Cargo.lock -Raw
           $lockMatch = [regex]::Match($lockText, 'name = "too-desktop-egui"\s*\r?\nversion = "([^"]+)"')
           $lockVersion = $lockMatch.Groups[1].Value
-          if ($tagVersion -ne $pkgVersion -or $tagVersion -ne $crateVersion -or $tagVersion -ne $lockVersion) {
-            Write-Host "::error::版本不一致：标签 $tagVersion / package.json $pkgVersion / Cargo.toml $crateVersion / Cargo.lock $lockVersion"
+          $installerVersion = (Select-String -Path apps/installer/Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $installerLockText = Get-Content apps/installer/Cargo.lock -Raw
+          $installerLockMatch = [regex]::Match($installerLockText, 'name = "too-desktop-installer"\s*\r?\nversion = "([^"]+)"')
+          $installerLockVersion = $installerLockMatch.Groups[1].Value
+          if ($tagVersion -ne $pkgVersion -or $tagVersion -ne $crateVersion -or $tagVersion -ne $lockVersion -or $tagVersion -ne $installerVersion -or $tagVersion -ne $installerLockVersion) {
+            Write-Host "::error::版本不一致：标签 $tagVersion / package.json $pkgVersion / desktop Cargo.toml $crateVersion / desktop Cargo.lock $lockVersion / installer Cargo.toml $installerVersion / installer Cargo.lock $installerLockVersion"
             exit 1
           }
           Write-Host "标签 $tag 校验通过（版本 $tagVersion）"
@@ -59,10 +63,12 @@ jobs:
           path: |
             ~/.cargo/git
             ~/.cargo/registry
+            ~/.cache/skia-binaries
             apps/desktop-egui/target
+            apps/installer/target
             native/too-core/target
             native/desktop-runtime/target
-          key: egui-release-${{ runner.os }}-${{ hashFiles('apps/desktop-egui/Cargo.lock') }}
+          key: egui-release-${{ runner.os }}-${{ hashFiles('apps/desktop-egui/Cargo.lock', 'apps/installer/Cargo.lock') }}
           restore-keys: egui-release-${{ runner.os }}-
 
       - name: 安装 Node.js 24（助手宿主构建 / 打包脚本）
@@ -91,12 +97,17 @@ jobs:
           "TOO_FFMPEG_DIR=$($found.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: 代码格式化
-        working-directory: apps/desktop-egui
-        run: cargo fmt --check
+        run: |
+          cargo fmt --check --manifest-path apps/desktop-egui/Cargo.toml
+          cargo fmt --check --manifest-path apps/installer/Cargo.toml
 
       - name: 单元测试（默认集合）
         working-directory: apps/desktop-egui
         run: cargo test
+
+      - name: 安装器单元测试（参数/路径/payload 清单/安装计划）
+        working-directory: apps/installer
+        run: cargo test --lib
 
       - name: 构建 too-core
         working-directory: native/too-core
@@ -122,7 +133,7 @@ jobs:
       - name: 发布语音引擎（.NET 9，self-contained）
         run: corepack pnpm voice:build
 
-      - name: 组装便携包
+      - name: 组装便携包与 Windows 安装器
         run: node scripts/package-egui.mjs
 
       - name: 校验便携包
@@ -135,11 +146,39 @@ jobs:
           }
           Write-Host "便携包校验通过: $($zip.Name) ($([math]::Round($zip.Length/1MB,1)) MB)"
 
+      - name: 校验安装器（payload 大小 / 嵌入标记 / 版本号）
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $setup = Get-ChildItem dist-egui -Filter "TooDesktop-Setup-$version-x64.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setup) { Write-Host "::error::没有产出 TooDesktop-Setup-$version-x64.exe"; exit 1 }
+          $payload = Get-ChildItem dist-egui -Filter "TooDesktop-Portable-$version-x64.zip" | Select-Object -First 1
+          if (-not $payload) { Write-Host "::error::没有找到 payload zip"; exit 1 }
+          if ($setup.Length -lt $payload.Length) {
+            Write-Host "::error::Setup 体积异常：$($setup.Length) < payload $($payload.Length)"
+            exit 1
+          }
+          $bytes = [System.IO.File]::ReadAllBytes($setup.FullName)
+          $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+          foreach ($marker in @("TOODESKTOP-INSTALLER-V$version", "TOODESKTOP-SETUP-PAYLOAD-V$version", 'TOODESKTOP-UNINSTALLER-V')) {
+            if (-not $ascii.Contains($marker)) {
+              Write-Host "::error::安装器缺少嵌入标记：$marker"
+              exit 1
+            }
+          }
+          $productVersion = (Get-Item $setup.FullName).VersionInfo.ProductVersion
+          if ($productVersion -notlike "$version*") {
+            Write-Host "::error::Setup 版本信息不一致：$productVersion（期望 $version）"
+            exit 1
+          }
+          Write-Host "安装器校验通过: $($setup.Name) ($([math]::Round($setup.Length/1MB,1)) MB; payload $([math]::Round($payload.Length/1MB,1)) MB; version $productVersion)"
+
       - name: 保存产物
         uses: actions/upload-artifact@v7
         with:
-          name: TooDesktop-egui-Portable
-          path: dist-egui/*.zip
+          name: TooDesktop-egui-Setup
+          path: |
+            dist-egui/*.zip
+            dist-egui/*.exe
 
       - name: 发布
         uses: softprops/action-gh-release@v3
@@ -152,6 +191,7 @@ jobs:
 
             本版（0.1.7）新增：
 
+            - **Windows 安装器**：新增 `TooDesktop-Setup-0.1.7-x64.exe`（Rust 自绘，主题/字体/图标与主程序同源）。支持自定义安装路径（默认 `%LOCALAPPDATA%\Programs\TooDesktop`）、桌面/开始菜单快捷方式、HKCU 卸载项、静默安装（`/S`）、覆盖安装保留 `data`、内置卸载器（默认保留用户数据）
             - **原版组件随包**：内置原版 Pi 助手宿主（`resources/agent`）与 Node 运行时（`resources/node`）、self-contained 语音引擎（`resources/voice-engine`，自带 .NET 运行时）。助手与语音不再需要用户自备组件；仍需在「设置」中配置本地模型或在线服务
             - 助手：便携包中不再显示「组件未就绪」；未配置模型时仍按上游文案降级（Rust 版暂无在线模型 ApiKey 桥）
             - 语音：语音引擎「已就绪」，语音模型仍需在「设置 → 模型」下载
@@ -183,9 +223,10 @@ jobs:
             - 字标使用系统自带的 Segoe UI 字体（Windows 11 完整）；Win10 22H2 缺少该字体时回退开源字体，字标与基线有已知差异
             - 包内含 LICENSE、THIRD_PARTY.md 与 licenses/ 全部许可文本（随包 ffmpeg 为 GPL 构建）
 
-            解压后双击 `TooDesktop.exe` 即可。
+            便携版解压后双击 `TooDesktop.exe` 即可；安装版运行 `TooDesktop-Setup-0.1.7-x64.exe`（未签名，SmartScreen 可能提示）。
           files: |
             dist-egui/*.zip
+            dist-egui/*.exe
 
 
 

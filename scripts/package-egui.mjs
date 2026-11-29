@@ -1,7 +1,13 @@
 // 组装新栈（egui/Skia）便携包：TooDesktop-Portable-<version>-x64.zip
 //
 // 用法（在仓库根）:
-//   node scripts/package-egui.mjs [--out dist-egui] [--no-zip]
+//   node scripts/package-egui.mjs [--out dist-egui] [--no-zip] [--no-installer]
+//
+// 默认在便携 zip 之后构建 Windows 安装器（apps/installer）并产出
+//   dist-egui/TooDesktop-Setup-<version>-x64.exe
+// 流程：卸载器 exe → 便携 zip 作为 payload → cargo build -p too-desktop-installer --release
+//       （TOO_INSTALLER_PAYLOAD / TOO_INSTALLER_UNINSTALLER_EXE）→ 复制为 Setup exe → 校验大小/标记。
+// `--no-installer` 可跳过安装器（本地快速打包）。
 //
 // 可用环境变量覆盖输入（CI 与本地通用）:
 //   EGUI_APP_EXE     默认 apps/desktop-egui/target/release/too-desktop-egui.exe
@@ -19,10 +25,13 @@
 //
 // 不复制仓库根 node_modules：助手只带 Pi 的生产依赖闭包（约 85 MB），Node 只带 node.exe 与许可见下。
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   rmSync,
   statSync,
@@ -35,6 +44,7 @@ const root = resolve(import.meta.dirname, '..')
 const argOut = process.argv.indexOf('--out')
 const outDir = resolve(root, argOut > 0 ? process.argv[argOut + 1] : 'dist-egui')
 const noZip = process.argv.includes('--no-zip')
+const noInstaller = process.argv.includes('--no-installer')
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 const pkgName = `TooDesktop-Portable-${version}-x64`
 const pkgDir = join(outDir, pkgName)
@@ -301,6 +311,7 @@ console.log(
 )
 if (!dotnetDir) console.log('语音引擎为 self-contained 发布：随包自带 .NET 运行时，无需系统安装（如需额外共享运行时可用 TOO_DOTNET_DIR 指定）')
 
+let portableZip = ''
 if (!noZip) {
   const zip = join(outDir, `${pkgName}.zip`)
   rmSync(zip, { force: true })
@@ -312,7 +323,95 @@ if (!noZip) {
     result = spawnSync('tar.exe', ['-a', '-c', '-f', zip, '-C', outDir, pkgName], { stdio: 'inherit' })
   }
   if (result.status !== 0) process.exit(result.status ?? 1)
+  portableZip = zip
   console.log(`zip: ${zip} (${(statSync(zip).size / 1048576).toFixed(1)} MB)`)
+}
+
+// ---------------------------------------------------------------------------
+// 安装器：先构建卸载器，再把便携 zip 作为 payload 内嵌进 Setup exe。
+// ---------------------------------------------------------------------------
+if (noInstaller) {
+  console.log('跳过安装器构建（--no-installer）')
+} else if (!portableZip) {
+  console.log('跳过安装器构建：没有便携 zip（--no-zip）')
+} else {
+  buildInstaller(portableZip)
+}
+
+function buildInstaller(payloadZip) {
+  const installerDir = join(root, 'apps/installer')
+  const targetDir = process.env.CARGO_TARGET_DIR
+    ? resolve(installerDir, process.env.CARGO_TARGET_DIR)
+    : join(installerDir, 'target')
+  const runCargo = (args, extraEnv = {}) => {
+    console.log(`cargo ${args.join(' ')}  (cwd apps/installer)`)
+    const result = spawnSync('cargo', args, {
+      cwd: installerDir,
+      stdio: 'inherit',
+      env: { ...process.env, ...extraEnv },
+    })
+    if (result.error || result.status !== 0) {
+      console.error(`cargo ${args.join(' ')} 失败（status=${result.status}）`)
+      process.exit(result.status ?? 1)
+    }
+  }
+
+  // 1) 卸载器先构建：安装器 build.rs 需要把它的 exe 嵌入安装目录。
+  runCargo(['build', '--release', '--bin', 'too-desktop-uninstall'])
+  const uninstaller = join(targetDir, 'release', 'too-desktop-uninstall.exe')
+  if (!existsSync(uninstaller)) {
+    console.error(`缺少卸载器构建产物: ${uninstaller}`)
+    process.exit(1)
+  }
+
+  // 2) payload 默认就是便携 zip（内含与便携包完全相同的文件；安装器自动剥顶层目录）。
+  const payloadSize = statSync(payloadZip).size
+  runCargo(['build', '--release', '--bin', 'too-desktop-installer'], {
+    TOO_INSTALLER_PAYLOAD: payloadZip,
+    TOO_INSTALLER_UNINSTALLER_EXE: uninstaller,
+  })
+  const built = join(targetDir, 'release', 'too-desktop-installer.exe')
+  if (!existsSync(built)) {
+    console.error(`缺少安装器构建产物: ${built}`)
+    process.exit(1)
+  }
+  const setupName = `TooDesktop-Setup-${version}-x64.exe`
+  const setup = join(outDir, setupName)
+  rmSync(setup, { force: true })
+  copyFileSync(built, setup)
+  const setupSize = statSync(setup).size
+  if (setupSize < payloadSize) {
+    console.error(`安装器体积异常: Setup ${setupSize} < payload ${payloadSize}`)
+    process.exit(1)
+  }
+  for (const marker of [`TOODESKTOP-INSTALLER-V${version}`, `TOODESKTOP-SETUP-PAYLOAD-V${version}`]) {
+    if (!fileContains(setup, marker)) {
+      console.error(`安装器缺少嵌入标记: ${marker}`)
+      process.exit(1)
+    }
+  }
+  console.log(`setup: ${setup} (${(setupSize / 1048576).toFixed(1)} MB; payload ${(payloadSize / 1048576).toFixed(1)} MB, uninstaller ${(statSync(uninstaller).size / 1048576).toFixed(1)} MB)`)
+}
+
+// 分块搜索 exe 内的 ASCII 标记（不把 ~300 MB Setup 整个读进内存）。
+function fileContains(file, needle) {
+  const target = Buffer.from(needle, 'ascii')
+  const chunkSize = 4 * 1024 * 1024
+  const fd = openSync(file, 'r')
+  try {
+    const buffer = Buffer.alloc(chunkSize + target.length - 1)
+    let carry = 0
+    for (;;) {
+      const read = readSync(fd, buffer, carry, chunkSize, null)
+      if (read <= 0) return false
+      const view = buffer.subarray(0, carry + read)
+      if (view.includes(target)) return true
+      carry = Math.min(target.length - 1, view.length)
+      view.copy(buffer, 0, view.length - carry)
+    }
+  } finally {
+    closeSync(fd)
+  }
 }
 
 
