@@ -389,3 +389,13 @@ dir created=False
 - 本机没有重建 0.1.8 Setup（需要完整 payload 且本机安全策略会拦截未签名 Setup 运行）；
   `package-egui.mjs` 行为未改，Setup 体积/标记数据待 lead 重建后回填（§8）。
 - 未做真实 HKCU/快捷方式落盘与真实安装端到端验收（环境限制，见 §9）。
+
+## 0.1.8 工件重建与复核（lead 执行）
+
+- payload：`dist-egui/TooDesktop-Portable-0.1.8-x64.zip` — **300.3 MiB**，`package-manifest.json` 版本 **0.1.8**
+- 安装器：`dist-egui/TooDesktop-Setup-0.1.8-x64.exe` — **355.1 MiB**
+  - `SHELL32 VersionInfo`：`ProductVersion=0.1.8`、`FileVersion=0.1.8`、`FileDescription=TooDesktop Setup`
+  - 嵌入标记（二进制 ASCII 扫描）：`TOODESKTOP-INSTALLER-V0.1.8`、`TOODESKTOP-SETUP-PAYLOAD-V0.1.8`、`TOODESKTOP-UNINSTALLER-V` 均存在
+  - Setup 体积 ≥ payload ✓
+- 重生成截图：五页均为 0.1.8、演示路径 `C:\Apps\TooDesktop`（无真实用户名）
+- 本机构建备注：本机安全策略会拒绝在仓库外新建随机临时目录（`mkdtemp` EPERM），因此本次安装器手工构建（repo 内 target + 显式 `TOO_INSTALLER_PAYLOAD/UNINSTALLER_EXE`）；CI 在干净 runner 上走 `package-egui.mjs` 自动化路径。
