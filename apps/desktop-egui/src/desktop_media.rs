@@ -496,6 +496,7 @@ mod tests {
         let current = media.current().unwrap().expect("当前壁纸");
         assert_eq!(current.name, "clip.mp4");
         assert_eq!(current.kind, crate::logic::assets::MediaKind::Video);
+        assert!(media.needs_tick(), "运行中需要每秒调度");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -535,6 +536,7 @@ mod tests {
         );
         assert_eq!(media.store().desktop_state().unwrap().active_mode, None);
         assert!(media.current().unwrap().is_none());
+        assert!(!media.needs_tick(), "停止后不再每秒唤醒窗口");
         let _ = std::fs::remove_dir_all(root);
     }
 

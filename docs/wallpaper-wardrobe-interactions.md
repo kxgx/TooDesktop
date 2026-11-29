@@ -103,7 +103,7 @@ $env:TEMP="$env:CARGO_TARGET_DIR\..\av-temp"; $env:TMP=$env:TEMP
 cargo test --release --lib
 ```
 
-结果：**664 passed / 0 failed / 10 ignored**。
+结果：**664 passed / 0 failed / 10 ignored**（`--test-threads=1` 全量复跑）。
 
 | 用例组 | 数量 | 覆盖 |
 |---|---:|---|
@@ -113,9 +113,10 @@ cargo test --release --lib
 | `logic::playback::tests::apply_outfit_*` | 3 | 日常替换 + 宿主调用、空日常文案、宿主失败整套回滚 |
 | 其余既有用例 | 630 | 像素/Store/主题/窗口/设置等，无回归 |
 
-说明：首次 release 并行跑全量时，既有的
-`logic::api::tests::body_limit_is_exactly_64_kibibytes` 出现一次时序型失败；单跑通过，
-紧接着全量重跑 664 全绿。该用例与本次改动文件无关。
+说明：全量并行/单线程首次运行时，既有的
+`logic::api::tests::body_limit_is_exactly_64_kibibytes`（本机 127.0.0.1 监听 + 64 KiB
+请求时序）偶发一次失败；该用例单跑连续 4 次通过，随后单线程全量 664 全绿。
+与本次改动文件无关（本轮未改 `logic/api/**`）。
 
 另：debug 目标（`target/`）全量 `cargo test --lib` 同样通过（加 `applied` 用例前 663，
 之后 release 全量 664）。
@@ -209,7 +210,10 @@ ffmpeg 现场生成 0.5 s MP4）。
    这与上游「这套装扮暂无日常，当前桌面保持不变」一致。
 5. **多显示器**：两屏与 `DesktopMedia` 使用 `FallbackDisplays` 单主屏（`primary`），
    与 `Application` 的兜底同语义；真实多屏枚举仍属窗口层遗留。
-6. **未做 UI 自动化点击**：命中区/状态机/注入后端/像素覆盖层均有单测；真实点击路径在
+6. **媒体失败回滚范围**：`PlaybackController` 失败时恢复持久化状态并停止 Lively，
+   但不重新拉起上一张壁纸（沿用 P4a 的既有 rollback 行为；TS 会重新 `applyProfile`）。
+   屏上会回读 Store 显示失败前的 current，实际桌面停在「已停止」状态。
+7. **未做 UI 自动化点击**：命中区/状态机/注入后端/像素覆盖层均有单测；真实点击路径在
    启动冒烟中确认无 panic，但未做端到端鼠标事件回放。
 
 ## 7. 复验命令

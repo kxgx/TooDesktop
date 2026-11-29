@@ -262,12 +262,13 @@ impl WardrobeLive {
     /// 主窗口打开文件选择器前调用。
     pub fn set_picking(&mut self) {
         self.busy = true;
-        self.notice = None;
+        self.notice = Some(Notice::info("正在打开文件选择器…"));
     }
 
     /// 取消选择（用户关掉对话框）。
     pub fn cancel_picking(&mut self) {
         self.busy = false;
+        self.notice = None;
     }
 
     /// 主窗口级错误（后端打不开、rfd 失败等）。
@@ -589,8 +590,6 @@ fn draw_dock(p: &mut Painter, snapshot: &WardrobeSnapshot) {
         );
         let label = if snapshot.applied {
             "已设为桌面"
-        } else if snapshot.busy {
-            "正在设为桌面…"
         } else {
             "设为桌面"
         };

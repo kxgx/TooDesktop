@@ -177,12 +177,13 @@ impl WallpaperLive {
     /// 主窗口在打开文件选择器前调用（避免重复点击/覆盖提示）。
     pub fn set_picking(&mut self) {
         self.busy = true;
-        self.notice = None;
+        self.notice = Some(Notice::info("正在打开文件选择器…"));
     }
 
     /// 取消选择（用户关掉对话框）。
     pub fn cancel_picking(&mut self) {
         self.busy = false;
+        self.notice = None;
     }
 
     /// 后端打开失败等主窗口级错误。
@@ -573,17 +574,6 @@ fn draw_current_card(p: &mut Painter, snapshot: &WallpaperSnapshot) {
             );
         }
     }
-
-    if snapshot.busy {
-        p.text(
-            x0 + 16.0,
-            text_base(364.0, 11.0),
-            "正在应用…",
-            11.0,
-            Weight::Regular,
-            screen::c::ACCENT_TEXT,
-        );
-    }
 }
 
 /// 播放条左侧：真实当前壁纸 / 提示。覆盖静态的「尚未启用桌面 + 我的壁纸列表已独立保存」。
@@ -592,8 +582,6 @@ fn draw_player_status(p: &mut Painter, snapshot: &WallpaperSnapshot) {
     let title = if let Some(current) = &snapshot.current {
         let name = fit_text(p, &current.name, 520.0, 12.0, Weight::Medium);
         format!("正在使用「{name}」")
-    } else if snapshot.busy {
-        "正在应用壁纸…".to_string()
     } else {
         "尚未启用桌面".to_string()
     };
