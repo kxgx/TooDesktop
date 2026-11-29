@@ -109,8 +109,8 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 定位规则（既有代码，未改）：
 
-- `SidecarPaths::candidate_paths`（`apps/desktop-egui/src/logic/sidecar.rs:440`）：`<exeDir>/resources/node/node.exe`、`<exeDir>/resources/agent/agent-host.js` 优先；开发态回退 `.runtime/node` + `out/main`。
-- `VoicePaths::exe_candidates`（`logic/voice.rs:730`）：`<exeDir>/resources/voice-engine/too-voice.exe` 是第一候选；模型目录为 `<data>/models`，无模型时 `health` 报四类缺失。
+- `SidecarPaths::candidate_paths`（`apps/desktop-egui/src/logic/sidecar.rs:440`）：`可执行文件目录/resources/node/node.exe`、`可执行文件目录/resources/agent/agent-host.js` 优先；开发态回退 `.runtime/node` + `out/main`。
+- `VoicePaths::exe_candidates`（`logic/voice.rs:730`）：`可执行文件目录/resources/voice-engine/too-voice.exe` 是第一候选；模型目录为 `数据目录/models`，无模型时 `health` 报四类缺失。
 
 ### 3.1 打包应用内探测（不 spawn）
 
@@ -153,7 +153,7 @@ modelRequests=1 history=1
 ### 3.3 语音引擎
 
 - `cargo test --lib logic::voice::tests::`：**21 passed / 0 failed / 1 ignored**，含：
-  - `exe_candidates_put_packaged_then_dev`：第一候选 = `<exe>/resources/voice-engine/too-voice.exe`；
+  - `exe_candidates_put_packaged_then_dev`：第一候选 = `可执行文件/resources/voice-engine/too-voice.exe`；
   - `health_reports_engine_missing_then_models_missing_then_ready`；
   - `readiness_texts_are_the_degradation_wording` → `MSG_ENGINE_READY = "语音引擎已就绪"`、`MSG_MODELS_MISSING = "语音模型未下载"`。
 - 打包路径实际启动（本机 .NET 9.0.15）：
@@ -201,7 +201,7 @@ modelRequests=1 history=1
 
 ### 4.3 许可实现说明
 
-- 每个依赖包的 LICENSE 原文仍保留在 `resources/agent/node_modules/<包>/`，版权声明以包内文件为准；通用文本与清单用于汇总。
+- 每个依赖包的 LICENSE 原文仍保留在 `resources/agent/node_modules/依赖包/`，版权声明以包内文件为准；通用文本与清单用于汇总。
 - 没有随包模型权重；`too-voice` 的 sherpa/NAudio/SharpZipLib 许可已在旧清单；Node/.NET 是新增条目。
 - 未随包 Lively；若后续 `TOO_DOTNET_DIR`/Lively 随包，需同时确保 `licenses/` 包含对应文本（脚本会自动复制整个 `resources/licenses/`）。
 
@@ -314,9 +314,10 @@ $env:TOO_TRAY_DISABLE='1'; $env:TOO_FLOATBALL_DISABLE='1'
 复审指出「.NET 9 运行时未随包（P1）」。按「用原版实现」原则直接改为随包自带运行时：
 
 - `scripts/voice-build.mjs`：全部架构 `--self-contained true`（x64 不再依赖系统 .NET 9；arm64 同步）。
-- 重新发布：`resources/voice-engine/` 变为 **196 个文件 / 97.2 MiB**（含 `coreclr.dll`、`hostfxr.dll` 等运行时），`too-voice.exe --root <目录>` 实测输出 `{"ready":true,...}`，无需系统安装 .NET。
+- 重新发布：`resources/voice-engine/` 变为 **196 个文件 / 97.2 MiB**（含 `coreclr.dll`、`hostfxr.dll` 等运行时），`too-voice.exe --root 目录` 实测输出 `{"ready":true,...}`，无需系统安装 .NET。
 - `scripts/package-egui.mjs`：`package-manifest.json` 的 voice 组件改为按 `runtimeconfig` 自动判定 `selfContained`（无 framework 声明即为 true），`requiresRuntime` 为空；使用说明改为「自带 .NET 运行时，无需另装」。
 - 重新打包实测：`TooDesktop-Portable-0.1.6-x64.zip` = **299.4 MiB / 10,765 条目**，含 `resources/node/node.exe`、`resources/agent/agent-host.js`、`resources/voice-engine/too-voice.exe` 与 `coreclr.dll`。
 - 其余遗留不变：在线模型桥/DPAPI 未实现（设计见 `docs/upstream-config-import-design.md`）；语音模型仍需用户下载。
+
 
 

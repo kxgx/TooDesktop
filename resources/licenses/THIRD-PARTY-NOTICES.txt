@@ -63,12 +63,13 @@ Project: https://github.com/dotnet/runtime
 Download: https://dotnet.microsoft.com/download/dotnet/9.0
 .NET source and libraries are MIT (dotnet-MIT.txt). The official Windows runtime
 binaries are licensed under the Microsoft .NET Library terms
-(dotnet-runtime-LICENSE.txt), not MIT. When bundled they are installed unmodified
-under resources/dotnet so the framework-dependent Lively / too-voice executables
-do not require a machine-wide .NET installation; Microsoft's LICENSE.txt and
-ThirdPartyNotices.txt are preserved in that directory. The Rust portable package
-does not bundle resources/dotnet by default, so the .NET 9 runtime is a system
-prerequisite for its voice engine.
+(dotnet-runtime-LICENSE-microsoft.txt), not MIT. The Rust portable package ships
+the voice engine as a self-contained deployment: the runtime files are installed
+unmodified under resources/voice-engine/ and no machine-wide .NET installation is
+required. Microsoft's runtime license and ThirdPartyNotices are shipped in
+licenses/ (dotnet-runtime-LICENSE-microsoft.txt and
+dotnet-runtime-ThirdPartyNotices.txt). An optional shared runtime can still be
+provided via TOO_DOTNET_DIR, but it is not required.
 
 Rust libunwind runtime
 The native TooDesktop desktop runtime is built with the official Rust toolchain

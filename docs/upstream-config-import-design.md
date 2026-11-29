@@ -24,10 +24,10 @@ Windows 上 Electron `safeStorage` 的后端就是 **DPAPI（当前 Windows 用�
 
 | 文件 | 结构 | 哪些字段是密文 |
 | --- | --- | --- |
-| `<原版 data>/ai/models.json` | `{ version: 1, profiles: [{ id, revision, name, protocol, location, baseUrl, model, vision, tools, contextWindow, maxTokens, secret? }] }` | `profiles[*].secret`：base64(DPAPI(apiKey))；没有配密钥的 profile 没有 `secret` |
-| `<原版 data>/tuling/voice-keys.json` | `{ asr?: string, tts?: string }` | `asr` / `tts`：base64(DPAPI(key)) |
-| `<原版 data>/tuling/settings.json` | 上游 `TulingSettings`（含在线语音端点、音色、唤醒设置等） | 不含密钥；是否导入单独决策 |
-| `<原版 data>/ai` 之外 | 聊天记录、角色、素材、模型权重 | **不在本方案范围** |
+| `原版数据目录/ai/models.json` | `{ version: 1, profiles: [{ id, revision, name, protocol, location, baseUrl, model, vision, tools, contextWindow, maxTokens, secret? }] }` | `profiles[*].secret`：base64(DPAPI(apiKey))；没有配密钥的 profile 没有 `secret` |
+| `原版数据目录/tuling/voice-keys.json` | `{ asr?: string, tts?: string }` | `asr` / `tts`：base64(DPAPI(key)) |
+| `原版数据目录/tuling/settings.json` | 上游 `TulingSettings`（含在线语音端点、音色、唤醒设置等） | 不含密钥；是否导入单独决策 |
+| `原版数据目录/ai` 之外 | 聊天记录、角色、素材、模型权重 | **不在本方案范围** |
 
 原版 `data` 目录定位（`apps/desktop/main/index.ts:109`）：
 
@@ -35,7 +35,7 @@ Windows 上 Electron `safeStorage` 的后端就是 **DPAPI（当前 Windows 用�
 - 打包态：原版 exe 同级的 `data/`（便携包）；
 - 开发态：仓库 `.data/app`。
 
-Rust 新栈的数据目录（`logic::models::data_dir`）：环境变量 `TOO_DATA_DIR` 优先；打包态 `<新 exe 同级>/data`；开发态 `<仓库>/.data/app`。**新栈不要假设原版 data 的位置**，由用户在导入对话框里显式选择/确认；默认只向内嵌的便携包 `data` 候选做提示，不自动读取。
+Rust 新栈的数据目录（`logic::models::data_dir`）：环境变量 `TOO_DATA_DIR` 优先；打包态 `新可执行文件同级/data`；开发态 `仓库/.data/app`。**新栈不要假设原版 data 的位置**，由用户在导入对话框里显式选择/确认；默认只向内嵌的便携包 `data` 候选做提示，不自动读取。
 
 ## 3. 目标与非目标
 
@@ -91,7 +91,7 @@ Rust 新栈的数据目录（`logic::models::data_dir`）：环境变量 `TOO_DA
 │  import::Controller（命令队列，不持有 Secret）                                            │
 │    │ 后台线程                                                                            │
 │    ▼                                                                                     │
-│  import::Reader ── 只读打开 <src>/ai/models.json、<src>/tuling/voice-keys.json             │
+│  import::Reader ── 只读打开 来源目录/ai/models.json、来源目录/tuling/voice-keys.json             │
 │    │              严格 JSON schema / 大小上限 / 不跟随 reparse point                      │
 │    ▼                                                                                     │
 │  import::Dpapi（后续批次实现）                                                            │
@@ -292,3 +292,4 @@ P2 之前先做一次**真实密文 spike**：用当前用户的原版 `models.j
 3. **上游 safeStorage 格式**：设计假设为"Windows DPAPI + 无额外 entropy 的 base64 密文"；实现前需核对上游 Electron 版本的 `safeStorage` 格式、encryption scheme（DPAPI/AES-GCM）与 entropy 参数，版本不匹配时拒绝并提示手工配置。
 4. **多实例竞争**：原版应用与本应用可能同时写同一配置文件；导入只读快照 + 元数据比对，检测到变更时提示重试，不强行覆盖；需要时可用独占文件锁。
 5. **实现状态**：本批只有设计，没有代码；0.1.7 不包含"从原版导入 API Key"功能。
+
