@@ -65,6 +65,19 @@ jobs:
           key: egui-release-${{ runner.os }}-${{ hashFiles('apps/desktop-egui/Cargo.lock') }}
           restore-keys: egui-release-${{ runner.os }}-
 
+      - name: 安装 Node.js 24（助手宿主构建 / 打包脚本）
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.19.0'
+
+      - name: 安装依赖（助手宿主构建用）
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: 安装 .NET SDK 9（语音引擎发布）
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+
       - name: 安装 ffmpeg（随包分发，需要真实的 ffmpeg.exe/ffprobe.exe）
         run: choco install ffmpeg --no-progress -y
 
@@ -97,6 +110,18 @@ jobs:
         working-directory: apps/desktop-egui
         run: cargo build --release
 
+      - name: 构建助手宿主（原版 Pi 宿主 JS）
+        run: corepack pnpm exec electron-vite build
+
+      - name: 准备随包 Node 运行时
+        run: corepack pnpm agent:prepare
+
+      - name: 部署助手生产依赖（Pi 闭包，不拷整仓 node_modules）
+        run: corepack pnpm agent:stage
+
+      - name: 发布语音引擎（.NET 9，self-contained）
+        run: corepack pnpm voice:build
+
       - name: 组装便携包
         run: node scripts/package-egui.mjs
 
@@ -105,7 +130,7 @@ jobs:
           $zip = Get-ChildItem dist-egui -Filter '*.zip' | Select-Object -First 1
           if (-not $zip) { Write-Host '::error::没有产出 zip'; exit 1 }
           $dir = Join-Path 'dist-egui' ($zip.BaseName)
-          foreach ($required in @('TooDesktop.exe', 'resources/too-core/too-core.exe', 'native/too-desktop-runtime.exe', 'resources/ffmpeg/ffmpeg.exe', 'resources/ffmpeg/ffprobe.exe', 'docs/theme.json', '使用说明.txt', 'LICENSE', 'THIRD_PARTY.md', 'licenses/ffmpeg-GPL-3.0.txt', 'licenses/Skia-BSD-3-Clause.txt', 'licenses/Noto-Sans-SC-OFL.txt')) {
+          foreach ($required in @('TooDesktop.exe', 'resources/too-core/too-core.exe', 'native/too-desktop-runtime.exe', 'resources/ffmpeg/ffmpeg.exe', 'resources/ffmpeg/ffprobe.exe', 'docs/theme.json', '使用说明.txt', 'LICENSE', 'THIRD_PARTY.md', 'resources/node/node.exe', 'resources/node/LICENSE.txt', 'resources/agent/agent-host.js', 'resources/agent/package.json', 'resources/agent/node_modules/@earendil-works/pi-coding-agent/package.json', 'resources/voice-engine/too-voice.exe', 'licenses/ffmpeg-GPL-3.0.txt', 'licenses/Skia-BSD-3-Clause.txt', 'licenses/Noto-Sans-SC-OFL.txt', 'licenses/Node-MIT.txt', 'licenses/dotnet-MIT.txt', 'licenses/Pi-dependency-licenses.txt')) {
             if (-not (Test-Path (Join-Path $dir $required))) { Write-Host "::error::缺少 $required"; exit 1 }
           }
           Write-Host "便携包校验通过: $($zip.Name) ($([math]::Round($zip.Length/1MB,1)) MB)"
@@ -125,7 +150,14 @@ jobs:
           body: |
             ## TooDesktop 新界面栈（Rust + egui + Skia GPU）
 
-            本版（0.1.6）新增：
+            本版（0.1.7）新增：
+
+            - **原版组件随包**：内置原版 Pi 助手宿主（`resources/agent`）与 Node 运行时（`resources/node`）、self-contained 语音引擎（`resources/voice-engine`，自带 .NET 运行时）。助手与语音不再需要用户自备组件；仍需在「设置」中配置本地模型或在线服务
+            - 助手：便携包中不再显示「组件未就绪」；未配置模型时仍按上游文案降级（Rust 版暂无在线模型 ApiKey 桥）
+            - 语音：语音引擎「已就绪」，语音模型仍需在「设置 → 模型」下载
+            - 包体积相应增大（约 299 MiB，含 Node、Pi 依赖与 .NET 运行时）
+
+            0.1.6 能力：
 
             - **壁纸库真实交互**：卡片「设为桌面」应用真实素材并持久化、屏上显示当前壁纸信息、「停止」恢复系统桌面、「导入壁纸」走素材库；缺壁纸引擎时上游文案（本机无 Lively 安装，成功链路未实测）
             - **衣橱真实交互**：装扮选中/「设为桌面」按日常轮播播放、「添加视频」导入并绑定当前装扮。失败时回滚 Store 状态（实际桌面停在已停止，不会自动恢复旧壁纸）
@@ -136,8 +168,9 @@ jobs:
             - **Windows ARM64 打包链复验**：too-core / 桌面运行器 / 启动器 / 界面四组件交叉构建通过（含托盘、文件对话框等新依赖）；发布 arm64 包仍需 arm64 ffmpeg 与 arm64 VC++ 运行库
             - **网络共享盘实测**（0.1.4 包）：从共享盘直接启动（冷 1.3 s / 温 1.4 s）、数据目录落在共享盘、二次启动激活已有实例、退出干净；0.1.5 未在共享盘重跑
             - **悬浮球独立窗口**：56×56 分层窗口（置顶、无边框、透明、不抢焦点）；拖动/位置记忆/点击唤回主窗口/右键菜单/托盘联动；离屏像素与界面屏逐像素 0 差异；窗口不可用时自动降级
-            - **助手执行电脑操作**：启动 Pi 助手侧车，工具调用分发到桌面运行器；「只聊天 / 每次先问我 / 放手做」权限门限与确认卡片；聊天屏流式回复与工具状态。**便携包未随附助手侧车（agent-host.js）与 Node 运行时，发布包中该能力只显示降级文案；Rust 版也暂无在线模型 ApiKey 桥**
-            - 更早能力：系统托盘（图标与上游同源）、窗口生命周期（单实例按进程身份激活、关闭到托盘、位置记忆）、真实模型下载/导入（多镜像/续传/校验/暂停/重试）、语音引擎桥与设置面板（**需自备 `too-voice.exe` 与语音模型，本便携包未随附引擎与 .NET 运行时**）
+            - **助手执行电脑操作（组件随包）**：便携包内置原版 Pi 助手宿主（`resources/agent`）与 Node 运行时（`resources/node`），工具调用分发到桌面运行器；「只聊天 / 每次先问我 / 放手做」权限门限与确认卡片；聊天屏流式回复与工具状态。**Rust 版暂无在线模型 ApiKey 桥**，需先配置模型/在线服务，未配置时显示上游降级文案
+            - **语音引擎随包**：便携包内置 self-contained 语音引擎（`resources/voice-engine`，自带 .NET 运行时，无需另装）；仍**需在「设置 → 模型」下载语音模型**，无模型时显示降级文案
+            - 更早能力：系统托盘（图标与上游同源）、窗口生命周期（单实例按进程身份激活、关闭到托盘、位置记忆）、真实模型下载/导入（多镜像/续传/校验/暂停/重试）
 
             基础：
 
@@ -153,6 +186,7 @@ jobs:
             解压后双击 `TooDesktop.exe` 即可。
           files: |
             dist-egui/*.zip
+
 
 
 

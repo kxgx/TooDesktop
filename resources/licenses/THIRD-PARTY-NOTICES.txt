@@ -13,11 +13,25 @@ License: MIT (Pi-MIT.txt)
 Source: https://github.com/earendil-works/pi/tree/v0.85.1
 TooDesktop uses the public session and custom-provider APIs in an isolated Node
 process. It does not copy Pi's UI or enable its built-in shell/file tools.
+The Rust portable package bundles the complete production dependency closure of
+the Pi host under resources/agent/node_modules (209 packages). Per-package
+LICENSE files are kept in place; the generated inventory is
+Pi-dependency-licenses.txt and the license-family texts are MIT.txt,
+Apache-2.0.txt, BSD-3-Clause.txt, ISC.txt, BSD-2-Clause.txt, BlueOak-1.0.0.txt,
+Artistic-2.0.txt, 0BSD.txt and Unlicense.txt.
+
+npm 12.0.2 (bundled inside the Pi host dependency closure)
+Copyright (c) npm, Inc. and Contributors
+License: Artistic-2.0 (npm-Artistic-2.0.txt)
+Source: https://github.com/npm/cli/tree/v12.0.2
+Used by the Pi host only to install user-requested Pi extensions; no model weights
+are downloaded or bundled with the application.
 
 Node.js 24.19.0 (Windows x64 or ARM64, matching the application package)
+License: MIT; complete LICENSE including third-party runtime notices is bundled
+as Node-MIT.txt (and at resources/node/LICENSE.txt in the Rust portable package).
 Source: https://nodejs.org/dist/v24.19.0/
 The separately bundled runtime is verified against the official SHA-256 list.
-The complete LICENSE, including third-party runtime notices, is in resources/node.
 
 react-markdown 10.1.0
 License: MIT (react-markdown-MIT.txt)
@@ -47,10 +61,14 @@ Lively is provided without warranty under the terms of that license.
 Microsoft .NET Runtime and Windows Desktop Runtime 9.0.19
 Project: https://github.com/dotnet/runtime
 Download: https://dotnet.microsoft.com/download/dotnet/9.0
-The unmodified x64 runtime files are installed under resources/dotnet so the
-framework-dependent Lively executable does not require a machine-wide .NET
-installation. Microsoft's LICENSE.txt and ThirdPartyNotices.txt are preserved
-in that directory.
+.NET source and libraries are MIT (dotnet-MIT.txt). The official Windows runtime
+binaries are licensed under the Microsoft .NET Library terms
+(dotnet-runtime-LICENSE.txt), not MIT. When bundled they are installed unmodified
+under resources/dotnet so the framework-dependent Lively / too-voice executables
+do not require a machine-wide .NET installation; Microsoft's LICENSE.txt and
+ThirdPartyNotices.txt are preserved in that directory. The Rust portable package
+does not bundle resources/dotnet by default, so the .NET 9 runtime is a system
+prerequisite for its voice engine.
 
 Rust libunwind runtime
 The native TooDesktop desktop runtime is built with the official Rust toolchain

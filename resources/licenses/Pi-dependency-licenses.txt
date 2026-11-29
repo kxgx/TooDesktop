@@ -1,0 +1,246 @@
+TooDesktop 助手（Pi 0.85.1）生产依赖许可清单
+==================================================
+
+生成方式：pnpm licenses list --prod --json
+生成范围：packages/agent/package.json 的生产依赖闭包（与 .data/build/agent 同一 pnpm-lock
+          导入器；因 stage 的 pnpm 元数据不完整，清单在临时目录按同一锁文件 --prod 安装后生成）
+随包位置：resources/agent/node_modules（每个包自己的 LICENSE 原文保留在包目录内）
+许可全文：licenses/ 目录（MIT.txt、Apache-2.0.txt、BSD-3-Clause.txt、ISC.txt、
+          BSD-2-Clause.txt、BlueOak-1.0.0.txt、Artistic-2.0.txt、0BSD.txt、Unlicense.txt，
+          以及 Pi-MIT.txt、npm-Artistic-2.0.txt）。
+
+合计：209 个包；MIT 133；Apache-2.0 43；BSD-3-Clause 15；ISC 12；BSD-2-Clause 1；BlueOak-1.0.0 2；Artistic-2.0 1；0BSD 1；Unlicense 1。
+
+## MIT (133)
+  @anthropic-ai/sdk 0.123.0 — Anthropic
+  @babel/runtime 7.29.7 — The Babel Team
+  @earendil-works/chord 0.85.1 — Earendil Works
+  @earendil-works/pi-agent-core 0.85.1 — Mario Zechner
+  @earendil-works/pi-ai 0.85.1 — Mario Zechner
+  @earendil-works/pi-coding-agent 0.85.1 — Mario Zechner
+  @earendil-works/pi-telemetry 0.85.1 — Mario Zechner
+  @earendil-works/pi-tui 0.85.1 — Mario Zechner
+  @esbuild/win32-x64 0.28.1
+  @hono/node-server 2.1.1 — Yusuke Wada
+  @mariozechner/clipboard 0.3.9
+  @mariozechner/clipboard-win32-x64-msvc 0.3.9
+  @modelcontextprotocol/sdk 1.30.0 — Anthropic, PBC
+  @stablelib/base64 1.0.1 — Dmitry Chestnykh
+  @types/node 24.10.13
+  @types/retry 0.12.0
+  accepts 2.0.0
+  agent-base 7.1.4 — Nathan Rajlich
+  ajv 8.20.0 — Evgeny Poberezkin
+  ajv-formats 3.0.1 — Evgeny Poberezkin
+  balanced-match 4.0.4
+  base64-js 1.5.1 — T. Jameson Little
+  bignumber.js 9.3.1 — Michael Mclaughlin
+  body-parser 2.3.0
+  bowser 2.14.1 — Dustin Diaz
+  brace-expansion 5.0.9
+  bytes 3.1.2 — TJ Holowaychuk
+  call-bind-apply-helpers 1.0.2 — Jordan Harband
+  call-bound 1.0.4 — Jordan Harband
+  chalk 5.6.2
+  content-disposition 1.1.0 — Douglas Christopher Wilson
+  content-type 1.0.5, 2.1.0 — Douglas Christopher Wilson
+  cookie 0.7.2 — Roman Shtylman
+  cookie-signature 1.2.2 — TJ Holowaychuk
+  cors 2.8.6 — Troy Goode
+  cross-spawn 7.0.6 — André Cruz
+  data-uri-to-buffer 4.0.1 — Nathan Rajlich
+  debug 4.4.3 — Josh Junon
+  depd 2.0.0 — Douglas Christopher Wilson
+  dunder-proto 1.0.1 — Jordan Harband
+  ee-first 1.1.1 — Jonathan Ong
+  encodeurl 2.0.0
+  es-define-property 1.0.1 — Jordan Harband
+  es-errors 1.3.0 — Jordan Harband
+  es-object-atoms 1.1.2 — Jordan Harband
+  esbuild 0.28.1
+  escape-html 1.0.3
+  etag 1.8.1
+  eventsource 3.0.7 — Espen Hovlandsdal
+  eventsource-parser 3.1.1 — Espen Hovlandsdal
+  express 5.2.1 — TJ Holowaychuk
+  express-rate-limit 8.7.0 — Nathan Friedly
+  extend 3.0.2 — Stefan Thomas
+  fast-deep-equal 3.1.3 — Evgeny Poberezkin
+  fetch-blob 3.2.0 — Jimmy Wärting
+  finalhandler 2.1.1 — Douglas Christopher Wilson
+  formdata-polyfill 4.0.10 — Jimmy Wärting
+  forwarded 0.2.0
+  fresh 2.0.0 — TJ Holowaychuk
+  function-bind 1.1.2 — Raynos
+  get-east-asian-width 1.6.0 — Sindre Sorhus
+  get-intrinsic 1.3.0 — Jordan Harband
+  get-proto 1.0.1 — Jordan Harband
+  gopd 1.2.0 — Jordan Harband
+  has-flag 4.0.0 — Sindre Sorhus
+  has-symbols 1.1.0 — Jordan Harband
+  hasown 2.0.4 — Jordan Harband
+  hono 4.13.5 — Yusuke Wada
+  http-errors 2.0.1 — Jonathan Ong
+  http-proxy-agent 7.0.2 — Nathan Rajlich
+  https-proxy-agent 7.0.6 — Nathan Rajlich
+  iconv-lite 0.7.3 — Alexander Shtuchkin
+  ignore 7.0.5 — kael
+  ip-address 10.7.0 — Beau Gunderson
+  ipaddr.js 1.9.1 — whitequark
+  is-promise 4.0.0 — ForbesLindesay
+  jiti 2.7.0
+  jose 6.2.10 — Filip Skokan
+  json-bigint 1.0.0 — Andrey Sidorov
+  json-schema-to-ts 3.1.1 — Thomas Aribart
+  json-schema-traverse 1.0.0 — Evgeny Poberezkin
+  jwa 2.0.1 — Brian J. Brennan
+  jws 4.0.1 — Brian J Brennan
+  marked 18.0.5 — Christopher Jeffrey
+  math-intrinsics 1.1.0 — Jordan Harband
+  media-typer 1.1.1 — Douglas Christopher Wilson
+  merge-descriptors 2.0.0
+  mime-db 1.54.0
+  mime-types 3.0.2
+  ms 2.1.3
+  negotiator 1.1.0
+  node-domexception 1.0.0 — Jimmy Wärting
+  node-fetch 3.3.2 — David Frank
+  object-assign 4.1.1 — Sindre Sorhus
+  object-inspect 1.13.4 — James Halliday
+  on-finished 2.4.1
+  p-retry 4.6.2 — Sindre Sorhus
+  parseurl 1.3.3
+  partial-json 0.1.7 — Muspi Merol
+  path-key 3.1.1 — Sindre Sorhus
+  path-to-regexp 8.4.2
+  pkce-challenge 5.0.1 — crouchcd
+  proper-lockfile 4.1.2 — André Cruz
+  proxy-addr 2.0.8 — Douglas Christopher Wilson
+  range-parser 1.3.0 — TJ Holowaychuk
+  raw-body 3.0.2 — Jonathan Ong
+  require-from-string 2.0.2 — Vsevolod Strukchinsky
+  retry 0.12.0, 0.13.1 — Tim Koschützki
+  router 2.2.0 — Douglas Christopher Wilson
+  safe-buffer 5.2.1 — Feross Aboukhadijeh
+  safer-buffer 2.1.2 — Nikita Skovoroda
+  send 1.2.1 — TJ Holowaychuk
+  serve-static 2.2.1 — Douglas Christopher Wilson
+  shebang-command 2.0.0 — Kevin Mårtensson
+  shebang-regex 3.0.0 — Sindre Sorhus
+  side-channel 1.1.1 — Jordan Harband
+  side-channel-list 1.0.1 — Jordan Harband
+  side-channel-map 1.0.1 — Jordan Harband
+  side-channel-weakmap 1.0.2 — Jordan Harband
+  standardwebhooks 1.1.1 — Standard Webhooks
+  statuses 2.0.2
+  supports-color 7.2.0 — Sindre Sorhus
+  toidentifier 1.0.1 — Douglas Christopher Wilson
+  ts-algebra 2.0.0 — Thomas Aribart
+  type-is 2.1.0
+  typebox 1.3.7 — sinclairzx81
+  undici 8.9.0
+  undici-types 7.16.0
+  unpipe 1.0.0 — Douglas Christopher Wilson
+  vary 1.1.2 — Douglas Christopher Wilson
+  web-streams-polyfill 3.3.3 — Mattias Buelens
+  ws 8.21.3 — Einar Otto Stangvik
+  zod 4.5.4 — Colin McDonnell
+
+## Apache-2.0 (43)
+  @aws-crypto/sha256-browser 5.2.0 — AWS Crypto Tools Team
+  @aws-crypto/sha256-js 5.2.0 — AWS Crypto Tools Team
+  @aws-crypto/supports-web-crypto 5.2.0 — AWS Crypto Tools Team
+  @aws-crypto/util 5.2.0 — AWS Crypto Tools Team
+  @aws-sdk/client-bedrock-runtime 3.1048.0 — AWS SDK for JavaScript Team
+  @aws-sdk/core 3.977.9 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-env 3.972.70 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-http 3.972.72 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-ini 3.973.15 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-login 3.972.77 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-node 3.972.82 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-process 3.972.70 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-sso 3.973.14 — AWS SDK for JavaScript Team
+  @aws-sdk/credential-provider-web-identity 3.972.76 — AWS SDK for JavaScript Team
+  @aws-sdk/eventstream-handler-node 3.972.34 — AWS SDK for JavaScript Team
+  @aws-sdk/middleware-eventstream 3.972.29 — AWS SDK for JavaScript Team
+  @aws-sdk/middleware-websocket 3.972.52 — AWS SDK for JavaScript Team
+  @aws-sdk/nested-clients 3.997.44 — AWS SDK for JavaScript Team
+  @aws-sdk/signature-v4-multi-region 3.996.46 — AWS SDK for JavaScript Team
+  @aws-sdk/token-providers 3.1048.0, 3.1116.0 — AWS SDK for JavaScript Team
+  @aws-sdk/types 3.974.5 — AWS SDK for JavaScript Team
+  @aws-sdk/util-locate-window 3.965.10 — AWS SDK for JavaScript Team
+  @aws-sdk/xml-builder 3.972.40 — AWS SDK for JavaScript Team
+  @aws/lambda-invoke-store 0.3.0 — Amazon Web Services
+  @google/genai 1.52.0
+  @silvia-odwyer/photon-node 0.3.4
+  @smithy/core 3.33.3 — AWS Smithy Team
+  @smithy/credential-provider-imds 4.5.2 — AWS SDK for JavaScript Team
+  @smithy/fetch-http-handler 5.8.0 — AWS SDK for JavaScript Team
+  @smithy/is-array-buffer 2.2.0 — AWS SDK for JavaScript Team
+  @smithy/node-http-handler 4.7.3, 4.12.1 — AWS SDK for JavaScript Team
+  @smithy/signature-v4 5.7.3 — AWS SDK for JavaScript Team
+  @smithy/types 4.18.0 — AWS Smithy Team
+  @smithy/util-buffer-from 2.2.0 — AWS SDK for JavaScript Team
+  @smithy/util-utf8 2.3.0 — AWS SDK for JavaScript Team
+  ecdsa-sig-formatter 1.0.11 — D2L Corporation
+  gaxios 7.3.1 — Google, LLC
+  gcp-metadata 8.1.2 — Google LLC
+  google-auth-library 10.9.1 — Google Inc.
+  google-logging-utils 1.1.3 — Google API Authors
+  grok-mermaid 0.2.2 — Alexey Zaytsev
+  long 5.3.2 — Daniel Wirtz
+  openai 6.40.0 — OpenAI
+
+## BSD-3-Clause (15)
+  @protobufjs/aspromise 1.1.2 — Daniel Wirtz
+  @protobufjs/base64 1.1.2 — Daniel Wirtz
+  @protobufjs/codegen 2.0.5 — Daniel Wirtz
+  @protobufjs/eventemitter 1.1.1 — Daniel Wirtz
+  @protobufjs/fetch 1.1.1 — Daniel Wirtz
+  @protobufjs/float 1.0.2 — Daniel Wirtz
+  @protobufjs/path 1.1.2 — Daniel Wirtz
+  @protobufjs/pool 1.1.0 — Daniel Wirtz
+  @protobufjs/utf8 1.1.2 — Daniel Wirtz
+  buffer-equal-constant-time 1.0.1 — GoInstant Inc., a salesforce.com company
+  diff 8.0.4
+  fast-uri 3.1.6 — Vincent Le Goff
+  highlight.js 10.7.3 — Ivan Sagalaev
+  protobufjs 7.6.6 — Daniel Wirtz
+  qs 6.16.0
+
+## ISC (12)
+  graceful-fs 4.2.11
+  hosted-git-info 9.0.3 — GitHub Inc.
+  inherits 2.0.4
+  isexe 2.0.0 — Isaac Z. Schlueter
+  once 1.4.0 — Isaac Z. Schlueter
+  semver 7.8.0 — GitHub Inc.
+  setprototypeof 1.2.0 — Wes Todd
+  signal-exit 3.0.7 — Ben Coe
+  which 2.0.2 — Isaac Z. Schlueter
+  wrappy 1.0.2 — Isaac Z. Schlueter
+  yaml 2.9.0 — Eemeli Aro
+  zod-to-json-schema 3.25.2 — Stefan Terdell
+
+## BSD-2-Clause (1)
+  json-schema-typed 8.0.2 — Remy Rylan
+
+## BlueOak-1.0.0 (2)
+  lru-cache 11.5.2 — Isaac Z. Schlueter
+  minimatch 10.2.5 — Isaac Z. Schlueter
+
+## Artistic-2.0 (1)
+  npm 12.0.2 — GitHub Inc.
+
+## 0BSD (1)
+  tslib 2.8.1 — Microsoft Corp.
+
+## Unlicense (1)
+  fast-sha256 1.3.0 — Dmitry Chestnykh
+
+说明：本清单由锁文件对应的生产依赖树生成；版权声明以每个包内 LICENSE 文件为准。
+@earendil-works/pi-coding-agent、pi-ai 等 Pi 包本身为 MIT（Pi-MIT.txt）。
+npm 12.0.2 随 Pi 宿主用于安装用户自行添加的 Pi 扩展包，许可为 Artistic-2.0。
+npm 的 tarball 自带 node_modules（187 个 package.json）属于 npm 发布物的一部分；其 LICENSE
+原文随 resources/agent/node_modules/npm 保留，不在以上 pnpm 生产依赖图中单列。
+
