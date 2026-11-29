@@ -58,7 +58,7 @@ background process through its documented command-line interface. A copy of
 the GNU GPL version 3 is installed beside this notice as Lively-GPL-3.0.txt.
 Lively is provided without warranty under the terms of that license.
 
-Microsoft .NET Runtime and Windows Desktop Runtime 9.0.19
+Microsoft .NET Runtime and Windows Desktop Runtime 9.0.15
 Project: https://github.com/dotnet/runtime
 Download: https://dotnet.microsoft.com/download/dotnet/9.0
 .NET source and libraries are MIT (dotnet-MIT.txt). The official Windows runtime
@@ -221,4 +221,5 @@ Runs the local chat model the user downloads. No model weights are included.
 - lucide 图标：ISC，见 licenses/lucide-ISC.txt。
 - Noto Sans SC（中文字体子集）：SIL OFL-1.1，见 licenses/Noto-Sans-SC-OFL.txt。
 - 微软 Segoe UI 系列字体：不随包分发，运行时读取系统字体（缺失回退开源字体）。
+
 

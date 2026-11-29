@@ -335,3 +335,5 @@ cargo test -- --test-threads=1
 
 
 
+
+> **版本更新（0.1.7）**：本报告 §1 记录的 framework-dependent 与「需要 resources/dotnet 或系统 .NET 9」为 0.1.6 阶段状态；0.1.7 已改为 **self-contained 发布**（运行时随 `resources/voice-engine/`，无需系统 .NET），以当前代码与 `docs/upstream-bundle-report.md` 文末修复节为准。

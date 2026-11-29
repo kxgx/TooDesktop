@@ -82,7 +82,7 @@ Rust 新栈的便携包把原版 Node 助手宿主完整接入，不重复实现
 | 组件 | 用途 | 许可 |
 | --- | --- | --- |
 | Lively Wallpaper 2.2.1.0 | 普通壁纸和桌面视频的播放引擎，**始终作为独立进程运行** | GPL-3.0（`resources/licenses/Lively-GPL-3.0.txt`；分发打包好的程序时要同时提供 Lively 的源码获取方式，见 THIRD-PARTY-NOTICES） |
-| .NET Runtime / Windows Desktop Runtime 9.0.19 | Lively 和本地语音引擎的运行时 | .NET 源码/库 MIT（`licenses/dotnet-MIT.txt`）；Windows 运行时二进制为 Microsoft .NET Library 许可（`licenses/dotnet-runtime-LICENSE.txt`） |
+| .NET Runtime / Windows Desktop Runtime 9.0.15 | Lively 和本地语音引擎的运行时（语音引擎为 self-contained，运行时随包） | .NET 源码/库 MIT（`licenses/dotnet-MIT.txt`）；Windows 运行时二进制为 Microsoft .NET Library 许可（`licenses/dotnet-runtime-LICENSE-microsoft.txt`），第三方通知见 `licenses/dotnet-runtime-ThirdPartyNotices.txt` |
 | Node.js 24.19.0 | 助手 / 悬浮球的 Pi 进程（Rust 便携包内置到 `resources/node`） | MIT 等（`licenses/Node-MIT.txt`；随包附完整 LICENSE） |
 | llama.cpp（b12318，Vulkan x64） | 本地对话模型、本地语音合成、记忆向量 | MIT |
 | stable-diffusion.cpp | 本地生图 | MIT |
@@ -145,6 +145,7 @@ Lively Wallpaper 是 GPL-3.0 的独立程序，TooDesktop 只通过**独立子�
 逐像素验收使用的参考截图（上游 Windows 版渲染结果）属于开发期基线，已按「发布前移除测试用文件」的策略从仓库移除，不属于本软件或其分发物。
 
 > **关于 git 历史**：在提交 `2afc1d1` 之前的历史提交里仍包含上述微软字体文件的 blob（例如 `d698c98:apps/desktop-egui/assets/fonts/`）。当前分支 tip 与全部发行物均不含这些字体；若你需要严格合规的历史，请从 tip 导出新仓库（`git archive`）或使用 `git filter-repo` 重写历史后再公开。
+
 
 
 

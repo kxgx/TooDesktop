@@ -130,7 +130,7 @@ jobs:
           $zip = Get-ChildItem dist-egui -Filter '*.zip' | Select-Object -First 1
           if (-not $zip) { Write-Host '::error::没有产出 zip'; exit 1 }
           $dir = Join-Path 'dist-egui' ($zip.BaseName)
-          foreach ($required in @('TooDesktop.exe', 'resources/too-core/too-core.exe', 'native/too-desktop-runtime.exe', 'resources/ffmpeg/ffmpeg.exe', 'resources/ffmpeg/ffprobe.exe', 'docs/theme.json', '使用说明.txt', 'LICENSE', 'THIRD_PARTY.md', 'resources/node/node.exe', 'resources/node/LICENSE.txt', 'resources/agent/agent-host.js', 'resources/agent/package.json', 'resources/agent/node_modules/@earendil-works/pi-coding-agent/package.json', 'resources/voice-engine/too-voice.exe', 'resources/voice-engine/coreclr.dll', 'resources/voice-engine/hostfxr.dll', 'licenses/dotnet-runtime-ThirdPartyNotices.txt', 'licenses/dotnet-runtime-LICENSE-microsoft.txt', 'licenses/ffmpeg-GPL-3.0.txt', 'licenses/Skia-BSD-3-Clause.txt', 'licenses/Noto-Sans-SC-OFL.txt', 'licenses/Node-MIT.txt', 'licenses/dotnet-MIT.txt', 'licenses/Pi-dependency-licenses.txt', 'licenses/Pi-MIT.txt', 'licenses/dotnet-runtime-LICENSE-microsoft.txt')) {
+          foreach ($required in @('TooDesktop.exe', 'resources/too-core/too-core.exe', 'native/too-desktop-runtime.exe', 'resources/ffmpeg/ffmpeg.exe', 'resources/ffmpeg/ffprobe.exe', 'docs/theme.json', '使用说明.txt', 'LICENSE', 'THIRD_PARTY.md', 'resources/node/node.exe', 'resources/node/LICENSE.txt', 'resources/agent/agent-host.js', 'resources/agent/package.json', 'resources/agent/node_modules/@earendil-works/pi-coding-agent/package.json', 'resources/voice-engine/too-voice.exe', 'resources/voice-engine/coreclr.dll', 'resources/voice-engine/hostfxr.dll', 'licenses/dotnet-runtime-ThirdPartyNotices.txt', 'licenses/dotnet-runtime-LICENSE-microsoft.txt', 'licenses/ffmpeg-GPL-3.0.txt', 'licenses/Skia-BSD-3-Clause.txt', 'licenses/Noto-Sans-SC-OFL.txt', 'licenses/Node-MIT.txt', 'licenses/dotnet-MIT.txt', 'licenses/Pi-dependency-licenses.txt', 'licenses/Pi-MIT.txt')) {
             if (-not (Test-Path (Join-Path $dir $required))) { Write-Host "::error::缺少 $required"; exit 1 }
           }
           Write-Host "便携包校验通过: $($zip.Name) ($([math]::Round($zip.Length/1MB,1)) MB)"
@@ -186,6 +186,7 @@ jobs:
             解压后双击 `TooDesktop.exe` 即可。
           files: |
             dist-egui/*.zip
+
 
 
 
