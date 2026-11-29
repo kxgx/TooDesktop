@@ -113,7 +113,7 @@ fn safe_path_checks() {
     assert!(safe_relative_path("\\windows\\evil.dll").is_none());
     assert!(safe_relative_path("C:\\evil.txt").is_none());
     assert!(safe_relative_path("c:evil.txt").is_none());
-    assert!(safe_relative_path("\\\\server\\share\\x").is_none());
+    assert!(safe_relative_path("\\\\主机\\共享\\x").is_none());
     assert!(safe_relative_path("").is_none());
     assert!(safe_relative_path("a/..").is_none());
     assert!(safe_relative_path("nul\0.txt").is_none());

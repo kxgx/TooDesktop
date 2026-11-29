@@ -1,7 +1,7 @@
 # TooDesktop 平台绑定现状盘点（可移植性基线）
 
 > **性质**：只读盘点。未修改任何现有文件，未执行 git 操作。本文件是后续《跨平台可移植性复查报告》的输入基线。
-> **对象**：`‹仓库路径›`，`package.json` 版本 0.1.2（`package.json:3`）。
+> **对象**：`本仓库工作目录`，`package.json` 版本 0.1.2（`package.json:3`）。
 > **证据格式**：`仓库相对路径:行号`；多行绑定写作 `起始-结束`。行号对应盘点时的文件内容。
 > **外部依据**：Electron 44 的平台标记（如 `setShape` 仅 Windows/Linux）只作补充；仓库内的使用位置一律给出。
 > **读法**：`✅ 直接支持` / `🟡 需平台后端` / `❌ 不可行或无等价物` / `❓ 待验证`（验证方法见 2.1）。
@@ -122,7 +122,7 @@
 | N6 | `packages/integrations/lively.ts:136-144` | 生成 Lively 工程目录与 `LivelyInfo.json`，用 WebView2 播放本地页 | 壁纸（装扮） | WebView2 仅 Windows | 不可行 |
 | N7 | `packages/integrations/lively.ts:179-180` | 注释：raised Windows 桌面上 Lively CLI 截图可能失败 | 壁纸 | 无此问题/无此对象 | 不可行 |
 | N8 | `packages/integrations/lively-process.ts:15-21` | PowerShell `Get-CimInstance Win32_Process` 查 `Lively.exe` 与会话 | 壁纸 | 若换自研引擎，用 `ps`/`pgrep`；但对象是 Lively | 不可行 |
-| N9 | `packages/integrations/lively-process.ts:49-53` | 等待命名管道 `Grpc_LIVELY:DESKTOPWALLPAPERSYSTEM<user>` 出现 | 壁纸 | 无等价（Lively 专属 IPC） | 不可行 |
+| N9 | `packages/integrations/lively-process.ts:49-53` | 等待命名管道 `Grpc_LIVEL其它映射盘DESKTOPWALLPAPERSYSTEM<user>` 出现 | 壁纸 | 无等价（Lively 专属 IPC） | 不可行 |
 | N10 | `packages/integrations/lively-profile.ts:98,113` | 用 `symlink(..., 'junction')` 接管 Lively 配置目录 | 壁纸 | Windows junction；POSIX 需 `rename` 方案 | 不可行 |
 | N11 | `packages/integrations/dotnet-runtime.ts:24-26` | 校验 `hostfxr`/`coreclr`/`PresentationFramework`（WindowsDesktop） | 壁纸 | 无 WindowsDesktop 运行时 | 不可行 |
 | N12 | `packages/integrations/outfit-player.ts:49-52` | WebView2 本地页 origin = `SHA1(folder)` 前 8 字节 + `.localhost` | 壁纸（装扮） | Lively/WebView2 专属映射 | 不可行 |
@@ -393,4 +393,5 @@
 4. **语音引擎跨平台发布**（Q8/Q9）：决定是「中」还是「大」。
 5. **GPU 显存语义**（Q10）：决定本地生图门槛与硬件检测文案是否可信。
 6. **Lively 替代**（Q16）：决定壁纸/装扮是「重写」还是「砍掉」。
+
 

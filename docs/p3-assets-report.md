@@ -1,7 +1,7 @@
 # P3 素材层（AssetService + too-asset 字节服务）报告
 
 > 日期：2026-11-28（logic-p3，DSH 子代理）
-> 工作目录：`‹仓库路径›`
+> 工作目录：`本仓库工作目录`
 > 范围：`apps/desktop-egui/src/logic/assets.rs`（+ `assets/probe.rs`、`assets/range.rs`）、
 > `logic/store.rs` 的素材行读写、`logic/desktop.rs` 的命令接线、`logic/media.rs` 一处 re-export、
 > `Cargo.toml` 图片解码 feature、`tests/assets_ffmpeg.rs`、`tests/assets_smb.rs` 与 `docs/`。
@@ -25,7 +25,7 @@
 | `--skia-card`（容差 0） | **912**（与基线一致；工具按设计以 exit 1 表示基线残差） |
 | 10 屏离屏回归 | 全部 PASS ≤ 0.52%，且数字与 P2 **逐项相同**；与 P2 `out/p2-final-*.png` 逐字节 **0 差异** |
 | 视频探测/缩略图 | 合成 320×180@10fps/2s → `320×180`、`durationMs=2000`、首帧 PNG 缩略图；全量/Range 字节一致 |
-| SMB 大文件 | `‹网络盘›:\` 独立临时目录：36,005,813 字节 PNG，复制+`.partial` 改名+缩略图+删除 **6.68 s**（约 5.1 MB/s）通过 |
+| SMB 大文件 | `共享盘根目录:\` 独立临时目录：36,005,813 字节 PNG，复制+`.partial` 改名+缩略图+删除 **6.68 s**（约 5.1 MB/s）通过 |
 | 旧素材可读 | 真实库副本（schema 7、0 素材）注入 TS 形状旧行后可读；另有 P2 兼容夹具 2 张旧素材可读并通过 `too-asset` 取字节 |
 | 真实库原始文件 | 只 `std::fs::copy`；原文件 SHA-256 `ACF4CA54…CD5E00`，未打开为可写 |
 | schema | 未改 DDL；`meta.schema` 仍为 `7`；只对 `assets` 表做 `INSERT`/`DELETE` |
@@ -104,7 +104,7 @@
 | 测试文件 | 用例 |
 |---|---|
 | `tests/assets_ffmpeg.rs`（2） | `imports_probes_thumbnails_and_deletes_synthetic_video`（ffmpeg `testsrc2` 合成视频 → 导入/探测/缩略图/Range/删除）、`corrupt_video_import_is_rejected_without_leftovers` |
-| `tests/assets_smb.rs`（1） | `smb_large_png_import_copies_renames_and_deletes`（`‹网络盘›:\` 下 3000×3000 ≈36 MB PNG，数据根也在 SMB） |
+| `tests/assets_smb.rs`（1） | `smb_large_png_import_copies_renames_and_deletes`（`共享盘根目录:\` 下 3000×3000 ≈36 MB PNG，数据根也在 SMB） |
 | `tests/media_ffmpeg.rs`（既有 10） | 探测/缩略图/播放/seek/alpha/性能，全通过（证明播放方案未因 P3 改动退化） |
 
 ---
@@ -122,7 +122,7 @@ cargo test                       # lib 229 通过 / 2 忽略 + bin 2 通过；0 
 cargo fmt --check                # exit 0
 
 # 素材集成（手动，会启动子进程）
-$env:TOO_FFMPEG_DIR='‹ffmpeg 目录›'
+$env:TOO_FFMPEG_DIR='ffmpeg 所在目录'
 cargo test --test assets_ffmpeg -- --include-ignored --nocapture   # 2/2
 cargo test --test assets_smb   -- --include-ignored --nocapture   # 1/1；36,005,813 bytes / 6.68 s
 cargo test --test media_ffmpeg -- --include-ignored               # 10/10（既有播放/探测）
@@ -170,9 +170,9 @@ too-asset：200 全量 = 源字节；206 bytes=0-99 = 前 100 字节；Content-R
 ### 5.3 SMB 大文件（`tests/assets_smb.rs`）
 
 ```text
-‹网络盘›:\too-p3-assets-<pid>-<timestamp>\     ← 只建自己的临时目录，结束删除
+共享盘根目录:\too-p3-assets-<pid>-<timestamp>\     ← 只建自己的临时目录，结束删除
 源：大图 3000x3000.png，36,005,813 字节（伪随机像素，PNG 压不动）
-数据根也放 ‹网络盘›:\...\data：复制 → .partial → rename → 缩略图（640 宽）→ DELETE
+数据根也放 共享盘根目录:\...\data：复制 → .partial → rename → 缩略图（640 宽）→ DELETE
 结果：36,005,813 字节 / 6.68 s（约 5.1 MB/s），首尾 4 KB 抽查一致，无 .partial 残留
 ```
 
@@ -217,4 +217,5 @@ too-asset：200 全量 = 源字节；206 bytes=0-99 = 前 100 字节；Content-R
 
 `cargo test` 最终结果：**lib 229 通过 / 2 忽略 + bin 2 通过，0 失败**；`cargo fmt --check` **0 diff**；
 `--skia-card` **912**；10 屏 **全部 PASS** 且与 P2 逐字节 0 差异。
+
 

@@ -39,8 +39,11 @@ jobs:
           $tagVersion = $tag -replace '^next-v', ''
           $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $crateVersion = (Select-String -Path apps/desktop-egui/Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
-          if ($tagVersion -ne $pkgVersion -or $tagVersion -ne $crateVersion) {
-            Write-Host "::error::版本不一致：标签 $tagVersion / package.json $pkgVersion / Cargo.toml $crateVersion"
+          $lockText = Get-Content apps/desktop-egui/Cargo.lock -Raw
+          $lockMatch = [regex]::Match($lockText, 'name = "too-desktop-egui"\s*\r?\nversion = "([^"]+)"')
+          $lockVersion = $lockMatch.Groups[1].Value
+          if ($tagVersion -ne $pkgVersion -or $tagVersion -ne $crateVersion -or $tagVersion -ne $lockVersion) {
+            Write-Host "::error::版本不一致：标签 $tagVersion / package.json $pkgVersion / Cargo.toml $crateVersion / Cargo.lock $lockVersion"
             exit 1
           }
           Write-Host "标签 $tag 校验通过（版本 $tagVersion）"
@@ -67,7 +70,7 @@ jobs:
 
       - name: 定位 ffmpeg 目录
         run: |
-          $found = Get-ChildItem 'C:\ProgramData\chocolatey\lib' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
+          $found = Get-ChildItem "$env:ProgramData\chocolatey\lib" -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
             Where-Object { Test-Path (Join-Path $_.DirectoryName 'ffprobe.exe') } |
             Select-Object -First 1
           if (-not $found) { Write-Host '::error::未找到 ffmpeg.exe/ffprobe.exe'; exit 1 }
@@ -144,6 +147,8 @@ jobs:
             解压后双击 `TooDesktop.exe` 即可。
           files: |
             dist-egui/*.zip
+
+
 
 
 

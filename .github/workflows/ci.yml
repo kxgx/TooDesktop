@@ -178,7 +178,7 @@ jobs:
 
       - name: 定位 ffmpeg 目录
         run: |
-          $found = Get-ChildItem 'C:\ProgramData\chocolatey\lib' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
+          $found = Get-ChildItem "$env:ProgramData\chocolatey\lib" -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
             Where-Object { Test-Path (Join-Path $_.DirectoryName 'ffprobe.exe') } |
             Select-Object -First 1
           if ($found) {
@@ -191,4 +191,5 @@ jobs:
       - name: 构建与测试（含真实链路用例）
         working-directory: apps/desktop-egui
         run: cargo test -- --include-ignored
+
 

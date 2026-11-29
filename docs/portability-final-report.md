@@ -65,7 +65,7 @@
 | `too-launcher` | `too-launcher.exe` | 226,304 B（0.22 MiB） | 11s | 纯 windows crate；`+crt-static`，无 VCRUNTIME 依赖 |
 | （附带）`pxdiff` | `pxdiff.exe` | 6,041,600 B（5.76 MiB） | 同 egui | PE 机器码实测 `0xAA64` |
 
-工具链：`rustc 1.100.0` + `aarch64-pc-windows-msvc` + LLVM 23.1.6（clang/libclang）+ VS2022 MSVC ARM64 库；构建目录 `‹构建目录›`。
+工具链：`rustc 1.100.0` + `aarch64-pc-windows-msvc` + LLVM 23.1.6（clang/libclang）+ VS2022 MSVC ARM64 库；构建目录 `短路径构建目录`。
 新增依赖（tray-icon 0.25.1 / muda 0.20.0 / rfd 0.15.4 / windows-sys 0.59.0、0.61.2）全部一次交叉构建通过。
 已知前提：中文长路径使 clang 临时文件失败 → 短路径 `CARGO_TARGET_DIR`；Skia arm64 预编译需按目标三元组缓存（`SKIA_BINARIES_URL=file://…/{key}`）；`LLVM_HOME`/`LIBCLANG_PATH` 必须显式指向 LLVM 23.1.6（本机 `LLVM_HOME` 为空、进程 `LIBCLANG_PATH` 曾被 esp-clang 占用）。
 **真机运行（骁龙 X 等）未验证**——需设备上跑启动/截图/媒体冒烟；随包 ffmpeg 目前仍是 x64，发布 arm64 包需另换 arm64 ffmpeg。
@@ -142,4 +142,5 @@ SMB 网络盘直接部署（x64 包）已实测：启动、单实例、数据目
 | Windows ARM64 打包链验证 | ✅ 四组件交叉构建通过（最终代码复验）；真机运行未验证 | `docs/arm64-verification.md` |
 
 **已知限制（如实）**：Win10 字标回退差异；语音引擎/助手宿主与 Node 未随包；ARM64 真机与 macOS/Linux 未实机；托盘/悬浮球 shell 绘制像素不可截图取证；内存目标未达成。
+
 

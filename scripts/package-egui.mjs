@@ -20,11 +20,20 @@ const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).ver
 const pkgName = `TooDesktop-Portable-${version}-x64`
 const pkgDir = join(outDir, pkgName)
 
+// ffmpeg 目录：优先 TOO_FFMPEG_DIR，其次仓库内 resources/ffmpeg；不写死任何本机绝对路径。
+const ffmpegDir = (() => {
+  const fromEnv = process.env.TOO_FFMPEG_DIR
+  if (fromEnv) return fromEnv
+  const bundled = join(root, 'resources/ffmpeg')
+  if (existsSync(join(bundled, 'ffmpeg.exe')) && existsSync(join(bundled, 'ffprobe.exe'))) return bundled
+  return ''
+})()
+
 const inputs = {
   app: process.env.EGUI_APP_EXE || join(root, 'apps/desktop-egui/target/release/too-desktop-egui.exe'),
   core: process.env.TOO_CORE_EXE || join(root, 'native/too-core/target/release/too-core.exe'),
   runtime: process.env.TOO_RUNTIME_EXE || join(root, 'native/desktop-runtime/target/x86_64-pc-windows-msvc/release/too-desktop-runtime.exe'),
-  ffmpegDir: process.env.TOO_FFMPEG_DIR || 'C:\\ffmpeg\\bin',
+  ffmpegDir,
 }
 
 const missing = []
@@ -115,6 +124,7 @@ if (!noZip) {
   if (result.status !== 0) process.exit(result.status ?? 1)
   console.log(`zip: ${zip} (${(statSync(zip).size / 1048576).toFixed(1)} MB)`)
 }
+
 
 
 

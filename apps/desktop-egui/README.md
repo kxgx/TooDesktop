@@ -38,7 +38,7 @@ seek / 暂停 / 循环 / 丢帧），不链接 libav，只启动 `ffmpeg`/`ffpro
 ```
 
 运行时查找顺序：`TOO_FFMPEG_DIR` → 打包态 `resources/ffmpeg/` → `.runtime/ffmpeg/` → `PATH`；
-开发机可设 `$env:TOO_FFMPEG_DIR='‹ffmpeg 目录›'`。默认 `cargo test` **不启动子进程**；启动 ffmpeg/ffprobe 的
+开发机可设 `$env:TOO_FFMPEG_DIR='ffmpeg 所在目录'`。默认 `cargo test` **不启动子进程**；启动 ffmpeg/ffprobe 的
 10 个集成用例全部 `#[ignore]`：
 
 ```powershell
@@ -129,4 +129,5 @@ fonts 路径加载（woff2 自动解压为 ttf）并注册为 egui 字体族，�
 - `.ttc` 字体集合依赖 ab_glyph 解析，可能失败并自动跳到下一回退字体。
 - 热力图只标红差异像素（不做差异强度渐变），底图为灰度压暗。
 - 截图采集仅实现 Windows（GDI）；非 Windows 平台编译通过但采集返回错误。
+
 

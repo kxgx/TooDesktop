@@ -37,7 +37,7 @@ impl DriveKind {
 
 /// 归一化 Windows 路径：
 /// - `/` 统一为 `\`
-/// - `\\?\UNC\server\share\...` 还原为 `\\server\share\...`
+/// - `\\?\UNC\主机\共享\...` 还原为 `\\主机\共享\...`
 /// - `\\?\C:\...` 还原为 `C:\...`
 pub fn normalize_path(raw: &str) -> String {
     let s = raw.replace('/', "\\");
@@ -51,7 +51,7 @@ pub fn normalize_path(raw: &str) -> String {
     s
 }
 
-/// 提取盘符根目录（`‹盘符›:\`）。UNC 与相对路径返回 `None`。
+/// 提取盘符根目录（`盘符:\`）。UNC 与相对路径返回 `None`。
 pub fn drive_root(path: &str) -> Option<String> {
     let b = path.as_bytes();
     if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
@@ -163,8 +163,8 @@ mod tests {
     #[test]
     fn normalize_strips_extended_unc_prefix() {
         assert_eq!(
-            normalize_path(r"\\?\UNC\server\share\TooDesktop-app.exe"),
-            r"\\server\share\TooDesktop-app.exe"
+            normalize_path(r"\\?\UNC\主机\共享\TooDesktop-app.exe"),
+            r"\\主机\共享\TooDesktop-app.exe"
         );
     }
 
@@ -184,7 +184,7 @@ mod tests {
         );
         assert_eq!(
             normalize_path("//server/share/x.exe"),
-            r"\\server\share\x.exe"
+            r"\\主机\共享\x.exe"
         );
     }
 
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn drive_root_rejects_unc_and_relative() {
-        assert_eq!(drive_root(r"\\server\share\x.exe"), None);
+        assert_eq!(drive_root(r"\\主机\共享\x.exe"), None);
         assert_eq!(drive_root(r"apps\x.exe"), None);
         assert_eq!(drive_root(""), None);
     }
@@ -230,7 +230,7 @@ mod tests {
     fn unc_path_is_network_without_probe() {
         let calls = RefCell::new(Vec::new());
         let probe = recorder_probe(&calls);
-        assert!(is_network_path(r"\\server\share\TooDesktop.exe", &probe));
+        assert!(is_network_path(r"\\主机\共享\TooDesktop.exe", &probe));
         assert!(is_network_path(
             r"\\?\UNC\server\share\TooDesktop.exe",
             &probe
@@ -420,4 +420,5 @@ mod tests {
         );
     }
 }
+
 

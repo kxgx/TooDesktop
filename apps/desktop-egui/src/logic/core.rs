@@ -221,7 +221,7 @@ pub(crate) fn core_path_for(
 /// 候选 too-core 路径（按优先级）；纯路径计算，不碰文件系统。
 ///
 /// 拆成纯函数是为了让路径优先级可以被单测覆盖：真实定位测试若为了造「文件存在」
-/// 而写出 `.exe` 文件，会被安全软件的行为引擎当成投放器特征（实测火绒因此隔离
+/// 而写出 `.exe` 文件，会被安全软件的行为引擎当成投放器特征（实测本机安全软件因此隔离
 /// 测试二进制），所以文件存在性只做「不存在即 None」的负向验证。
 pub(crate) fn core_candidates(
     exe: &Path,
@@ -299,7 +299,7 @@ fn run_exe(
     timeout: Duration,
 ) -> Result<Value, CoreError> {
     // 测试默认不启动真实子进程：安全软件的行为引擎会把「测试二进制写 .exe 并拉起
-    // 子进程」当成投放器特征（实测火绒隔离了 5 个测试二进制）。需要跑真实链路时设
+    // 子进程」当成投放器特征（实测本机安全软件隔离了 5 个测试二进制）。需要跑真实链路时设
     // TOO_TEST_SPAWN_CORE=1，并把 #[ignore] 的集成用例带 --include-ignored 运行。
     #[cfg(test)]
     if std::env::var_os("TOO_TEST_SPAWN_CORE").is_none() {
@@ -590,7 +590,7 @@ mod tests {
         // 不创建任何文件、也不写临时目录：本机 DSH 沙箱只允许测试进程写工作区，
         // `%TEMP%` 的 create_dir_all 会返回 PermissionDenied（安全软件/沙箱环境）。
         // 用不存在的卷/目录做纯路径检查，语义不变：没有可执行文件 → None。
-        let missing = Path::new("Z:/too-core-missing/TooDesktop.exe");
+        let missing = Path::new("其它映射盘/too-core-missing/TooDesktop.exe");
         for candidate in core_candidates(missing, None, None) {
             assert!(!candidate.is_file(), "不存在的路径不应命中外层候选");
         }

@@ -239,7 +239,7 @@ cargo test --lib logic::native::tests::real_runtime -- --ignored --nocapture --t
 
 ```text
 running 1 test
-runtime = ‹仓库路径›\native\desktop-runtime\target\x86_64-pc-windows-gnullvm\release\too-desktop-runtime.exe
+runtime = 本仓库工作目录\native\desktop-runtime\target\x86_64-pc-windows-gnullvm\release\too-desktop-runtime.exe
 events = [Ready { icons_available: true }]
 probe = {"desktopActive":true,"desktopLocked":false,"iconsAvailable":true,"iconsVisible":true,"virtualDesktop":[-1920,-749,4480,2189],"wallpaperParent":"Progman"}
 closed = Some("原生运行器已退出 (0) ")
@@ -359,4 +359,5 @@ P4b 收口后的 `logic::events` 两个用例也已转绿（在同一最终树�
 | `apps/desktop-egui/target/p4a-*`、`.cache/p4a-isolated/**` | 验收日志/隔离检查副本（`target/`、`.cache/` 均被 gitignore） |
 | `docs/p4a-native-playback-report.md` | 本报告 |
 | `docs/rust-port-plan.md` | 更新 §P4 P4a 状态与遗留 |
+
 

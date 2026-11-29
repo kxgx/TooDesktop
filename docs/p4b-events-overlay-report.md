@@ -1,7 +1,7 @@
 # P4b 演出协调器 + 透明 alpha 视频覆盖层报告
 
 > 日期：2026-11-28（logic-p4b，DSH 子代理）
-> 工作目录：`‹仓库路径›`
+> 工作目录：`本仓库工作目录`
 > 范围：`apps/desktop-egui/src/overlay.rs`、`logic/events.rs`、`overlay_demo.rs`、`events_demo.rs`、
 > `main.rs`/`lib.rs`/`logic/mod.rs` 的演示接线、`Cargo.toml` 的 `winit` 直接依赖，以及 `docs/`。
 > **未改** `packages/**`、工作流、`native/**`、`too-core`、屏幕绘制代码、Store DDL/schema；
@@ -236,4 +236,5 @@ cargo build --release
 | `--overlay-demo` 证据 | `docs/media-evidence/overlay-demo-before.png`、`overlay-demo-composed.png`、`overlay-demo-composed-frame.png`、`overlay-demo.log` |
 | `--events-demo` 证据 | `docs/media-evidence/events-demo-composed.png`、`events-demo-composed-frame.png`、`events-demo.log` |
 | 复现脚本/数据 | `apps/desktop-egui/target/p4b-events-demo-data/`（scratch Store；不提交、不碰主库） |
+
 

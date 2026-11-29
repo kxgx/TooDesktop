@@ -7,7 +7,7 @@
 //!   工具结果回传 → history 回复。**不需要模型/Pi 依赖树**；
 //! - `real_pi_host_reports_no_model`：真实 `out/main/agent-host.js`；缺 Pi 依赖时打印跳过。
 //!
-//! 本机曾出现火绒拦截测试二进制：本文件不新增外部进程 hook，真实用例可单独重跑。
+//! 本机曾出现本机安全软件拦截测试二进制：本文件不新增外部进程 hook，真实用例可单独重跑。
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

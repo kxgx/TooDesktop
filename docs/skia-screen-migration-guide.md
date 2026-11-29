@@ -444,7 +444,7 @@
     `target/release/build/too-desktop-egui/<hash>/out/too_desktop_egui-<hash>.exe`（62 MB）
     隔离后，链接该构建脚本报 `LNK1104: 无法打开文件 …`；`del`/`rename` 同样被拒，且
     `Get-Process`/`tasklist` 找不到任何占用进程——同时
-    `C:\ProgramData\Huorong\Sysdiag\Quarantine\` 会多出一个同尺寸（+16 字节头）的新文件。
+    `本机安全软件隔离区\` 会多出一个同尺寸（+16 字节头）的新文件。
     这不是代码问题：用 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL=1`（换构建脚本指纹路径）
     即可继续构建/测试；长期解法是给 `target/` 加杀软白名单。**不要**为此删 `target/` 或改
     `build.rs`，也不要误判成「并行屏 WIP 挡住测试」（那是坑 63 的编译错，这里是链接错）。
@@ -600,4 +600,5 @@ python tools\shift-scan-screen.py out\<screen>.png
 > 迁移后单屏没有「双份维护」：egui 绘制函数已删除；仍被 chat 屏使用的 egui 画笔
 > 统一挪到 `src/egui_pen.rs`，几何基线（`snap/rect_px/baseline`）在 `src/pixels.rs`，
 > 两套画笔共用同一份数值。
+
 
