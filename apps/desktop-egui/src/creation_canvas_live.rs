@@ -4109,10 +4109,13 @@ mod tests {
     fn notice_ttl_hides_success_but_keeps_errors() {
         let mut live = CanvasLive::new();
         live.apply_data(default_data());
-        live.last_instant = Instant::now() - NOTICE_TTL - Duration::from_millis(1);
         live.set_notice("已保存", false);
+        assert!(live.snapshot().notice.is_some(), "刚出现的成功提示可见");
+        // 推进时钟超过 TTL（不依赖真实等待）：成功提示消失，错误提示保留。
+        live.last_instant += NOTICE_TTL + Duration::from_millis(1);
         assert!(live.snapshot().notice.is_none(), "成功提示应自动消失");
         live.set_notice("保存失败", true);
+        live.last_instant += NOTICE_TTL * 2;
         assert!(live.snapshot().notice.is_some(), "错误提示保留");
     }
 

@@ -84,11 +84,12 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 
 ### 直接运行（推荐）
 
-从 [Releases](https://github.com/kxgx/TooDesktop/releases) 下载 `next-v*` 标签下的 `TooDesktop-Portable-*-x64.zip`：
+从 [Releases](https://github.com/kxgx/TooDesktop/releases) 下载 `next-v*` 标签下的产物，任选其一：
 
-1. 解压到任意目录（本地磁盘或网络共享盘均可）。
-   干净系统通常**未自带**运行库：请先安装 **Microsoft Visual C++ 2015-2022 Redistributable (x64)**（`VCRUNTIME140.dll` / `MSVCP140.dll`），否则程序无法启动。
-2. 双击 `TooDesktop.exe`。首次保存设置或下载模型时会在程序目录生成 `data/` 文件夹。
+- **安装器**：`TooDesktop-Setup-*-x64.exe` —— 双击按向导安装，可选择安装路径、创建快捷方式、写入卸载项；静默安装为 `TooDesktop-Setup-*.exe /S /D=<安装目录>`。安装器未签名，SmartScreen 可能提示。
+- **便携包**：`TooDesktop-Portable-*-x64.zip` —— 解压到任意目录（本地磁盘或网络共享盘均可），双击 `TooDesktop.exe`。
+
+两种方式都需要系统已安装 **Microsoft Visual C++ 2015-2022 Redistributable (x64)**（`VCRUNTIME140.dll` / `MSVCP140.dll`）；多数系统已自带，缺失时程序无法启动。首次保存设置或下载模型时会在程序目录生成 `data/` 文件夹；卸载/删除程序默认保留该目录。
 
 ### 从源码构建（Rust 版）
 
