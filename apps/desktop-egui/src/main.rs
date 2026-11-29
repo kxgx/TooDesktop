@@ -1387,7 +1387,10 @@ impl ShellApp {
 
     /// 每秒驱动一次播放调度（轮播推进/失败关闭自动播放）；两屏打开时同步屏状态。
     fn tick_desktop_media(&mut self, ctx: &egui::Context) {
-        if self.desktop_media.is_none() || self.screenshot.is_some() {
+        let Some(media) = self.desktop_media.as_ref() else {
+            return;
+        };
+        if self.screenshot.is_some() || !media.needs_tick() {
             return;
         }
         let wait = Duration::from_secs(1).saturating_sub(self.last_media_tick.elapsed());
@@ -1476,6 +1479,8 @@ impl ShellApp {
     /// 导入并绑定（壁纸库只入库；衣橱导入后绑定到点击时的装扮）。
     fn run_import(&mut self, target: ImportTarget, paths: Vec<PathBuf>) {
         if !self.ensure_desktop_media() {
+            self.wallpaper_live.cancel_picking();
+            self.wardrobe_live.cancel_picking();
             return;
         }
         let paths: Vec<String> = paths

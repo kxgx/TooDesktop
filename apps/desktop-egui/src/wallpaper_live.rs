@@ -126,8 +126,9 @@ impl WallpaperLive {
 
     /// 从后端刷新素材库与当前壁纸（进入屏幕/动作完成后调用）。
     pub fn sync(&mut self, port: &mut dyn WallpaperPort) {
-        if let Ok(library) = port.library() {
-            self.library = library;
+        match port.library() {
+            Ok(library) => self.library = library,
+            Err(error) => self.notice = Some(Notice::error(error)),
         }
         match port.current() {
             Ok(current) => self.current = current,
@@ -745,6 +746,10 @@ mod tests {
         assert!(!snapshot.is_idle());
         let static_rgba = raster(|p| screen::draw(p));
         let active_rgba = raster(|p| draw(p, &snapshot));
+        eprintln!(
+            "[pixel] wallpaper applied state: {} px changed",
+            diff_pixels(&static_rgba, &active_rgba)
+        );
         let diff = diff_bbox(&static_rgba, &active_rgba).expect("应用后应有像素变化");
         assert!(diff.3 >= 946.0, "播放条状态必须变化，包围盒 {diff:?}");
         // 第 4 格（x≈1253.5..1568）与播放条都有变化。
@@ -934,6 +939,20 @@ mod tests {
                 (max_y + 1) as f32 / 1.25,
             )
         })
+    }
+
+    fn diff_pixels(a: &[u8], b: &[u8]) -> usize {
+        let (w, h) = (2000usize, 1250usize);
+        let mut count = 0;
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 4;
+                if a[i..i + 4] != b[i..i + 4] {
+                    count += 1;
+                }
+            }
+        }
+        count
     }
 
     fn region_diff(a: &[u8], b: &[u8], x0: usize, y0: usize, x1: usize, y1: usize) -> usize {

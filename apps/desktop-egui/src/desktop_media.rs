@@ -89,6 +89,16 @@ impl DesktopMedia {
         self.playback.tick(&self.store)
     }
 
+    /// 是否还需要每秒调度（运行/准备/恢复中；停止或纯空闲后不再唤醒窗口）。
+    pub fn needs_tick(&self) -> bool {
+        matches!(
+            self.playback.phase(),
+            Some(crate::logic::desktop::Phase::Preparing)
+                | Some(crate::logic::desktop::Phase::Running)
+                | Some(crate::logic::desktop::Phase::Restoring)
+        )
+    }
+
     /// 关闭媒体宿主（退出产品时调用；会停止/恢复桌面）。
     pub fn close(&mut self) {
         self.playback.close();

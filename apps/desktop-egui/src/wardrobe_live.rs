@@ -635,6 +635,9 @@ fn draw_dock(p: &mut Painter, snapshot: &WardrobeSnapshot) {
 
 /// 「本套内容」面板：日常列表 + 添加视频。
 fn draw_content_panel(p: &mut Painter, snapshot: &WardrobeSnapshot) {
+    // 抽屉 tab 的粉 underline 从「衣橱」移到「本套内容」。
+    p.fill_rect(raw_rect(1264.8, 168.0, 1291.2, 170.4), screen::c::PANEL);
+    p.fill_rect(raw_rect(1312.8, 168.0, 1357.0, 170.4), screen::c::PINK);
     let x0 = 1252.8;
     let x1 = 1584.0;
     let y0 = 178.0;
@@ -966,8 +969,38 @@ mod tests {
         let snapshot = live.snapshot();
         let static_rgba = raster(|p| screen::draw(p));
         let changed_rgba = raster(|p| draw(p, &snapshot));
+        eprintln!(
+            "[pixel] wardrobe selected state: {} px changed",
+            diff_pixels(&static_rgba, &changed_rgba)
+        );
         let (x0, y0, _, _) = diff_bbox(&static_rgba, &changed_rgba).expect("选中态应有变化");
         assert!(x0 <= 260.0 && y0 <= 170.0, "舞台标题应更新");
+    }
+
+    #[test]
+    fn applied_state_changes_dock_and_note_only() {
+        let mut backend = FakePort {
+            dailies: vec![item("video-1", "日常.mp4", MediaKind::Video)],
+            ..FakePort::default()
+        };
+        let mut live = WardrobeLive::new();
+        live.sync(&mut backend);
+        live.apply(&mut backend);
+        let snapshot = live.snapshot();
+        let static_rgba = raster(|p| screen::draw(p));
+        let applied_rgba = raster(|p| draw(p, &snapshot));
+        eprintln!(
+            "[pixel] wardrobe applied state: {} px changed",
+            diff_pixels(&static_rgba, &applied_rgba)
+        );
+        // 舞台主体（装扮格/角色条）不受应用态影响：dock 上方 1000 CSS 以内 0 差异。
+        assert_eq!(
+            region_diff(&static_rgba, &applied_rgba, 300, 130, 1500, 1050),
+            0,
+            "应用态只应改 dock + 舞台左下提示"
+        );
+        let (x0, y0, _, _) = diff_bbox(&static_rgba, &applied_rgba).expect("应有像素变化");
+        assert!(x0 >= 240.0 && y0 >= 850.0, "变化应落在 dock 区: {x0},{y0}");
     }
 
     #[test]
@@ -1074,6 +1107,10 @@ mod tests {
         let static_rgba = raster(|p| screen::draw(p));
         let open_rgba = raster(|p| draw(p, &snapshot));
         let region = region_diff(&static_rgba, &open_rgba, 1566, 222, 1980, 1000);
+        eprintln!(
+            "[pixel] wardrobe content panel: {} px changed in drawer region",
+            region
+        );
         assert!(region > 0, "打开本套内容必须绘制面板");
         live.close_content();
         assert!(!live.engaged());
@@ -1131,6 +1168,20 @@ mod tests {
                 (max_y + 1) as f32 / 1.25,
             )
         })
+    }
+
+    fn diff_pixels(a: &[u8], b: &[u8]) -> usize {
+        let (w, h) = (2000usize, 1250usize);
+        let mut count = 0;
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 4;
+                if a[i..i + 4] != b[i..i + 4] {
+                    count += 1;
+                }
+            }
+        }
+        count
     }
 
     fn region_diff(a: &[u8], b: &[u8], x0: usize, y0: usize, x1: usize, y1: usize) -> usize {

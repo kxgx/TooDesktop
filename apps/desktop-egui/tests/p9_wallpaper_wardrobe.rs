@@ -74,6 +74,34 @@ fn make_video(path: &Path) -> bool {
 }
 
 #[test]
+#[ignore = "真实 DesktopMedia 失败链路（本机无 Lively 时验证上游文案与回滚）"]
+fn real_backend_without_lively_reports_upstream_text_and_rolls_back() {
+    let Some(sample) = sample_png() else {
+        eprintln!("skip: resources/samples 下没有 PNG 样张");
+        return;
+    };
+    if lively::lively_path().is_some() {
+        eprintln!("skip: 本机存在 Lively，失败链路请用 TOO_LIVELY_EXE 指向不存在路径复验");
+        return;
+    }
+    let root = temp_root("missing-lively");
+    let mut media = DesktopMedia::open(&root).expect("打开真实媒体后端");
+    let imported = AssetService::new(media.store())
+        .import_file(&sample)
+        .expect("导入壁纸样张");
+    let error = media.apply(&imported.id).expect_err("缺 Lively 必须失败");
+    assert_eq!(error, "找不到 Lively 壁纸引擎，请先运行环境安装");
+    assert_eq!(
+        media.store().desktop_state().unwrap().active_mode,
+        None,
+        "失败必须回滚持久化状态"
+    );
+    assert!(media.current().unwrap().is_none());
+    media.close();
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 #[ignore = "真实 Lively + 原生运行器链路；缺运行器/ffmpeg 时跳过"]
 fn real_wallpaper_and_wardrobe_chain() {
     if lively::lively_path().is_none() {

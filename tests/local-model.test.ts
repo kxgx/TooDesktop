@@ -4,7 +4,7 @@ import { localUrl, childEnvironment, MODEL, MODEL_ENDPOINT, MODEL_CONTEXT } from
 afterEach(() => vi.unstubAllEnvs())
 
 describe('local inference boundary', () => {
-  it.each(['https://api.example.com', 'http://192.168.1.2:11434', 'http://127.0.0.1.example.com', 'file:///C:/model', 'http://user:token@localhost:11434'])('rejects nonlocal or credential-bearing endpoint %s', endpoint => {
+  it.each(['https://api.example.com', 'http://192.0.2.10:11434', 'http://127.0.0.1.example.com', 'file:///C:/model', 'http://user:token@localhost:11434'])('rejects nonlocal or credential-bearing endpoint %s', endpoint => {
     expect(() => localUrl(endpoint)).toThrow()
   })
   it('loads the same pinned profile used by deployment', () => {
@@ -25,3 +25,4 @@ describe('local inference boundary', () => {
     expect(env.NO_PROXY).toContain('127.0.0.1')
   })
 })
+
