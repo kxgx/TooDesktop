@@ -118,20 +118,20 @@ too-voice.exe --root <dataDir>/tuling-voice --models <dataDir>/models [--bundled
 ### 4.1 定位顺序（`VoicePaths::discover`）
 
 1. `TOO_VOICE_EXE`（直接生效，不校验存在性）；
-2. 打包态 `<exeDir>/resources/voice-engine/too-voice.exe`（electron-builder
+2. 打包态 `可执行文件目录/resources/voice-engine/too-voice.exe`（electron-builder
    `extraResources` 的实际布局）；
-3. 任务约定的打包态 `<exeDir>/resources/native/voice-engine/too-voice.exe`；
-4. `<exeDir>/voice-engine/…`、`<exeDir>/native/voice-engine/…`；
-5. 开发态 `<repo>/native/voice-engine/bin/publish/win-x64/too-voice.exe`（arm64 为
+3. 任务约定的打包态 `可执行文件目录/resources/native/voice-engine/too-voice.exe`；
+4. `可执行文件目录/voice-engine/…`、`可执行文件目录/native/voice-engine/…`；
+5. 开发态 `仓库目录/native/voice-engine/bin/publish/win-x64/too-voice.exe`（arm64 为
    `win-arm64`；exe 在仓库子目录时逐级祖先兜底）。
 
 数据/模型目录：
 
 - `<dataDir>/tuling-voice`（`TOO_VOICE_ROOT` 覆盖；`dataDir` 规则沿用 `models::data_dir()`）；
 - `<dataDir>/models`（`TOO_VOICE_MODELS` 覆盖；沿用 `TOO_MODELS_DIR`）；
-- bundled：`<exeDir>/resources/voice/bundled-models` / `<repo>/resources/voice/bundled-models`
+- bundled：`可执行文件目录/resources/voice/bundled-models` / `仓库目录/resources/voice/bundled-models`
   （`TOO_VOICE_BUNDLED` 覆盖）；
-- .NET：`<exeDir>/resources/dotnet` / `<repo>/.runtime/dotnet`（`TOO_DOTNET_ROOT` 覆盖）；
+- .NET：`可执行文件目录/resources/dotnet` / `仓库目录/.runtime/dotnet`（`TOO_DOTNET_ROOT` 覆盖）；
   找不到时不注入 `DOTNET_ROOT`，交给系统运行时。
 
 路径解析拆成 `exe_candidates` / `for_build` 纯函数，测试不写 `.exe`（避开安全软件的
@@ -337,3 +337,4 @@ cargo test -- --test-threads=1
 
 
 > **版本更新（0.1.7）**：本报告 §1 记录的 framework-dependent 与「需要 resources/dotnet 或系统 .NET 9」为 0.1.6 阶段状态；0.1.7 已改为 **self-contained 发布**（运行时随 `resources/voice-engine/`，无需系统 .NET），以当前代码与 `docs/upstream-bundle-report.md` 文末修复节为准。
+

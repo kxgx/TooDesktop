@@ -4,7 +4,7 @@
 //! 同意门控、DPAPI 边界）与上游只读实现：
 //!
 //! - 原版数据目录：`apps/desktop/main/index.ts:106-110`（`TOO_DATA_DIR` →
-//!   打包态 `<exeDir>/data` → 开发态 `<repo>/.data/app`）；
+//!   打包态 `可执行文件目录/data` → 开发态 `仓库目录/.data/app`）；
 //! - 模型配置：`packages/ai/model-router.ts:23-58` 与 `packages/contracts/models.ts:6-13`
 //!   （`{version:1, profiles:[{id,revision,name,protocol,location,baseUrl,model,vision,
 //!   tools,contextWindow,maxTokens,secret?}]}`，`secret` 是
@@ -767,8 +767,8 @@ fn looks_like_upstream(dir: &Path) -> bool {
 
 /// 按上游 data 目录规则 + `%APPDATA%` 候选探测原版数据目录（只读、不扫描无关目录）。
 ///
-/// 顺序：显式 `TOO_UPSTREAM_DATA_DIR` → 新栈/原版便携包的 `<exeDir>/data` →
-/// 开发态 `<repo>/.data/app` → `%APPDATA%\TooDesktop\data` → `%APPDATA%\TooDesktop`
+/// 顺序：显式 `TOO_UPSTREAM_DATA_DIR` → 新栈/原版便携包的 `可执行文件目录/data` →
+/// 开发态 `仓库目录/.data/app` → `%APPDATA%\TooDesktop\data` → `%APPDATA%\TooDesktop`
 /// → `%APPDATA%\too-desktop\data`。找不到返回 [`ImportCode::NotFound`]。
 pub fn detect_upstream(
     exe: &Path,
@@ -1787,3 +1787,4 @@ mod tests {
         assert!(config.keys.model.len() == config.models.len());
     }
 }
+

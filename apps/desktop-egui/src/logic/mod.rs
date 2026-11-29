@@ -6,7 +6,7 @@
 //! - too-core CLI：`native/too-core/README.md`、`packages/ai/core-bridge.ts`
 //! - 模型清单/推荐/磁盘公式：`packages/ai/model-download.ts`、`config/local-models.json`
 //! - 就绪检查与 `selected.json`：`packages/ai/{small-llm,voice-clone,local-image,model-import}.ts`
-//! - 路径：`apps/desktop/main/index.ts`（开发态 `<repo>/.data/app`，打包态 `<exeDir>/data`）
+//! - 路径：`apps/desktop/main/index.ts`（开发态 `仓库目录/.data/app`，打包态 `可执行文件目录/data`）
 //! - 桌面播放/壁纸/原生运行器：`packages/core/desktop-playback.ts`、
 //!   `packages/integrations/{native,lively}.ts`（P4a：`native.rs`/`playback.rs`/`lively.rs`）
 
@@ -50,10 +50,10 @@ pub(crate) fn current_exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
 }
 
-/// `exe` 是否是开发构建（位于 `<repo>/apps/desktop-egui/target/`，`cargo run` / `cargo test`）。
+/// `exe` 是否是开发构建（位于 `仓库目录/apps/desktop-egui/target/`，`cargo run` / `cargo test`）。
 ///
-/// 只有开发构建才把数据目录放到 `<repo>/.data/app`；复制到仓库内 `install/` 或安装目录的
-/// 发行版 exe 都按 `<exeDir>/data` 解析（与 Electron 打包态 `appDir/data` 一致）。
+/// 只有开发构建才把数据目录放到 `仓库目录/.data/app`；复制到仓库内 `install/` 或安装目录的
+/// 发行版 exe 都按 `可执行文件目录/data` 解析（与 Electron 打包态 `appDir/data` 一致）。
 ///
 /// 比较用 [`normalize_path`]：`canonicalize` 在路径不存在时会退化为原样返回，Windows 上
 /// 还能带/不带 `\\?\` 前缀（CI 上测试用的 target 内路径不存在时就会）。直接比较 canonical
@@ -153,3 +153,4 @@ mod tests {
         );
     }
 }
+

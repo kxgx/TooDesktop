@@ -139,8 +139,8 @@ impl FakeHost {
             events: 0,
             last_error: None,
             last_code: None,
-            node_path: r"<repo>\.runtime\node\node.exe".to_string(),
-            host_path: r"<repo>\out\main\agent-host.js".to_string(),
+            node_path: r"仓库目录\.runtime\node\node.exe".to_string(),
+            host_path: r"仓库目录\out\main\agent-host.js".to_string(),
             root: "<tmp>".to_string(),
         }
     }
@@ -1696,3 +1696,4 @@ mod tempfile {
         Ok(TempDir(dir))
     }
 }
+

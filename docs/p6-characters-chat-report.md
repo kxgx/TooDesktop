@@ -94,7 +94,7 @@
 
 ### 2.5 命令接线（`logic/desktop.rs`）
 
-- `Application` 新增字段 `characters`、`memory`、`chat_root`（`<data>/tuling`）与
+- `Application` 新增字段 `characters`、`memory`、`chat_root`（`数据目录/tuling`）与
   `character_dialog`；所有构造器统一初始化（`Store` 根下 `characters/`、`tuling/memory/`）。
 - `character.*`：snapshot / save / remove / activate / export / import / prefs / outfit.look /
   voice.save / image.use / ensureDefaults 全接；remove 同时清理会话指针、显示层消息与记忆文件。
@@ -259,6 +259,7 @@ foreach ($screen in 'chat','wardrobe','show-editor','creation-canvas','settings-
 7. **音频探测**：非 WAV 参考录音/音频素材需要媒体层补探测（与 P5a 报告遗留项相同）。
 8. **UI/快照接线**：`CharactersState`/`TulingState` 尚未加入全局 `Snapshot`，角色页/衣橱/
    聊天页的按钮与 `character.ensureDefaults` 启动钩子属屏幕层（本任务约束不改屏幕绘制）。
+
 
 
 

@@ -100,7 +100,7 @@ UI 有界队列 → 到期才呈递 / 晚帧丢弃或追赶
 | 优先级 | 来源 | 具体候选 |
 |---|---|---|
 | 1 | `TOO_FFMPEG_DIR` | 目录本身或 `<dir>/bin`；变量指向文件时取其父目录 |
-| 2 | 打包态 `resources/ffmpeg/` | `<exeDir>/resources/ffmpeg`、`<exeDir>/../resources/ffmpeg`、`<exeDir>/ffmpeg`、开发态仓库根 `resources/ffmpeg` |
+| 2 | 打包态 `resources/ffmpeg/` | `可执行文件目录/resources/ffmpeg`、`可执行文件目录/../resources/ffmpeg`、`可执行文件目录/ffmpeg`、开发态仓库根 `resources/ffmpeg` |
 | 3 | `.runtime/ffmpeg/` | 仓库根、当前目录、exe 目录及其最多 5 级祖先 |
 | 4 | `PATH` | `PATH` 每一项 |
 
@@ -376,6 +376,7 @@ cargo build --release
 .\target\release\too-desktop-egui.exe --media-bench .\out\media-fixtures\clip-1080p60.mp4 --media-bench-frames 360
 .\target\release\too-desktop-egui.exe --skia-card out\card.png
 ```
+
 
 
 

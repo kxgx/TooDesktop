@@ -442,10 +442,10 @@ pub(crate) fn candidate_paths(exe: &Path, repo: Option<&Path>) -> (Vec<PathBuf>,
     let mut nodes = Vec::new();
     let mut hosts = Vec::new();
     if let Some(dir) = exe.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        // electron-builder extraResources：<exeDir>/resources/{node,agent}
+        // electron-builder extraResources：可执行文件目录/resources/{node,agent}
         nodes.push(dir.join("resources").join("node").join("node.exe"));
         hosts.push(dir.join("resources").join("agent").join(HOST_FILE));
-        // 扁平发行布局：<exeDir>/{node,agent}
+        // 扁平发行布局：可执行文件目录/{node,agent}
         nodes.push(dir.join("node").join("node.exe"));
         hosts.push(dir.join("agent").join(HOST_FILE));
     }
@@ -2158,3 +2158,4 @@ fn runtime_versions() -> Option<(String, String)> {
 
 #[cfg(test)]
 mod tests;
+

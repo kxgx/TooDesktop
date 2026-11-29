@@ -27,7 +27,7 @@
 store.generation_projects()   -- ORDER BY updated_at DESC（与上游 snapshot.generationProjects 一致）
 store.generation_jobs()       -- 任务中心同一数据源
 service.probe()               -- 一次性运行时探测（只读路径；已安装引擎时才环回探测）
-<data>/generation/canvas-ui.json -- 上次打开的工程 + 上次选择（本模块自有的 UI 状态，不改 Store schema）
+数据目录/generation/canvas-ui.json -- 上次打开的工程 + 上次选择（本模块自有的 UI 状态，不改 Store schema）
 ```
 
 - **当前工程**：上游 `GenerationCanvas` 的
@@ -158,7 +158,7 @@ try_recv（每帧，非阻塞）          <──mpsc── 事件（Snapshot / 
 （`out/canvas-after2/`），逐文件 SHA-256 比较：**13 张主 PNG（12 屏 + `skia-card`）全部相同**。
 
 ```powershell
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# 运行环境已预置 SKIA_BINARIES_URL（本地 skia-binaries 缓存，file:// URL，版本 0.153.3）
 .\target\release\too-desktop-egui.exe --skia-screen out\canvas-after2\<屏>.png --screen <屏>
 .\target\release\too-desktop-egui.exe --skia-card out\canvas-after2\card.png
 Get-FileHash out\canvas-after2\*.png -Algorithm SHA256   # 与 out\canvas-baseline\sha-before.txt 对比
@@ -242,14 +242,14 @@ cargo test --release --lib creation_canvas
 ## 9. 构建 / 格式化
 
 ```powershell
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'  # 本机预编译缓存
+# 运行环境已预置 SKIA_BINARIES_URL（本地 skia-binaries 缓存，file:// URL，版本 0.153.3）  # 本机预编译缓存
 cargo fmt --check                       # 0 diff
 cargo check --release --all-targets     # 0 warning
 cargo build --release                   # 通过
 ```
 
 > 本 session 的 `SKIA_BINARIES_URL` 未注入，构建时显式指向本机既有缓存
-> `C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz`（与历史报告同一口径），未下载新依赖。
+> 本地 skia-binaries 缓存（与历史报告同一口径），未下载新依赖。
 
 ## 10. 遗留（明确清单）
 
@@ -276,3 +276,4 @@ cargo build --release                   # 通过
 | `apps/desktop-egui/src/main.rs` | 接线（worker 事件/屏幕 tick/绘制/命中/退出收尾）+ `--screen-live` 离屏验收 |
 | `apps/desktop-egui/src/lib.rs` | 注册两个新模块 |
 | `docs/creation-canvas-report.md` | 本报告 |
+

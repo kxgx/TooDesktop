@@ -1167,7 +1167,7 @@ impl CliTooCore {
     }
 
     /// 查找 `too-core.exe`：`TOO_CORE_EXE` 覆盖 → 开发态
-    /// `native/too-core/target/release/too-core.exe` → 打包态 `<exeDir>/resources/too-core/too-core.exe`。
+    /// `native/too-core/target/release/too-core.exe` → 打包态 `可执行文件目录/resources/too-core/too-core.exe`。
     pub fn discover() -> Self {
         if let Some(path) = std::env::var_os("TOO_CORE_EXE").filter(|value| !value.is_empty()) {
             return Self::new(PathBuf::from(path));
@@ -1692,3 +1692,4 @@ mod tests {
         assert!(!is_relative_file("..\\a"));
     }
 }
+

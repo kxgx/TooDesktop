@@ -171,7 +171,7 @@ manifest.push({ path: 'docs/theme.json', bytes: copy(join(root, 'docs/theme.json
 
 // ---------------------------------------------------------------------------
 // 原版组件 1：Node 助手宿主（node.exe + agent-host.js + Pi 生产依赖闭包）
-// 打包态布局由 AgentService::discover 约定：<exeDir>/resources/{node,agent}
+// 打包态布局由 AgentService::discover 约定：可执行文件目录/resources/{node,agent}
 // ---------------------------------------------------------------------------
 const nodeOut = join(pkgDir, 'resources/node')
 manifest.push({ path: 'resources/node/node.exe', bytes: copy(join(inputs.nodeDir, 'node.exe'), join(nodeOut, 'node.exe')) })
@@ -202,7 +202,7 @@ const agentModules = copyTree(join(inputs.agentStage, 'node_modules'), join(agen
 
 // ---------------------------------------------------------------------------
 // 原版组件 2：.NET 语音引擎（too-voice.exe + 运行文件；PDB 不随包）
-// 打包态布局由 VoicePaths::exe_candidates 约定：<exeDir>/resources/voice-engine/too-voice.exe
+// 打包态布局由 VoicePaths::exe_candidates 约定：可执行文件目录/resources/voice-engine/too-voice.exe
 // ---------------------------------------------------------------------------
 const voiceFiles = copyTree(inputs.voiceDir, join(pkgDir, 'resources/voice-engine'), 'resources/voice-engine', {
   skip: (_rel, name) => /\.pdb$/i.test(name),
@@ -413,6 +413,7 @@ function fileContains(file, needle) {
     closeSync(fd)
   }
 }
+
 
 
 

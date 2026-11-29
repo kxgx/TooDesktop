@@ -994,7 +994,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// 真实库路径（同 P2）：`<repo>/../TooDesktop/.data/app/too-desktop.sqlite`。
+    /// 真实库路径（同 P2）：`仓库目录/../TooDesktop/.data/app/too-desktop.sqlite`。
     fn real_database() -> Option<PathBuf> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../..")
@@ -1210,3 +1210,4 @@ mod tests {
         assert_eq!(DESKTOP_STATE_KEY, "desktop-playback:v1");
     }
 }
+

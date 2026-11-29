@@ -1773,13 +1773,13 @@ pub struct Application {
     package_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// 用户角色库（P6）。
     characters: CharacterLibrary,
-    /// 角色长期记忆（P6，`<data>/tuling/memory`）。
+    /// 角色长期记忆（P6，`数据目录/tuling/memory`）。
     memory: MemoryStore,
-    /// 聊天会话根（P6，`<data>/tuling`；Pi 正文在 `agent/sessions`）。
+    /// 聊天会话根（P6，`数据目录/tuling`；Pi 正文在 `agent/sessions`）。
     chat_root: std::path::PathBuf,
     /// 角色包文件对话框端口（窗口层实现，默认不弹）。
     character_dialog: std::sync::Arc<dyn CharacterDialogPort>,
-    /// 结构化诊断端口（P7；`<data>/logs`，脱敏/轮转/报告）。
+    /// 结构化诊断端口（P7；`数据目录/logs`，脱敏/轮转/报告）。
     diagnostics: Arc<DiagnosticLog>,
     /// 助手 Node 侧车客户端（P7；惰性 spawn）。
     sidecar: SidecarClient,
@@ -1888,7 +1888,7 @@ impl Application {
         &self.memory
     }
 
-    /// 聊天会话根（`<data>/tuling`）。
+    /// 聊天会话根（`数据目录/tuling`）。
     pub fn chat_root(&self) -> &Path {
         &self.chat_root
     }
@@ -2954,7 +2954,7 @@ impl SidecarObserver for DiagnosticSidecarObserver {
     }
 }
 
-/// Lively 配置目录：`TOO_LIVELY_PROFILE` → `%LOCALAPPDATA%/Lively Wallpaper` → `<data>/lively`。
+/// Lively 配置目录：`TOO_LIVELY_PROFILE` → `%LOCALAPPDATA%/Lively Wallpaper` → `数据目录/lively`。
 fn default_lively_profile(data_root: &Path) -> std::path::PathBuf {
     if let Some(raw) = std::env::var_os("TOO_LIVELY_PROFILE") {
         if !raw.is_empty() {
@@ -3970,3 +3970,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 }
+

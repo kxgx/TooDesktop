@@ -2,7 +2,7 @@
 //!
 //! 规范来源：`packages/core/diagnostics.ts`、`docs/diagnostics.md`。
 //!
-//! - **同一文件**：`<data>/logs/too-desktop.log`，一行一个 JSON 对象，
+//! - **同一文件**：`数据目录/logs/too-desktop.log`，一行一个 JSON 对象，
 //!   键顺序与 TS 相同：`at` / `level` / `scope` / `message` / `details`。
 //! - **轮转**：达到 2 MiB 时改名为 `too-desktop.previous.log`（只保留一代）。
 //!   桌面宿主进程只追加不轮转（`docs/contracts/desktop-host-v1.md`）；Rust 侧有
@@ -168,7 +168,7 @@ impl DiagnosticLog {
         log
     }
 
-    /// 日志目录（`<data>/logs`）。
+    /// 日志目录（`数据目录/logs`）。
     pub fn directory(&self) -> &Path {
         &self.directory
     }
@@ -773,3 +773,4 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 }
+

@@ -179,8 +179,8 @@ pub(crate) fn runtime_candidates(
     }
     let name = "too-desktop-runtime.exe";
     if let Some(dir) = exe.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        // electron-builder extraResources → <exeDir>/resources/native/too-desktop-runtime.exe；
-        // 独立发行版 → <exeDir>/native/too-desktop-runtime.exe。
+        // electron-builder extraResources → 可执行文件目录/resources/native/too-desktop-runtime.exe；
+        // 独立发行版 → 可执行文件目录/native/too-desktop-runtime.exe。
         candidates.push(dir.join("native").join(name));
         candidates.push(dir.join("resources").join("native").join(name));
         for ancestor in dir.ancestors().skip(1).take(8) {
@@ -1352,3 +1352,4 @@ mod tests {
         eprintln!("closed = {:?}", client.closed_reason());
     }
 }
+

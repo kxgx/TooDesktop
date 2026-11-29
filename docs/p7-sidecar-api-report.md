@@ -49,9 +49,9 @@ TS 只有 20 s 握手超时；Rust 加这条护栏避免 UI 停泵时命令线�
 
 ## 3. `logic/sidecar.rs`
 
-- 路径解析：`TOO_AGENT_NODE`/`TOO_AGENT_HOST` → 打包布局 `<exeDir>/resources/{node/node.exe,agent/agent-host.js}`、
-  `<exeDir>/{node,agent}` → 开发布局 `<repo>/.runtime/node/node.exe`（arm64 先 `.runtime/node-arm64`）、
-  `<repo>/out/main/agent-host.js`。缺失时错误文案与 TS 逐字一致，状态里给出实际路径与缺失清单。
+- 路径解析：`TOO_AGENT_NODE`/`TOO_AGENT_HOST` → 打包布局 `可执行文件目录/resources/{node/node.exe,agent/agent-host.js}`、
+  `可执行文件目录/{node,agent}` → 开发布局 `仓库目录/.runtime/node/node.exe`（arm64 先 `.runtime/node-arm64`）、
+  `仓库目录/out/main/agent-host.js`。缺失时错误文案与 TS 逐字一致，状态里给出实际路径与缺失清单。
 - 请求：uuid v4、pending 表、超时清理、EOF/关闭时按 TS 语义拒绝（关闭 →「助手已关闭」，崩溃 →「中断」）。
 - 事件：`assistant.events` 取走；`ready`/`reply` 不进队列；未知/非法消息立即终止宿主（与 TS `child.kill()` 一致）。
 - 观察者：`SidecarObserver` 由 `Application` 注入 `DiagnosticLog`，记录准备启动、ready(pid/node/pi)、
@@ -209,4 +209,5 @@ foreach ($screen in 'chat','wardrobe','show-editor','creation-canvas','settings-
    `.runtime/node` 与打包布局的路径解析。
 7. **真实 Pi 宿主验证**：本机缺 `@earendil-works/pi-tui`，测试按环境跳过；需在完整安装的机器上跑
    一次 `#[ignore]` 用例并留证据。
+
 

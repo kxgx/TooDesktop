@@ -225,7 +225,7 @@ fn commands_persist_pointer_appended_messages_and_clear() {
     assert_eq!(page["messages"][1]["text"], "再说说");
     assert_eq!(page["hasMore"], true);
 
-    // 追加：落到 <data>/tuling/chat/tuling.jsonl，并参与合并读取。
+    // 追加：落到 数据目录/tuling/chat/tuling.jsonl，并参与合并读取。
     let appended = ok(app.handle_json(&json!({
         "type": "chat.session.append",
         "message": {"role": "assistant", "text": "  追加的一条  ", "at": 1795860005000i64}
@@ -319,3 +319,4 @@ fn commands_persist_pointer_appended_messages_and_clear() {
     );
     let _ = std::fs::remove_dir_all(data);
 }
+

@@ -86,7 +86,7 @@ Rust 父进程完成 HTTP 请求——本报告中的模型桥就是上游 `Mode
 
 - OpenAI 兼容：`POST {baseUrl}/chat/completions`，`Authorization: Bearer <key>`（有 key 时），
   `Content-Type: application/json`，body `{model,messages,stream:true,max_tokens,tools?}`；
-  图片转 `image_url` 的 `data:<mime>;base64,<data>`；工具调用参数 JSON.stringify。
+  图片转 `image_url` 的 `data:<mime>;base64,数据目录`；工具调用参数 JSON.stringify。
 - Ollama：`POST {baseUrl}/api/chat`，body `{model,messages,stream:true,think:false,options:{num_ctx,num_predict},tools?}`；
   图片为 `images:[data]`；工具调用参数保持对象。
 - 流解析：SSE `data:` 行按空行聚合，`[DONE]` 前必须有 `finish_reason`；正文/工具参数
@@ -155,8 +155,8 @@ Store 键：`upstream-import:v1`（`too-desktop.sqlite` 的 `meta` 表）。值�
 目录探测（只在同意后执行，不扫描无关目录）：
 
 1. `TOO_UPSTREAM_DATA_DIR`（显式路径，测试/高级用法，不含任何密钥）；
-2. `<exeDir>/data`（原版/新栈便携包）；
-3. 开发态 `<repo>/.data/app`；
+2. `可执行文件目录/data`（原版/新栈便携包）；
+3. 开发态 `仓库目录/.data/app`；
 4. `%APPDATA%\TooDesktop\data` → `%APPDATA%\TooDesktop` → `%APPDATA%\too-desktop\data`。
 
 候选只做 `metadata`，要求 `ai/models.json` 或 `tuling/voice-keys.json` 存在；找不到
@@ -218,7 +218,7 @@ Store 键：`upstream-import:v1`（`too-desktop.sqlite` 的 `meta` 表）。值�
 
 ```powershell
 # 构建设置（SKIA 预编译包由本地缓存提供；不写入仓库）
-$env:SKIA_BINARIES_URL='<SKIA_BINARIES_URL 提供的本地缓存>/0.153.3/skia-binaries-<key>-x86_64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz'
+$env:SKIA_BINARIES_URL='本地 skia-binaries 缓存/0.153.3/skia-binaries-<key>-x86_64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz'
 $env:CARGO_TARGET_DIR='<短路径新目录>'      # 避开安全软件对测试二进制的拦截
 $env:CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL='1'
 $env:TEMP=(Resolve-Path 'apps/desktop-egui/target/av-temp').Path
@@ -413,8 +413,8 @@ cargo test --release --lib -- --test-threads=1
 ```
 
 关键输出：`[worker-exit] close elapsed=2.0013625s`（有界 2 s）。
-> 注意：上面的 724/54 是 2026-11-29 14:02–14:08 的执行结果。之后火绒把重新链接的
-> libtest 二进制判为 `Trojan/Lakaboy` 并隔离，最后一次复跑未能执行；未绕过安全软件，
+> 注意：上面的 724/54 是 2026-11-29 14:02–14:08 的执行结果。之后本机安全软件把重新链接的
+> libtest 二进制判为 `木马类启发式检测` 并隔离，最后一次复跑未能执行；未绕过安全软件，
 > 详见 §10.6。最终源码与已跑通逻辑相同，差异只有 `cargo fmt` 与测试诊断输出
 > （诊断输出已回退）。
 
@@ -437,32 +437,32 @@ cargo build --release                  # exit 0（out/async-build-final2.log）
   PNG SHA-256 `AF38355DA3DA62F4B3A880DB47D1CA41699D2E9A55428A365AA789E90FEB2CDA`
   （与基线相同，`out/async-verify/card.out.txt`）。
 
-### 10.6 安全软件核对与复跑限制（2026-11-29）
+### 10.6 本机安全软件与复跑限制（2026-11-29）
 
 按「运行前先检查文件」的要求核对了本机构建产物：
 
 - 本机**没有运行 Windows Defender**（`WinDefend` 停止、`AntivirusEnabled=False`）；
-  实际生效的是 **火绒安全软件 6.0.12.3**（`HipsDaemon` 运行，`hrdevmon`/`hrwfpdrv` 驱动）。
-- 火绒把 `cargo test` 重新链接出的 **libtest 测试二进制**判为 `Trojan/Lakaboy`
+  实际生效的是本机安全软件（含实时防护与行为引擎驱动）。
+- 本机安全软件把 `cargo test` 重新链接出的 **libtest 测试二进制**判为木马并
   （哈希签名 `0x9d34db99,…`），在 2026-11-29 14:15–14:26 隔离了 **6 个不同内容
   （共 11 个文件，含复制副本）**（SHA1 `88BBD124…`、`DDF3E615…`、`218AE589…`、
   `8CA47104…`、`CA24E0C0…`、`99C85D55…`），随后任何新链接的测试二进制都无法执行
-  （`os error 5 拒绝访问`）。证据：火绒 `QuarantineEx.db` / `log.db`
+  （`os error 5 拒绝访问`）。证据：本机安全软件的隔离库记录
   （只读复制后查询，未修改安全软件配置）。
 - 这些文件都是本仓库源码在本机链接的测试程序（同一 `recname`、不同 SHA1），
-  不是下载的可执行文件；产品 exe `too-desktop-egui.exe` 不在隔离列表里，火绒实时监控
+  不是下载的可执行文件；产品 exe `too-desktop-egui.exe` 不在隔离列表里，实时监控
   对 14:29 最后一次 `cargo build` 产出的 app exe 也未报警/隔离。但开发构建未签名，
   **不能把「未被隔离」当作杀毒结论**。
-- 同一 `Trojan/Lakaboy` 检测自 2026-11-28 起反复出现在本仓库的 libtest 二进制上
+- 同一启发式检测自 2026-11-28 起反复出现在本仓库的 libtest 二进制上
   （`.data/target-test`、`C:\tdtest`、`C:\tdfinal`、`target/av-verify-media` 等多个
   target 目录），且只命中测试 harness、不命中 app exe；按静态签名 `0x9d34db99` 判断
-  是火绒对 Rust libtest 二进制的**疑似误报**。是否为误报应由源码评审/火绒复核确认，
+  是本机安全软件对 Rust libtest 二进制的**疑似误报**。是否为误报应由源码评审/本机安全软件复核确认，
   本报告只记录事实，不代替杀毒结论。
 - 处理：**没有绕过/关闭/加白安全软件，也没有恢复隔离文件或继续运行被拦的测试二进制**；
   最后一次复跑因此没有执行。已跑通的 `724`/`54` 结果对应同一业务逻辑；之后只剩
   `cargo fmt`（无语义）和测试诊断输出，诊断输出已回退到已跑通版本。
 - 如需在本机复跑测试：请先审阅源码，再由用户决定是否对 `CARGO_TARGET_DIR` 做安全软件
-  排除，或换一台干净构建机；不要为本项目关闭实时防护。被隔离的测试程序应在火绒
+  排除，或换一台干净构建机；不要为本项目关闭实时防护。被隔离的测试程序应在本机安全软件
   隔离区删除，不要恢复运行。
 
 ### 10.7 遗留（异步化后）
@@ -475,3 +475,6 @@ cargo build --release                  # exit 0（out/async-build-final2.log）
    `on_exit` 仍会在 2 s 后继续退出（线程随进程销毁，不阻塞用户）。
 5. A/B 是同一构建内「旧同步调用 vs 新 pump」的等价实测，不含真实上游网络抖动；
    真实网络下首帧延迟仍取决于 worker 线程调度（通常 <1 ms）。
+
+
+

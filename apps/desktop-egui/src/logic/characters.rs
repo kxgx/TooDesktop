@@ -1,6 +1,6 @@
 //! 角色库（P6）：`packages/core/characters.ts` 的 1:1 移植。
 //!
-//! - 数据：`<data>/characters/characters.v2.json`（v1 `characters.json` 只读迁移，
+//! - 数据：`数据目录/characters/characters.v2.json`（v1 `characters.json` 只读迁移，
 //!   一次性备份到 `backup-r027/`；坏文件改名 `.unreadable-<ts>`）；
 //! - schema：字段/默认值/严格性/上限与 `packages/contracts/characters.ts` 一致，
 //!   序列化顺序与 TS `JSON.stringify` 相同，可与 Electron 版互读；
@@ -1446,7 +1446,7 @@ pub struct CharacterLibrary {
 }
 
 impl CharacterLibrary {
-    /// 打开 `<data>/characters`（不存在时创建；IO 失败留到读写时报告）。
+    /// 打开 `数据目录/characters`（不存在时创建；IO 失败留到读写时报告）。
     pub fn new(root: impl AsRef<Path>) -> Self {
         let root = root.as_ref().to_path_buf();
         let _ = fs::create_dir_all(&root);
@@ -2880,3 +2880,4 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 }
+

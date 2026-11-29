@@ -35,9 +35,9 @@
 | 优先级 | 路径 |
 |---|---|
 | 1 | 环境变量 `TOO_DESKTOP_RUNTIME`（**直接生效**，不校验存在性；缺失时 `open` 报「找不到桌面交互运行器」） |
-| 2 | 打包态 `<exeDir>/native/too-desktop-runtime.exe`；兼容 electron-builder `extraResources` 的 `<exeDir>/resources/native/too-desktop-runtime.exe` |
-| 3 | 开发态 `<repo>/native/desktop-runtime/target/<triple>/release/too-desktop-runtime.exe`，`<triple>` = `x86_64-pc-windows-gnullvm` / `aarch64-pc-windows-gnullvm`（按编译目标） |
-| 4 | 开发机直接 `cargo build --release` 的 `<repo>/native/desktop-runtime/target/release/too-desktop-runtime.exe`（兜底） |
+| 2 | 打包态 `可执行文件目录/native/too-desktop-runtime.exe`；兼容 electron-builder `extraResources` 的 `可执行文件目录/resources/native/too-desktop-runtime.exe` |
+| 3 | 开发态 `仓库目录/native/desktop-runtime/target/<triple>/release/too-desktop-runtime.exe`，`<triple>` = `x86_64-pc-windows-gnullvm` / `aarch64-pc-windows-gnullvm`（按编译目标） |
+| 4 | 开发机直接 `cargo build --release` 的 `仓库目录/native/desktop-runtime/target/release/too-desktop-runtime.exe`（兜底） |
 
 路径优先级用纯候选表测试；**测试不写 `.exe` 文件**（避免安全软件把测试二进制当投放器，沿用
 `logic/core.rs` 的同款约定）。
@@ -142,8 +142,8 @@ Idle --apply--> Preparing --成功--> Running --取消/结束--> Restoring --> I
 
 ### 4.1 定位与 CLI
 
-- `TOO_LIVELY_EXE`（直接生效）→ 打包 `<exeDir>/resources/lively/Lively.exe` / `<exeDir>/lively/` →
-  开发 `<repo>/.runtime/lively/Lively.exe`；
+- `TOO_LIVELY_EXE`（直接生效）→ 打包 `可执行文件目录/resources/lively/Lively.exe` / `可执行文件目录/lively/` →
+  开发 `仓库目录/.runtime/lively/Lively.exe`；
 - 全部通过**参数数组**调用公开 CLI：`closewp --monitor N`、`app --layout per|duplicate|span`、
   `setwp --file P [--monitor N]`、`setprop [--monitor N] --property scaler=0..3`、
   `screenshot --file P [--monitor N]`、`app --showApp/--startup/--volume/--play/--shutdown`；
@@ -359,6 +359,8 @@ P4b 收口后的 `logic::events` 两个用例也已转绿（在同一最终树�
 | `apps/desktop-egui/target/p4a-*`、`.cache/p4a-isolated/**` | 验收日志/隔离检查副本（`target/`、`.cache/` 均被 gitignore） |
 | `docs/p4a-native-playback-report.md` | 本报告 |
 | `docs/rust-port-plan.md` | 更新 §P4 P4a 状态与遗留 |
+
+
 
 
 

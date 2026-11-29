@@ -13,7 +13,7 @@
 //!   ?.project || records[0]?.project || createGenerationProject()`；
 //!   无工程时自动新建默认工程并落盘（上游 `useGenerationSave` 的自动保存，参考图正是这个
 //!   状态：`新的创作` + `已保存`）；
-//! - 上次选择：`<data>/generation/canvas-ui.json`（本模块自有的 UI 状态，不写 Store schema）；
+//! - 上次选择：`数据目录/generation/canvas-ui.json`（本模块自有的 UI 状态，不写 Store schema）；
 //!   工程不存在时回落到 `updated_at` 最新的一条；节点选择回落到上游默认（第一个视频生成）；
 //! - 任务：`store.generation_jobs()`（任务中心同一数据源）；提交/取消走
 //!   [`GenerationRuntime::submit`] / [`GenerationRuntime::cancel`]，因此任务天然出现在任务中心。
@@ -1264,7 +1264,7 @@ pub fn sanitize_selection(project: &GenerationProject, ids: &[String]) -> Vec<St
 }
 
 // ---------------------------------------------------------------------------
-// 上次选择（`<data>/generation/canvas-ui.json`）
+// 上次选择（`数据目录/generation/canvas-ui.json`）
 // ---------------------------------------------------------------------------
 
 /// 工程列表持久化在 Store；「上次打开哪个工程/选中哪些节点」属于 UI 状态，
@@ -4062,3 +4062,4 @@ mod tests {
         }
     }
 }
+

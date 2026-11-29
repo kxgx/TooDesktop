@@ -444,7 +444,7 @@ target\release\too-desktop-egui.exe --skia-card out\review-fix\card.png
 ## 10. 遗留与限制
 
 1. **单实例身份记录的落点**：`instance.pid` 在**数据目录**（`TOO_DATA_DIR` 优先，否则
-   `<repo>/.data/app` 或 `<exeDir>/data`）。若用户用两个不同的 `TOO_DATA_DIR` 启动同一
+   `仓库目录/.data/app` 或 `可执行文件目录/data`）。若用户用两个不同的 `TOO_DATA_DIR` 启动同一
    session 的第二实例，互斥体会判「已有实例」但读不到对方的 PID 记录 → 第二实例安静退出
    （不会误激活，但也不会恢复窗口）。这是安全优先的取舍；如需跨数据目录激活，可改用
    `%LOCALAPPDATA%\TooDesktop\instance.pid` 的全局落点。
@@ -525,5 +525,6 @@ target\release\too-desktop-egui.exe --skia-card out\review-fix\card.png
 - **隐藏态二次启动**：A 关闭到托盘（隐藏）后启动 B → A 被恢复并置前（`visible=True, iconic=False`，`foreground=A`），B 退出码 0；激活使用 PID 身份（`已按进程身份激活已有窗口 hwnd=… pid=…`），不再按标题查找。
 - **窗口记忆**：DB `meta['window-bounds:v1']={"x":338,"y":386,"width":1616,"height":1039,"maximized":false}`，重启后 `GetWindowRect=(338,386)-(1954,1425)` 完全一致。
 - 证据文件：`apps/desktop-egui/out/final2-*.err.txt`（本地，未入库）。
+
 
 

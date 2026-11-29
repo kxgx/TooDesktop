@@ -1,6 +1,6 @@
 //! 角色长期记忆（P6）：`packages/core/character-memory.ts` 的 1:1 移植。
 //!
-//! 数据文件：`<data>/tuling/memory/<character>.json`（图零零与每个用户角色各一份），
+//! 数据文件：`数据目录/tuling/memory/<character>.json`（图零零与每个用户角色各一份），
 //! 向量缓存 `<character>.vec.json` 与 TS 同名同结构。文件 schema、
 //! 300 条容量裁剪、`notes` 一周保留、`pending` 计数、v1 → v2 迁移、
 //! 过期 promise → event、提示词文案与 `gram` 检索评分全部与 TS 一致；
@@ -3556,3 +3556,4 @@ mod tests {
         assert!(recall.ends_with("] "));
     }
 }
+

@@ -96,7 +96,7 @@
   - 许可：`receipts/minimax-h3-license.json` 的 schemaVersion/license/acceptedAt；
   - `setup_status`：engine/模型/许可组合出 missing/partial/ready（stage/progress/totalBytes 与 `setup.ts:26-41` 一致）。
 - 安装后置：`install_plan(profile)` 产出下载运行时/核心/每个模型、校验、解压、依赖、验证步骤与 too-core 参数；`install()` 明确返回 `h3_install_deferred`；`accept_license()` 真实写许可回执（供门禁/测试）。
-- too-core 桥：`TooCoreBridge` + `CliTooCore`（`TOO_CORE_EXE` → 开发态 `native/too-core/target/release/too-core.exe` → 打包态 `<exeDir>/resources/too-core/too-core.exe`），NDJSON 结果行解析（成功 data / 失败 error.code/message）。
+- too-core 桥：`TooCoreBridge` + `CliTooCore`（`TOO_CORE_EXE` → 开发态 `native/too-core/target/release/too-core.exe` → 打包态 `可执行文件目录/resources/too-core/too-core.exe`），NDJSON 结果行解析（成功 data / 失败 error.code/message）。
 
 ### 2.7 `src/logic/generation/service.rs` — 编排
 
@@ -237,6 +237,7 @@ rustfmt --edition 2021 --check src\logic\generation.rs src\logic\generation\*.rs
 | 共享树格式检查（仅 archive.rs 差异） | `apps/desktop-egui/target/p5b-fmt1.log` |
 | 源码 | `apps/desktop-egui/src/logic/generation.rs`、`src/logic/generation/*.rs`、`src/logic/store/generation.rs`、`tests/p5b_generation.rs` |
 | 计划勾选 | `docs/rust-port-plan.md` §P5 |
+
 
 
 

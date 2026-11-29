@@ -5,7 +5,7 @@
 //! - 推荐下载与磁盘余量：`packages/ai/model-download.ts`（`recommendedDownloads` / `planDownloads`）
 //! - 就绪检查：`packages/ai/small-llm.ts`（对话 GGUF 魔数+≥1 GiB）、`voice-clone.ts`
 //!   （TTS 两个 GGUF）、`local-image.ts`（生图三件套）、`model-import.ts`（分类/`selected.json`）
-//! - 路径：`apps/desktop/main/index.ts`（开发态 `<repo>/.data/app`，打包态 `<exeDir>/data`；
+//! - 路径：`apps/desktop/main/index.ts`（开发态 `仓库目录/.data/app`，打包态 `可执行文件目录/data`；
 //!   `TOO_DATA_DIR` / `TOO_MODELS_DIR` 覆盖）
 //!
 //! 这一层只读 `models/**` 与 `config/local-models.json`（编译期内嵌）；唯一的写操作是
@@ -452,7 +452,7 @@ pub fn selected_path(models_dir: &Path) -> PathBuf {
     models_dir.join("llm").join("selected.json")
 }
 
-/// 开发态数据目录：`<repo>/.data/app`；打包态：`<exeDir>/data`；`TOO_DATA_DIR` 优先。
+/// 开发态数据目录：`仓库目录/.data/app`；打包态：`可执行文件目录/data`；`TOO_DATA_DIR` 优先。
 pub fn data_dir() -> PathBuf {
     resolve_data_dir(
         &current_exe(),
@@ -1055,3 +1055,4 @@ mod tests {
         assert_eq!(hostname(""), "");
     }
 }
+

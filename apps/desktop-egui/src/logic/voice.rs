@@ -5,7 +5,7 @@
 //!   `{event,…}` 事件）、`native/voice-engine/Program.cs`（`--root`/`--models`/`--bundled`，
 //!   `ready`/`state`/`wake`/`utterance`/`transcribe`/`error` 事件）；
 //! - 路径与启动：`apps/desktop/main/index.ts:414,493-505`（`data/tuling-voice`、
-//!   `<exeDir>/resources/voice-engine`、开发态 `native/voice-engine/bin/publish/win-x64`，
+//!   `可执行文件目录/resources/voice-engine`、开发态 `native/voice-engine/bin/publish/win-x64`，
 //!   `DOTNET_ROOT` 指向随应用发布的 .NET 运行时）；
 //! - 模型目录：`native/voice-engine/Models.cs`（`models/{asr,vad,wake,voice}`）与
 //!   `packages/ai/*` 的 `models/{tts,voice}` 约定（Rust 侧两者都认）；
@@ -2403,3 +2403,4 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 }
+

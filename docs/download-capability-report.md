@@ -307,7 +307,7 @@ cargo test（TEMP 可写）                  ✅ 515 lib passed / 0 failed；合
 - 本机默认 `%TEMP%` 不可写（安全软件/沙箱，`create_dir_all` 返回
   `PermissionDenied`，与 `logic/core.rs` 注释描述一致）。这不影响本任务代码：
   `logic/lively.rs:1025` 的 8 个既有用例在默认 TEMP 下必失败；
-  `$env:TEMP/TMP=<repo>\apps\desktop-egui\target\test-tmp-temp` 后全绿。
+  `$env:TEMP/TMP=仓库目录\apps\desktop-egui\target\test-tmp-temp` 后全绿。
 - 12 屏验收与 `--skia-card` 都在同一台机器、同一 `SKIA_BINARIES_URL` 下跑。
 
 ---
@@ -492,5 +492,6 @@ cargo test --lib（全量）                   ✅ 576 passed / 0 failed / 10 ig
    `target/av-temp`。
 
 > **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
+
 
 

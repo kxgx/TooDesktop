@@ -1565,7 +1565,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// 真实库路径：`<repo>/../TooDesktop/.data/app/too-desktop.sqlite`。
+    /// 真实库路径：`仓库目录/../TooDesktop/.data/app/too-desktop.sqlite`。
     fn real_database() -> Option<PathBuf> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../..")
@@ -1783,3 +1783,4 @@ mod tests {
         eprintln!("兼容性夹具已写入 {}", root.display());
     }
 }
+

@@ -9,8 +9,8 @@
 //! `core_missing`（找不到/起不了 exe）、`core_timeout`（超时）、`core_no_result`（没有结果行）。
 //!
 //! 开发态 exe：`native/too-core/target/release/too-core.exe`；打包态：
-//! `<exeDir>/resources/too-core/too-core.exe`（electron-builder `extraResources` 的布局），
-//! 也接受 `<exeDir>/too-core/too-core.exe`。可用 `TOO_CORE_EXE` 显式覆盖（测试/排障）。
+//! `可执行文件目录/resources/too-core/too-core.exe`（electron-builder `extraResources` 的布局），
+//! 也接受 `可执行文件目录/too-core/too-core.exe`。可用 `TOO_CORE_EXE` 显式覆盖（测试/排障）。
 
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader};
@@ -235,7 +235,7 @@ pub(crate) fn core_candidates(
     }
     let core_name = "too-core.exe";
     if let Some(dir) = exe.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        // electron-builder extraResources → <exeDir>/resources/too-core/too-core.exe。
+        // electron-builder extraResources → 可执行文件目录/resources/too-core/too-core.exe。
         candidates.push(dir.join("resources").join("too-core").join(core_name));
         candidates.push(dir.join("too-core").join(core_name));
         // 兜底：有些部署把 exe 放进仓库子目录里直接运行。
@@ -631,3 +631,4 @@ mod tests {
         }
     }
 }
+

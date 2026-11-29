@@ -112,7 +112,7 @@ pub struct LocalAsset {
     pub id: String,
     /// 是否缩略图。
     pub thumbnail: bool,
-    /// 本地文件路径（`<data>/assets/...`）。
+    /// 本地文件路径（`数据目录/assets/...`）。
     pub path: PathBuf,
     /// 文件字节数。
     pub size: u64,
@@ -582,3 +582,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 }
+

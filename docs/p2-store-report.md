@@ -103,7 +103,7 @@
 
 | 界面 | 真实来源 | TS 对应 |
 |---|---|---|
-| 本地 / 自定义在线选中 | `<data>/tuling/settings.json` 的 `mode`+`asr.mode`+`tts.mode` | `tuling-setup.tsx:10 currentWay` |
+| 本地 / 自定义在线选中 | `数据目录/tuling/settings.json` 的 `mode`+`asr.mode`+`tts.mode` | `tuling-setup.tsx:10 currentWay` |
 | 权限三选选中 | 同文件 `permission`（chat/confirm/full） | `tuling-settings.tsx:90` |
 | `本地模型 n / m 已就绪` | `models::scan_models` 的 llm/asr/vad/wake/tts/voice 六项 | `model-guide.tsx:168-179 ModelSummary` |
 | `未就绪：…` / 全就绪句 | 同上逐项 missing + `modelNames` 顺序 | 同上 |
@@ -149,9 +149,9 @@
 ## 4. 写副本 → 切主库（开关）
 
 ```text
-TOO_STORE_WRITE=copy      → <data>/too-desktop.p2-copy.sqlite
+TOO_STORE_WRITE=copy      → 数据目录/too-desktop.p2-copy.sqlite
                              首次打开从主库 VACUUM INTO 一致性快照；之后只写副本
-TOO_STORE_WRITE=primary   → <data>/too-desktop.sqlite（默认：缺失/其它值都按主库）
+TOO_STORE_WRITE=primary   → 数据目录/too-desktop.sqlite（默认：缺失/其它值都按主库）
 ```
 
 - 测试 `copy_target_is_isolated_from_primary` 验证：副本读到主库数据 → 写副本 → 主库文件**逐字节不变** →
@@ -380,6 +380,7 @@ cargo build --release            # 47.02 s 首建；媒体代理修复后重建 
 | `docs/rust-port-plan.md` | 更新 §P2 完成状态 + 遗留项 |
 
 `cargo fmt --check` 最终状态：0 diff（格式化了本轮所有新/改文件；媒体代理格式化其 `player.rs`/`main.rs` 两处后复核）。
+
 
 
 
