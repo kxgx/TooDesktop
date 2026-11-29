@@ -38,7 +38,7 @@ impl DriveKind {
 /// 归一化 Windows 路径：
 /// - `/` 统一为 `\`
 /// - `\\?\UNC\主机\共享\...` 还原为 `\\主机\共享\...`
-/// - `\\?\C:\...` 还原为 `C:\...`
+/// - `\\?\本机绝对路径` 还原为 `本机绝对路径`
 pub fn normalize_path(raw: &str) -> String {
     let s = raw.replace('/', "\\");
     let lower: String = s.chars().take(8).collect::<String>().to_ascii_lowercase();
@@ -420,5 +420,6 @@ mod tests {
         );
     }
 }
+
 
 

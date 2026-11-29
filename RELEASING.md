@@ -11,7 +11,7 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 
 ## 版本号规则
 
-- **Rust 新栈**：标签 `next-vX.Y.Z`，需与 `package.json` 和 `apps/desktop-egui/Cargo.toml` 的版本一致。
+- **Rust 新栈**：标签 `next-vX.Y.Z`，需与 `package.json`、`apps/desktop-egui/Cargo.toml` 和 `apps/desktop-egui/Cargo.lock`（`too-desktop-egui` 条目）三处一致。
 - **Electron 旧栈**：标签 `vX.Y.Z`（例如 `v0.1.0`），需与 `package.json` 的版本一致。
 - **末位 Z 是小版本号**：日常迭代时递增，例如 `v0.1.0` → `v0.1.1`。
 - **X.Y 是大版本号**：重大更新时进位，例如 `v0.1.1` → `v0.2.0`；X 为 0 时由 Y 起大版本作用，例如 `v0.9.3` → `v0.10.0` 表示一次大版本更新。
@@ -27,7 +27,7 @@ TooDesktop 以 Git 标签驱动发版：推送符合格式的版本标签后，G
 **Rust 新栈**（主发布线）：
 
 ```bash
-# 同步 package.json 与 apps/desktop-egui/Cargo.toml 的 version
+# 同步 package.json、apps/desktop-egui/Cargo.toml 与 Cargo.lock（too-desktop-egui）的 version
 git tag next-v0.1.2
 git push origin next-v0.1.2
 ```
@@ -60,7 +60,7 @@ git push origin v0.1.0
 
 ## Rust 新栈发版（`next-vX.Y.Z`）
 
-`Release (egui)` 工作流：标签校验（`next-vX.Y.Z`，且与 `package.json`、`apps/desktop-egui/Cargo.toml` 一致）→ `cargo fmt --check` → `cargo test` → 构建 `too-core` / `desktop-runtime` / egui 应用 → `scripts/package-egui.mjs` 组装便携包（含 `LICENSE`、`THIRD_PARTY.md`、`licenses/`）→ 包内容校验 → 上传产物并发布。发布正文为工作流内固定文案；本线暂不生成 `.sha256` 与 `SHA256SUMS.txt`。
+`Release (egui)` 工作流：标签校验（`next-vX.Y.Z`，且与 `package.json`、`apps/desktop-egui/Cargo.toml`、`Cargo.lock` 三处一致）→ `cargo fmt --check` → `cargo test` → 构建 `too-core` / `desktop-runtime` / egui 应用 → `scripts/package-egui.mjs` 组装便携包（含 `LICENSE`、`THIRD_PARTY.md`、`licenses/`）→ 包内容校验 → 上传产物并发布。发布正文为工作流内固定文案；本线暂不生成 `.sha256` 与 `SHA256SUMS.txt`。
 
 ## 质量门禁
 
@@ -77,7 +77,7 @@ git push origin v0.1.0
 | ✅ | 依赖安全审计 | `pnpm audit --prod --audit-level=critical`：发布物不得含已知 critical 漏洞（已用 `pnpm-workspace.yaml` 的 overrides 固定 `proxy-addr` 修复版本） | 必需门禁，流水线失败 |
 | ⚠️ | 高危/中危漏洞跟踪 | high / moderate 多为上游传递依赖引入（如 undici、MCP SDK），逐项列在 `pnpm audit` 输出中持续跟踪 | 不拦截，随上游修复升级 |
 | ⚠️ | Rust 依赖审计 | `cargo audit` 需在 CI 额外安装才能运行，暂未覆盖 | 不拦截，待后续补上 |
-| ✅ | 版本一致性 | 仅发版：Electron 线标签 `vX.Y.Z` 去掉 `v` 须等于 `package.json` 的 `version`；Rust 线 `next-vX.Y.Z` 须同时等于 `package.json` 与 `apps/desktop-egui/Cargo.toml` | 必需门禁，流水线失败 |
+| ✅ | 版本一致性 | 仅发版：Electron 线标签 `vX.Y.Z` 去掉 `v` 须等于 `package.json` 的 `version`；Rust 线 `next-vX.Y.Z` 须同时等于 `package.json`、`apps/desktop-egui/Cargo.toml` 与 `Cargo.lock` | 必需门禁，流水线失败 |
 | ✅ | 发布预检 | 仅发版打包阶段：`release-preflight.mjs` 检查发行资源完整性（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |
 | ✅ | 产物校验 | 仅发版打包阶段：zip 存在且命名含版本号、内含 `resources/too-core/too-core.exe`、`.sha256` 与实际哈希一致 | 必需门禁，不产生 Release |
 | ✅ | 发行产物校验 | 仅发版打包阶段：`verify-release.mjs` 解包逐项校验 zip 内容与组件架构（含 `resources/too-core/too-core.exe`） | 必需门禁，不产生 Release |
@@ -95,5 +95,6 @@ git push origin v0.1.0
 5. 已知限制如实声明（未实现能力、未验证平台、未达成指标不得写成已达成）。
 
 复审结论需包含「文案脱敏：通过/不通过（列出命中文件与行）」一项。
+
 
 

@@ -3,7 +3,7 @@
 //! 规范来源：`apps/desktop/main/index.ts:293-311`（Electron `protocol.handle('too-asset')`）。
 //! Rust 侧不注册自定义协议，而是给 UI/播放层提供同一套语义：
 //!
-//! - [`parse_too_asset_url`]：`too-asset://media/<uuid>[/thumb]` → 素材 id / 是否缩略图；
+//! - [`parse_too_asset_url`]：`too-asset://media/UUID 标识[/thumb]` → 素材 id / 是否缩略图；
 //! - [`decide_range`]：`Range: bytes=start-end` → 200 全量 / 206 局部 / 416 越界；
 //! - [`TooAssetServer::serve`]：直接返回 `{status, headers, body}`，字节读自本地
 //!   `assets/<file>`，**不启动任何服务/子进程**；
@@ -582,3 +582,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 }
+

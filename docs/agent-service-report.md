@@ -270,7 +270,7 @@ P8 新增的 42 个默认用例在整进程全量跑中**全部通过**。
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\av-temp'; New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TMP = $tmp; $env:TEMP = $tmp
 
@@ -339,6 +339,7 @@ foreach ($s in 'chat','wardrobe','show-editor','creation-canvas','settings-model
 
 
 > **计数更新（复审修复后，`d55042d`）**：§8.1 的「628 passed / 2 failed」是修复前快照；根因已定位为 `capture` 测试污染进程 DPI 状态（`ExtractIconExW` small 句柄变 NULL）并已修复。最终实测：lib **630 passed / 10 ignored**、全仓 **657 passed / 0 failed / 27 ignored**；CI run 46180823284 全绿。
+
 
 
 

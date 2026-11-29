@@ -15,7 +15,7 @@
 //!
 //! - 与 TS 一样流式读写，不把 8 GB 媒体整体读入内存；先写同目录唯一 `.partial`
 //!   文件，成功后 rename，失败清理。
-//! - 导入先在 `<数据根>/event-packages/import-<uuid>/` 校验全部素材（声明长度 +
+//! - 导入先在 `<数据根>/event-packages/import-UUID 标识/` 校验全部素材（声明长度 +
 //!   实际字节 + SHA-256 双重校验），再逐素材探测/生成缩略图，最后用一个
 //!   `BEGIN IMMEDIATE` 事务提交素材行 + 草稿 +（published）版本 1，失败回滚并清理。
 //! - 内置媒体升级（`importBuiltin`/`upgradeBuiltin`）与首次启动目录准备不在 P5a；
@@ -2111,3 +2111,4 @@ mod tests {
         );
     }
 }
+

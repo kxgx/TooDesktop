@@ -175,7 +175,7 @@ TOO_STORE_WRITE=primary   → <data>/too-desktop.sqlite（默认：缺失/其它
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 # 本机 DSH/沙箱：MSVC 子进程需要可写 TEMP（否则 bundled SQLite 报 D8050）
 $tmp = Join-Path (Get-Location) 'target\test-tmp\cargo-temp'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
@@ -288,7 +288,7 @@ Rust 写出的夹具
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 cargo build --release            # 47.02 s 首建；媒体代理修复后重建 18.15 s
                                   # 最终 release exe 36,186,624 字节（SHA-256 3955DF37…F9AD）
 
@@ -380,5 +380,6 @@ cargo build --release            # 47.02 s 首建；媒体代理修复后重建 
 | `docs/rust-port-plan.md` | 更新 §P2 完成状态 + 遗留项 |
 
 `cargo fmt --check` 最终状态：0 diff（格式化了本轮所有新/改文件；媒体代理格式化其 `player.rs`/`main.rs` 两处后复核）。
+
 
 

@@ -376,7 +376,7 @@ skia-card OK（基线内）: 差异 912 ≤ 已接受基线 912
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 
 cargo fmt --check
 cargo check --all-targets
@@ -433,7 +433,7 @@ foreach ($s in 'chat','wardrobe','show-editor','creation-canvas','settings-model
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $env:TEMP=(Resolve-Path .).Path + '\target\av-temp'; $env:TMP=$env:TEMP
 cargo test --lib logic::download::tests -- --test-threads=1
 cargo test --lib logic::job::tests -- --test-threads=1
@@ -492,4 +492,5 @@ cargo test --lib（全量）                   ✅ 576 passed / 0 failed / 10 ig
    `target/av-temp`。
 
 > **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
+
 

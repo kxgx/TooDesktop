@@ -49,7 +49,7 @@
 ### 2.2 `src/logic/characters/package.rs` — `.toochar`
 
 - 清单 `CharacterPackage`（format/version/exportedAt/character/outfits/prefs/media）严格校验；
-  媒体路径 `media/<uuid><ext>`、名字 ≤255。
+  媒体路径 `media/UUID 标识<ext>`、名字 ≤255。
 - 导出：收集角色 + 装扮 + `chatIdle` 引用的素材 → 只打包真实存在的文件 →
   `character.json`（deflate）+ 媒体（mp4/webm/mov/png/jpg/jpeg/webp/mp3/m4a/aac/ogg/flac 用
   stored，其余如 `.wav` 用 deflate，与 yazl `compress` 规则相同）→ `.partial` 后 rename。
@@ -217,7 +217,7 @@ release（最终树）实测：
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\test-tmp'; New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TMP = $tmp; $env:TEMP = $tmp
 
@@ -259,5 +259,6 @@ foreach ($screen in 'chat','wardrobe','show-editor','creation-canvas','settings-
 7. **音频探测**：非 WAV 参考录音/音频素材需要媒体层补探测（与 P5a 报告遗留项相同）。
 8. **UI/快照接线**：`CharactersState`/`TulingState` 尚未加入全局 `Snapshot`，角色页/衣橱/
    聊天页的按钮与 `character.ensureDefaults` 启动钩子属屏幕层（本任务约束不改屏幕绘制）。
+
 
 

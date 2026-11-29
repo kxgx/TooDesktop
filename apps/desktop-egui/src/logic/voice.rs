@@ -703,7 +703,7 @@ impl VoicePaths {
         }
     }
 
-    /// `speech/<uuid>.wav`（拒绝路径穿越；与 `too-voice.ts:30` 同一校验）。
+    /// `speech/UUID 标识.wav`（拒绝路径穿越；与 `too-voice.ts:30` 同一校验）。
     pub fn speech_path(&self, id: &str) -> Result<PathBuf, VoiceError> {
         if !is_uuid(id) {
             return Err(VoiceError::protocol(MSG_INVALID_SPEECH));
@@ -925,7 +925,7 @@ pub struct ListenResult {
     pub wake: bool,
 }
 
-/// 合成结果（`speech/<uuid>.wav`）。
+/// 合成结果（`speech/UUID 标识.wav`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Speech {
     /// 语音 id。
@@ -2403,3 +2403,4 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 }
+

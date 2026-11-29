@@ -41,7 +41,7 @@
 |---|---|---|
 | 清单 | `format=toodesktop-event`、`version`、`appVersion`、`exportedAt`、`source`、`spec`、`media` | 同字段/strict 未知键拒绝 |
 | v1 | `version=1`、`media` 为单对象或 `null`，文件 `media.<ext>`、`preview.png`，`media.id` 必须等于 `spec.assetId` | 导出：`spec.videoClips` 缺失 → v1；导入接受旧包 |
-| v2 | `version=2`、`media[]` ≤32、`media-<uuid>.<ext>` / `preview-<uuid>.png`、素材引用精确匹配、合计 ≤8 GiB | 同 TS `eventPackageV2Schema` |
+| v2 | `version=2`、`media[]` ≤32、`media-UUID 标识.<ext>` / `preview-UUID 标识.png`、素材引用精确匹配、合计 ≤8 GiB | 同 TS `eventPackageV2Schema` |
 | appVersion | `env!("CARGO_PKG_VERSION")`（0.1.0，来源标记；不参与校验） | TS 用 `app.getVersion()` |
 | 导出时间 | `now_iso()`（`toISOString()` 等价） | 同 |
 | 压缩 | 媒体/预览 `Stored`（不重复压缩）、清单 `Deflated`；>4 GiB 用 ZIP64 | 与 yazl 行为一致 |
@@ -65,7 +65,7 @@
 
 1. 打开并做 §2.2 校验 → 读 `manifest.json`（≤16 MiB）→ JSON/格式/版本/清单 schema。
 2. 素材引用/发布编排/文件集合校验。
-3. 在 `<数据根>/event-packages/import-<uuid>/` 解包（拒绝符号链接根目录），逐份做长度+哈希校验。
+3. 在 `<数据根>/event-packages/import-UUID 标识/` 解包（拒绝符号链接根目录），逐份做长度+哈希校验。
 4. `repairBuiltinCoordinates` → 重建作品 id、轨道 id、动作 id、关联 actionId（`archive.ts:197-205`）。
 5. 逐素材：复制到 `<数据根>/assets/<新id><ext>`（先 `.partial` 再改名）→ `PackageProbe` 探测 → 写 `<新id>.thumb.png` → 构造与 `store.importFile` 同字段的素材 JSON。
 6. 重建片段 id/素材 id（`store.ts:178-181`），保持重复引用关系。
@@ -82,7 +82,7 @@
 2. 计算 `videoAssetIds`（按片段顺序去重）；`version = spec.videoClips 为数组 ? 2 : 1`。
 3. 逐素材指纹（文件 ≤8 GiB、预览 ≤16 MiB），累计媒体总量 >8 GiB 拒绝。
 4. 生成清单（JSON 两空格缩进），>16 MiB 拒绝。
-5. 写 `.<目标文件名>.<uuid>.partial`（同目录），先媒体/预览后清单，总量限流；成功后 `rename` 到目标；失败/取消删除 partial。
+5. 写 `.<目标文件名>.UUID 标识.partial`（同目录），先媒体/预览后清单，总量限流；成功后 `rename` 到目标；失败/取消删除 partial。
 6. 返回 `{cancelled:false, source, name, draftId}`；默认文件名为
    `${清洗后的作品名}.toodesktop.zip`（非法字符→`_`、去尾部 `. `、截 100 字）。
 
@@ -142,7 +142,7 @@
 | fixture | 字节 | SHA-256 | zod | 条目 |
 |---|---|---|---|---|
 | `draft-v1.toodesktop.zip` | 5,533 | `fbbaf4a86387ce9ea97b4504c9fafee98c8f8e77a2b37fa439d8cab61fed8012` | v1 ✅ | `manifest.json`、`media.mp4`、`preview.png` |
-| `published-v2.toodesktop.zip` | 8,856 | `566425f86f395130246c57066151d9b828a5b38d012e60af086f8242e3b7769d` | v2 ✅ | `manifest.json` + 2×(`media-<uuid>.*` + `preview-<uuid>.png`) |
+| `published-v2.toodesktop.zip` | 8,856 | `566425f86f395130246c57066151d9b828a5b38d012e60af086f8242e3b7769d` | v2 ✅ | `manifest.json` + 2×(`media-UUID 标识.*` + `preview-UUID 标识.png`) |
 
 Rust 用假探测（`FakeProbe`，1280×720/8000 ms）导入并断言：
 - v1：单素材、`assetId` 重建、动作/轨道 id 全部重建、媒体字节与 SHA-256 与清单一致、草稿不生成发布版本、临时目录清空；
@@ -241,7 +241,7 @@ release（最终树）实测，输出与热力图在 `apps/desktop-egui/target/p
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\test-tmp\cargo-temp'; New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TMP = $tmp; $env:TEMP = $tmp
 
@@ -290,3 +290,4 @@ foreach ($screen in 'chat','wardrobe','show-editor','creation-canvas','settings-
    （当前 0.1.2）；该字段仅来源标记、不参与校验，若需要完全一致可在打包脚本注入。
 7. **ZIP 精确兼容边界**：加密/AES 条目、多卷 ZIP 与自定义 extra field 未支持（TS 也只允许
    stored/deflate）；ZIP64 中央目录已支持（媒体可达 8 GiB）。
+

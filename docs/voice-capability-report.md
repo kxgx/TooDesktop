@@ -92,7 +92,7 @@ too-voice.exe --root <dataDir>/tuling-voice --models <dataDir>/models [--bundled
 | `transcribed` | `rid`, `text`/`error` | 回答在线识别事件 |
 | `devices` / `selftest` / `extract` / `enroll` | 见 `Program.cs` | 设备、自检、解压、音色（引擎侧既有能力；Rust 桥保留透传 `request`） |
 
-指令统一为 `{"id":"<uuid>","op":"…",…}`，成功 `{"id","ok":true,…}`，失败
+指令统一为 `{"id":"UUID 标识","op":"…",…}`，成功 `{"id","ok":true,…}`，失败
 `{"id","ok":false,"error":"中文文案"}`。`VoiceClient::request` 按 id 路由并原样上抛引擎文案。
 
 ### 3.3 事件（Rust `VoiceEvent`）
@@ -208,7 +208,7 @@ too-voice.exe --root <dataDir>/tuling-voice --models <dataDir>/models [--bundled
 验收命令（release，`SKIA_BINARIES_URL` 本地缓存）：
 
 ```powershell
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 cargo build --release
 .\target\release\too-desktop-egui.exe --skia-screen out\voice-final\<id>.png --screen <id>
 ```
@@ -330,6 +330,7 @@ cargo test -- --test-threads=1
 未改：`native/voice-engine/**`（.NET 源码）、`packages/**`、`scripts/**`、工作流、其他屏幕绘制。
 
 > **时效说明**：本报告完成于 `cfcea34`；其后 CI 修复（ffmpeg 定位/跳过）与复审 P1 修复（单实例按 PID、下载 Job+退出清理、托盘自检重试、跳过已完成行）已合入，最终全仓测试与像素以最新提交的验证记录为准。
+
 
 
 

@@ -38,7 +38,7 @@ node scripts/package-egui.mjs --out dist-egui-smb --no-zip   # 本次为直接�
 
 ```powershell
 robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
-         共享盘根目录:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
+         共享路径下的临时目录\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
 ```
 
 | 项 | 值 |
@@ -59,7 +59,7 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 
 - 网络盘启动比本地慢约 **0.78–0.88 s**（数据目录写入本身 <0.3 s；差值未逐项拆分，主要来自 SMB 读取主程序/资源与首次初始化）。
 - 冷/温启动差异在测量噪声内（1.32 s vs 1.42 s，各 1 次），没有观察到“首次 SMB 启动特别慢”的额外惩罚。
-- `[theme] 加载 共享盘根目录:\__cap-smb-20261129\...\docs\theme.json`、`[floatball] 独立窗口已创建 …`、`[tray] 系统托盘已创建` 均出现在 stderr，说明相对路径资源、悬浮球、托盘从网络盘均正常工作。
+- `[theme] 加载 共享路径下的临时目录\__cap-smb-20261129\...\docs\theme.json`、`[floatball] 独立窗口已创建 …`、`[tray] 系统托盘已创建` 均出现在 stderr，说明相对路径资源、悬浮球、托盘从网络盘均正常工作。
 - **无控制台**：PE 头 `Machine=0x8664`、`Subsystem=2 (WINDOWS_GUI)`；启动后 `Win32_Process` 子进程列表为空（无 `conhost.exe`）。测试时 stderr 被测试脚本重定向到本地文件以取得上述日志，不改变应用的 GUI 子系统属性。
 - 全屏截图存证（本机测试产物，未入库）：`短路径构建目录\logs\smb-run1-screen.png`，可见标题 `TooDesktop` 的聊天界面。
 
@@ -93,7 +93,7 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 1. **主窗口识别**：`Process.MainWindowHandle` 会命中应用创建的悬浮球/工具窗口（标题为空、visible），导致“关窗不退出”的假象。必须用 `EnumWindows` 按 PID + 可见 + 标题前缀 `TooDesktop` 选主窗口；本次修正后退出行为完全符合设计。
 2. **SMB 服务器时钟偏差**：本机 `2026-11-29 04:45:23.223` 写入 `共享盘` 的文件，服务端读回 mtime 为 `04:46:15.777`，**快约 52.5 s**。因此不能用共享盘文件的 mtime 计算启动/落盘延迟，本报告全部用本地单调时钟轮询。
 3. **安全软件（本机安全软件）**：该机装有本机安全软件（`安全软件守护进程`/`安全软件托盘进程`）。它对本机新构建二进制有拦截行为（历史文档已记录：测试二进制写 `%TEMP%` 被拒、`cargo test` 被隔离）。本次实测中：
-   - 打包后的 `TooDesktop.exe` 从 `C:\...` 与 `共享盘根目录:\...` 启动均正常（未被阻止执行）；
+   - 打包后的 `TooDesktop.exe` 从 `本机绝对路径` 与 `共享路径下的临时目录\...` 启动均正常（未被阻止执行）；
    - 但测试脚本将「本地基线」数据目录指到 `短路径构建目录` 时被拒（`拒绝访问 (os error 5)`），改用工作区内 `TOO_DATA_DIR` 后正常——属本机 AV 环境限制，不影响网络盘主流程；
    - 执行后的网络盘 `TooDesktop.exe` 在清理时无法删除（**占用句柄无法枚举**：`del/rmdir/rename/attrib` 与强制 `net use 共享盘 /delete /y` 后重连均返回 `Access is denied`，`Get-Process` 找不到占用进程，本机安全软件 Quarantine 中无该文件副本；与 `docs/skia-screen-migration-guide.md` 坑 71 记录的症状同类），详见 §8。
 4. 本机 `%TEMP%` 对测试二进制不可写是既有环境事实（其它报告已记录），本次本地基线因此使用工作区数据目录。
@@ -111,10 +111,10 @@ robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
 
 ## 8. 清理
 
-- 测试临时目录：`共享盘根目录:\__cap-smb-20261129\`（共享盘上的独立目录，与既有目录无关）。
+- 测试临时目录：`共享路径下的临时目录\__cap-smb-20261129\`（共享盘上的独立目录，与既有目录无关）。
 - 结果：**`TooDesktop-Portable-0.1.4-x64` 下其余 43 个文件/目录已删除；`TooDesktop.exe` 删除被拒（`Access is denied`，`del/rmdir/rename/attrib` 均失败，且 `Get-Process`/模块枚举找不到占用进程；疑似本机安全软件或共享服务端扫描持有句柄，本机安全软件 Quarantine 中未出现该文件副本）。临时目录残留 1 个文件（41,682,432 B）**。
 - 进一步尝试：对 `共享盘` 执行 `net use 共享盘 /delete /y` 强制断开并立即重映射（已恢复 `共享盘 → 网络共享路径`），**重连后删除仍被拒**。由于 `其它映射盘`/`其它映射盘` 仍连着同一服务器（同一 SMB 会话），不能据此排除「本机安全软件经 UNC 持有句柄」；但可确认**无法通过本机枚举/常规手段找到占用者，客户端无法安全解除**。共享盘其余目录/映射（`其它映射盘 直播录像`、`其它映射盘 资料`）未受影响。
-- 处置建议：在本机安全软件中把该共享路径加入排除项/退出本机安全软件后执行 `rd /s /q 共享盘根目录:\__cap-smb-20261129`；或重启后重试。除该文件外无其它残留，也未改动共享盘既有目录。
+- 处置建议：在本机安全软件中把该共享路径加入排除项/退出本机安全软件后执行 `rd /s /q 共享路径下的临时目录\__cap-smb-20261129`；或重启后重试。除该文件外无其它残留，也未改动共享盘既有目录。
 - 本机测试日志与证据保存在 `短路径构建目录\logs\`（`smb-run1..3.*.log`、`local-run4.err.log`、`smb-result.json`、`smb-run1-screen.png`），不在仓库内。
 
 ## 9. 复现命令摘要
@@ -126,17 +126,18 @@ node scripts/package-egui.mjs --out dist-egui-smb --no-zip
 
 # 2) 复制到共享
 robocopy .\dist-egui-smb\TooDesktop-Portable-0.1.4-x64 `
-         共享盘根目录:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
+         共享路径下的临时目录\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64 /E /R:2 /W:2
 
 # 3) 启动并计时（脚本见 短路径构建目录\smb-test.ps1 的 Wait-Launch：
 #    EnumWindows 找标题前缀 TooDesktop 的可见主窗口；数据目录用本地 Stopwatch 轮询）
-共享盘根目录:\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64\TooDesktop.exe
+共享路径下的临时目录\__cap-smb-20261129\TooDesktop-Portable-0.1.4-x64\TooDesktop.exe
 
 # 4) 单实例：再执行同一条命令，应在 <1 s 内 exit 0 并置前已有窗口
 # 5) 退出：进程主窗口 PostMessage WM_CLOSE；托盘禁用时加 $env:TOO_TRAY_DISABLE='1'
 ```
 
 > **复审补充**：本报告实测对象为 **0.1.4 x64 便携包**（代码 `1f0bc88`）；0.1.5 未在 SMB 重跑。残留 1 个 `TooDesktop.exe`（41,682,432 B）因疑似安全软件持句柄未能删除（尝试 `del/rmdir/rename/attrib`、断开重连映射均失败），建议在本机安全软件排除该共享路径或重启后 `rd /s /q` 清理。清理过程误删的 `其它映射盘` 映射已恢复。
+
 
 
 

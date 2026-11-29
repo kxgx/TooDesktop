@@ -67,7 +67,7 @@ Windows 参考基线由「Skia m152/m153 + DirectWrite `SkScalerContext_DW` 标�
 | feature key 差异 | 现用 key = `ganesh-gl-jpegd-jpege-pdf` | macOS 需 `metal`（≥ `ganesh-…-metal`）→ **包名/体积都变** | Linux 视后端需要 `vulkan`（或 `gl`+系统 GL） | 🟡（**三个平台三套包**） |
 | 不存在的目标 | 无 `*-gnullvm`、无 musl 预编译 → 只能 MSVC（旧栈 `scripts/native.ps1:9` 的 gnullvm 路线在新栈不可用） | — | 无 musl 预编译（Alpine 需自编） | ❌（gnullvm/musl） |
 | `textlayout` 取舍 | 明确不启用（避免 SkShaper 整行 blob 与 Blink 不一致，`Cargo.toml:50-60`） | 同样不启用 | 同样不启用 | ✅（一致） |
-| 获取方式 | 目前靠 `SKIA_BINARIES_URL=file://C:/skia-bin/…` 本地缓存（`docs/skia-canvas-report.md:334-339`）；**CI 未配置**（`.github/workflows/*` 无 skia/desktop-egui 任务） | 需可下载的远端 URL 或缓存 | 同 | 🟡（构建可复现性） |
+| 获取方式 | 目前靠 `SKIA_BINARIES_URL=file://本地 skia-binaries 缓存/…` 本地缓存（`docs/skia-canvas-report.md:334-339`）；**CI 未配置**（`.github/workflows/*` 无 skia/desktop-egui 任务） | 需可下载的远端 URL 或缓存 | 同 | 🟡（构建可复现性） |
 
 ### 1.4 文字：DirectWrite → CoreText / FontConfig 的重标定成本
 
@@ -341,3 +341,4 @@ Windows 参考基线由「Skia m152/m153 + DirectWrite `SkScalerContext_DW` 标�
 3. **Linux 按「固定镜像 + X11 优先」写进支持矩阵**；Wayland 只承诺结构一致（截图/定位不可自动化）。
 4. **媒体/音频面单独排期**，不要混在「UI 可移植」里：它们的成本主要来自「从零实现 + 许可/体积取舍」，不是「换 API」。
 5. **像素承诺的对外表述**：Windows 保留 `docs/pixel-baseline.md` 原文；macOS/Linux 明确写「平台内自洽 + 结构一致」，并说明「与 Windows 参考图逐像素一致」不在范围内（§3.5）。
+

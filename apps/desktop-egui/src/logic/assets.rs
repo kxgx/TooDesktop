@@ -9,7 +9,7 @@
 //!
 //! # 与 Electron 的兼容
 //!
-//! - 文件名仍是 `<uuid><ext>`、缩略图仍是 `<uuid>.thumb.png`（没有改到 `assets/.thumbs`），
+//! - 文件名仍是 `UUID 标识<ext>`、缩略图仍是 `UUID 标识.thumb.png`（没有改到 `assets/.thumbs`），
 //!   旧 Electron 版可以直接读取 Rust 导入的素材，反之亦然；
 //! - 素材行 JSON 的字段与对象字面量顺序与 TS `store.ts:140` 一致；
 //! - 删除被占用素材的拒绝文案与 `store.ts:95-99` **逐字相同**；
@@ -563,7 +563,7 @@ fn allocate_destination(
     })
 }
 
-/// 分配不冲突的目标文件名：`<uuid><ext>`、`<uuid><ext>.partial`、`<uuid>.thumb.png`
+/// 分配不冲突的目标文件名：`UUID 标识<ext>`、`UUID 标识<ext>.partial`、`UUID 标识.thumb.png`
 /// 任意一个已存在就换一个 id（v4 UUID 碰撞理论上不会发生，这里只是把冲突处理写死）。
 fn allocate_destination_with(
     assets_dir: &Path,
@@ -1210,3 +1210,4 @@ mod tests {
         assert_eq!(DESKTOP_STATE_KEY, "desktop-playback:v1");
     }
 }
+

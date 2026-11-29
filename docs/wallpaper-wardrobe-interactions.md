@@ -96,8 +96,8 @@ main.rs (ShellApp)
 `TEMP/TMP=target/av-temp`：
 
 ```powershell
-$env:SKIA_BINARIES_URL="file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz"
-$env:CARGO_TARGET_DIR="...\apps\desktop-egui\target\p9-verify"
+SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
+$env:CARGO_TARGET_DIR="构建目录下的 p9-verify"
 $env:CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL="1"
 $env:TEMP="$env:CARGO_TARGET_DIR\..\av-temp"; $env:TMP=$env:TEMP
 cargo test --release --lib
@@ -220,7 +220,7 @@ ffmpeg 现场生成 0.5 s MP4）。
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL="file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz"
+SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 
 # 默认测试（不 spawn）
 cargo test --lib
@@ -236,3 +236,4 @@ foreach ($s in @('chat','creation-canvas','floating-ball','music-mode','rps','se
 # 真实链路（缺 Lively 时成功段 skip；失败段必过）
 cargo test --test p9_wallpaper_wardrobe -- --ignored --nocapture
 ```
+

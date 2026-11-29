@@ -572,7 +572,7 @@ impl DesktopPlayback {
             if !is_custom_outfit_id(id) {
                 return Err(StoreError::new(
                     CODE_INVALID_REQUEST,
-                    "outfitId 需为 custom-<uuid>",
+                    "outfitId 需为 custom-UUID 标识",
                 ));
             }
         }
@@ -622,7 +622,7 @@ impl DesktopPlayback {
         if !is_custom_outfit_id(outfit_id) {
             return Err(StoreError::new(
                 CODE_INVALID_REQUEST,
-                "outfitId 需为 custom-<uuid>",
+                "outfitId 需为 custom-UUID 标识",
             ));
         }
         self.init(store)?;
@@ -981,7 +981,7 @@ pub struct DesktopOutfitCustomSaveArgs {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DesktopOutfitCustomRemoveArgs {
-    /// `custom-<uuid>`。
+    /// `custom-UUID 标识`。
     pub outfit_id: String,
 }
 
@@ -3970,3 +3970,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 }
+

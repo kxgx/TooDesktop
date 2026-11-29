@@ -23,7 +23,7 @@ Other windows stay in the main process: the main window, media probing, media ed
 
 ## Wire (`desktop-host-wire.ts`)
 
-- The main process listens on a private named pipe `\\.\pipe\too-desktop-host-<uuid>`. Messages are JSON, one per line, at most 64 MB each.
+- The main process listens on a private named pipe `\\.\pipe\too-desktop-host-UUID 标识`. Messages are JSON, one per line, at most 64 MB each.
 - The first message from the host must be `hello` with the exact nonce and the pid of the spawned child. Anything else is closed. The pipe accepts one connection, then stops listening.
 - Main process to host: `create`, `load`, `call` (window operations), `send` (renderer events), `reply` (answers to the host's requests), `ping`, `quit`.
 - Host to main process: `hello`, `created` (with the HWND), `result`, `window` (`closed`, `blur`, `gone`, `unresponsive`, `fail-load`), `console`, `log`, `invoke` and `emit` (renderer IPC), `resolve` (media URL), `pong`.
@@ -51,3 +51,4 @@ Other windows stay in the main process: the main window, media probing, media ed
 - Smoke and Electron checks keep local surfaces unless `TOO_DESKTOP_HOST=1`.
 - `tests/desktop-host.test.ts` drives the real pipe client against a stand-in process. It covers routing, ownership, crash recovery, the unresponsive kill, nonce rejection and restart backoff.
 - Run the interaction check with `TOO_DESKTOP_HOST=1` to verify real desktop attachment from the host.
+

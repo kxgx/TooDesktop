@@ -272,7 +272,7 @@ WorkingSet 只可能通过额外裁剪（见下）低于 100，但不代表提�
 验证：
 
 ```powershell
-$env:SKIA_BINARIES_URL="file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz"
+SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 cargo fmt --check          # 通过
 cargo test                 # 517 passed / 0 failed（491 lib + 26 集成）
 cargo build --release      # 通过
@@ -284,5 +284,6 @@ too-desktop-egui.exe --skia-card out/card.png      # 差异 912
 > 测试环境注意：DSH 沙箱禁止被测进程写系统 `%TEMP%`，`logic::lively` 等 8 个测试会因
 > `create_dir_all(%TEMP%)` 权限失败；把 `TEMP`/`TMP` 指向工作区内可写目录
 > （如 `apps/desktop-egui/out/test-tmp`）后 **517 passed / 0 failed**。这不是代码回归。
+
 
 

@@ -249,7 +249,7 @@ pub fn character_key(character_id: Option<&str>) -> String {
 // 会话指针（与 TS 互读写）
 // ---------------------------------------------------------------------------
 
-/// 角色 id 是否合法（内置或 `char-<uuid>`）。
+/// 角色 id 是否合法（内置或 `char-UUID 标识`）。
 pub fn is_character_id(value: &str) -> bool {
     CHARACTER_ID.is_match(value)
 }
@@ -1014,3 +1014,4 @@ mod tests {
         assert_eq!(message_iso(&msg), "2023-11-14T22:13:20.000Z");
     }
 }
+

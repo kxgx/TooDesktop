@@ -650,7 +650,7 @@ impl Default for InteractionWidget {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CustomOutfit {
-    /// `custom-<uuid>`。
+    /// `custom-UUID 标识`。
     pub id: String,
     /// 名称（trim 后 1-30 字）。
     pub name: String,
@@ -862,7 +862,7 @@ impl DesktopState {
         }
         for outfit in &self.custom_outfits {
             if !is_custom_outfit_id(&outfit.id) {
-                return Err(invalid("customOutfits.id 需为 custom-<uuid>"));
+                return Err(invalid("customOutfits.id 需为 custom-UUID 标识"));
             }
             require_trimmed_text(&outfit.name, "customOutfits.name", 30)?;
             require_uuid(&outfit.asset_id, "customOutfits.assetId")?;
@@ -1658,3 +1658,4 @@ mod tests {
         assert!(validate_event_spec(&bad_action).is_err());
     }
 }
+

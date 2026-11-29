@@ -40,7 +40,7 @@
 | E14 | `apps/desktop/main/index.ts:261`（另见 `:385`） | `getNativeWindowHandle().readBigUInt64LE()` 当 HWND 传给原生；`screen.dipToScreenRect()` 做 DIP→物理像素 | 桌面层、悬浮球 | macOS：句柄是 `NSView*`；`dipToScreenRect/screenToDipRect` 文档标注**仅 Windows**；Linux：X11 XID，Wayland 不支持 | 需平台后端 |
 | E15 | `apps/desktop/main/taskbar-preview.ts:5-7` | `desktopCapturer` 截屏幕缩略图，按 `desktop.layout` 裁剪任务栏条带 | 桌面布局预览 | macOS：无任务栏概念（Dock/菜单栏），且需屏幕录制权限；Linux：PipeWire portal，DE 差异大 | 需平台后端 |
 | E16 | `apps/desktop/main/image-decode.ts:8-11,24,44-54` | 用 PowerShell + WPF/WIC 解码 TIFF/HEIC（`nativeImage` 只认 PNG/JPEG） | 素材导入 | macOS：ImageIO/`sips`；Linux：libheif/ImageMagick | 需平台后端 |
-| E17 | `apps/desktop/main/desktop-host-client.ts:132,155`（协议见 `desktop-host-wire.ts:3`） | `\\.\pipe\too-desktop-host-<uuid>` 命名管道 + 子进程承载全部桌面层窗口 | 桌面层隔离 | macOS/Linux：Unix domain socket / socketpair；macOS 需处理 104 字节路径上限 | 需平台后端 |
+| E17 | `apps/desktop/main/desktop-host-client.ts:132,155`（协议见 `desktop-host-wire.ts:3`） | `\\.\pipe\too-desktop-host-UUID 标识` 命名管道 + 子进程承载全部桌面层窗口 | 桌面层隔离 | macOS/Linux：Unix domain socket / socketpair；macOS 需处理 104 字节路径上限 | 需平台后端 |
 | E18 | `apps/desktop/main/desktop-host.ts:20,74,91` | 校验管道路径；把子进程窗口 HWND 回传主进程；代理 `setShape` 等调用 | 桌面层 | 同 E17；句柄语义见 E14 | 需平台后端 |
 | E19 | `apps/desktop/main/interaction-launcher.ts:94,128-134,169-171,179` | 悬浮球：命名管道 + HWND + `attach-interaction`（挂桌面并改父窗口）+ `setShape` + 原生拖动 | 悬浮球 | macOS：窗口可做，但「挂到桌面图标之下」无公开 API；Linux：仅 X11 | 需平台后端（macOS 贴桌面部分不可行） |
 | E20 | `apps/desktop/main/desktop-loading.ts:32,67,79-80` | 启动/切换壁纸时的桌面加载覆盖层：DIP→物理矩形 + `attach-desktop-loading` | 桌面层 | 同 E19 的桌面挂载问题 | 需平台后端 |
@@ -114,7 +114,7 @@
 
 | 编号 | 位置 | 用途 | 功能域 | macOS / Linux 对应物 | 判定 |
 | --- | --- | --- | --- | --- | --- |
-| N1 | `packages/integrations/native.ts:39`（同 `:55-58`） | `\\.\pipe\too-desktop-<pid>-<uuid>` 服务端 + `--pipe` 拉起原生运行器 | 桌面层、音乐、游戏 | Unix domain socket / socketpair；注意路径长度 | 需平台后端 |
+| N1 | `packages/integrations/native.ts:39`（同 `:55-58`） | `\\.\pipe\too-desktop-进程 ID-UUID 标识` 服务端 + `--pipe` 拉起原生运行器 | 桌面层、音乐、游戏 | Unix domain socket / socketpair；注意路径长度 | 需平台后端 |
 | N2 | `packages/integrations/native.ts:104-106` | 注释与实现依赖「Windows 命名管道无半关闭」：退出时直接 destroy 句柄 | 桌面层 | POSIX：`shutdown`/`close` 语义不同 | 需平台后端 |
 | N3 | `packages/integrations/native.ts:30,58` | `spawn(..., {windowsHide:true})` | 进程 | Node 在 POSIX 忽略该选项 | 直译 |
 | N4 | `packages/integrations/lively.ts:30` | `LOCALAPPDATA` 下 Lively 配置目录 | 壁纸 | 对象不存在（见 E2） | 不可行 |
@@ -133,8 +133,8 @@
 | N17 | `packages/agent/workspaces.ts:12` | `process.platform==='win32' ? '\\' : '/'` 拼接越界判断 | 助手工作区 | 已是跨平台写法 | 直译 |
 | N18 | `packages/integrations/local-model.ts:49` | 定位并启动 `ollama.exe` | 本地模型 | 官方 macOS/Linux 二进制（`ollama`） | 直译 |
 | N19 | `packages/integrations/local-model.ts:33-39,63` | 子进程环境变量白名单：`SystemRoot/PATH/APPDATA/LOCALAPPDATA/ProgramData/COMSPEC/PATHEXT/USERPROFILE` | 本地模型 | POSIX：`HOME`/`XDG_*`/`TMPDIR`；白名单需改写 | 直译 |
-| N20 | `packages/integrations/local-model.ts:96-111` | `taskkill /PID <pid> /T /F` 结束 Ollama 进程树 | 进程治理 | POSIX：`process.kill(-pgid)` 或 `pkill -P` | 需平台后端 |
-| N21 | `packages/ai/llama-process.ts:79-88` | `tasklist /FI "PID eq"` 确认陈旧 PID 仍是 llama-server 后再杀 | 对话、语音 | macOS：`ps -p <pid> -o comm=`；Linux：`/proc/<pid>/comm` | 需平台后端 |
+| N20 | `packages/integrations/local-model.ts:96-111` | `taskkill /PID 进程 ID /T /F` 结束 Ollama 进程树 | 进程治理 | POSIX：`process.kill(-pgid)` 或 `pkill -P` | 需平台后端 |
+| N21 | `packages/ai/llama-process.ts:79-88` | `tasklist /FI "PID eq"` 确认陈旧 PID 仍是 llama-server 后再杀 | 对话、语音 | macOS：`ps -p 进程 ID -o comm=`；Linux：`/proc/进程 ID/comm` | 需平台后端 |
 | N22 | `packages/ai/installation.ts:21,32,40` | 用 `ollama.exe` 校验/启动本地理解引擎 | 本地模型 | 换二进制名即可 | 直译 |
 | N23 | `packages/integrations/flash-next-runtime.ts:41,74-78` | `llama-server.exe` + CUDA DLL，启动/结束时 `taskkill` | 对话（Flash-Next） | 需 macOS Metal / Linux CUDA-Vulkan 资产与进程治理 | 需平台后端 |
 | N24 | `packages/ai/flash-next-installation.ts:18` | 校验 `llama-server.exe` + `cuda*.dll` 完整性 | 对话 | 资产列表随平台变化 | 需平台后端 |
@@ -393,5 +393,6 @@
 4. **语音引擎跨平台发布**（Q8/Q9）：决定是「中」还是「大」。
 5. **GPU 显存语义**（Q10）：决定本地生图门槛与硬件检测文案是否可信。
 6. **Lively 替代**（Q16）：决定壁纸/装扮是「重写」还是「砍掉」。
+
 
 

@@ -291,7 +291,7 @@ pub struct CharacterSourceItem {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Character {
-    /// `tuling` 或 `char-<uuid>`。
+    /// `tuling` 或 `char-UUID 标识`。
     pub id: String,
     /// 名字（trim 后 1–20）。
     pub name: String,
@@ -1041,7 +1041,7 @@ impl BuiltinInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutfitRecord {
-    /// `custom-<uuid>`。
+    /// `custom-UUID 标识`。
     pub id: String,
     /// 名字。
     pub name: String,
@@ -2880,3 +2880,4 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 }
+

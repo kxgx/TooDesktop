@@ -8,9 +8,9 @@
 //!                   {"v":1,"event":"journal","path":"..."}
 //!                   {"v":1,"event":"restored","reason":"completed","errors":[]}
 //!                   {"v":1,"event":"action","id":"...","atMs":...}
-//! 客户端 → 运行器   {"v":1,"type":"probe","id":"<uuid>"}
-//! 运行器 → 客户端   {"v":1,"id":"<uuid>","ok":true,"data":{...}}
-//!                   {"v":1,"id":"<uuid>","ok":false,"error":"desktop_unavailable"}
+//! 客户端 → 运行器   {"v":1,"type":"probe","id":"UUID 标识"}
+//! 运行器 → 客户端   {"v":1,"id":"UUID 标识","ok":true,"data":{...}}
+//!                   {"v":1,"id":"UUID 标识","ok":false,"error":"desktop_unavailable"}
 //! ```
 //!
 //! 行为与 TS 逐条对齐：
@@ -1352,3 +1352,4 @@ mod tests {
         eprintln!("closed = {:?}", client.closed_reason());
     }
 }
+

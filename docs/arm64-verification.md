@@ -12,7 +12,7 @@
 | C 编译器（ring 等） | LLVM 23.1.6，`LLVM 安装目录\bin`（`clang --version` → 23.1.6） |
 | MSVC ARM64 库 | VS2022 Community（本机 14.42/14.44 两套均在；x64 主机链接 arm64 成功） |
 | 构建目录 | `CARGO_TARGET_DIR=短路径构建目录`（短路径，规避中文长路径） |
-| Skia 二进制 | `SKIA_BINARIES_URL=file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz`（复用本地 arm64 预编译包） |
+| Skia 二进制 | `SKIA_BINARIES_URL=本地 skia-binaries 缓存包`（复用本地 arm64 预编译包） |
 
 每条构建命令实际使用的环境（PowerShell）：
 
@@ -22,7 +22,7 @@ $env:LLVM_HOME     = 'LLVM 安装目录'
 $env:LIBCLANG_PATH = 'LLVM 安装目录\bin'
 $env:CARGO_TARGET_DIR = '短路径构建目录'
 # egui 组件额外：
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 ```
 
 > ⚠ 本轮环境差异（首轮报告未记录）：`LLVM_HOME` 在用户/系统环境里为**空**；当前进程的 `LIBCLANG_PATH`
@@ -133,5 +133,6 @@ cd ../../apps/desktop-egui; cargo build --release --target aarch64-pc-windows-ms
 | too-desktop-egui | ✅ | 36.89 MB |
 
 条件同前：`CARGO_TARGET_DIR=短路径构建目录`、`LLVM_HOME`/`LIBCLANG_PATH` 指向 LLVM 23.1.6、`SKIA_BINARIES_URL` 指向本地 arm64 包。真机运行仍未验证（无 ARM64 硬件）。
+
 
 

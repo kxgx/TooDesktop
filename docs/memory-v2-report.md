@@ -395,9 +395,9 @@ $env:TOO_FLOATBALL_RASTER=1   # 强制悬浮球 CPU raster（无 WGL 环境回�
 测试环境（实际使用）：
 
 ```powershell
-$env:CARGO_TARGET_DIR="...\apps\desktop-egui\target-av"
+$env:CARGO_TARGET_DIR="构建目录\target-av"
 $env:CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL="1"
-$env:TEMP="...\apps\desktop-egui\target\av-temp"; $env:TMP=$env:TEMP
+$env:TEMP="构建目录下的 av-temp"; $env:TMP=$env:TEMP
 cargo test --release
 # → error: could not execute process ... 拒绝访问 (os error 5)
 ```
@@ -410,7 +410,7 @@ cargo test --release
 ## 9. 复现命令（摘要）
 
 ```powershell
-$env:SKIA_BINARIES_URL="file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz"
+SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 Set-Location apps/desktop-egui
 cargo build --release
 
@@ -445,5 +445,6 @@ target/release/too-desktop-egui.exe --floatball-shot out/mem-v2/final/release/fl
 
 
 > **复审补充（`e294ffa` 后）**：① 采样脚本用 `MainWindowHandle` 置顶时命中的实际是悬浮球窗口（`TooDesktop.FloatingBall.v1`），主窗口置顶复测 WS=123.23 / Private=123.49，与报告区间一致，绝对值可信；② `show_main_window` 已加 `FloatBallHost::refresh()`，主窗口恢复可见时会立即切回共享 GPU 渲染（不再等下一次球事件）；③ 文档前置：干净系统需要 x64 VC++ 2015-2022 Redistributable（已写入 README/使用说明/Release 正文）。
+
 
 

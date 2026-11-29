@@ -52,7 +52,7 @@
 |---|---|
 | crate | `skia-safe = "=0.153.3"`，`default-features = false`，features `binary-cache, jpeg, pdf, gl` |
 | 预编译包 | `skia-binaries-b7f043e0b1e2a850e702-x86_64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz`（7,896,336 B） |
-| 获取方式 | `SKIA_BINARIES_URL=file://C:/skia-bin/{tag}/skia-binaries-{key}.tar.gz`（本地缓存；默认从 rust-skia/skia-binaries 0.153.3 release 下载同名包） |
+| 获取方式 | `SKIA_BINARIES_URL` 指向本地 skia-binaries 缓存包（本地缓存；默认从 rust-skia/skia-binaries 0.153.3 release 下载同名包） |
 | 不需要 | LLVM/clang（预编译包内含 `bindings.rs`，不跑 bindgen）、C++ 编译 |
 | 构建耗时 | 全量 debug/release ≈25–30 s；增量 9 s（release） |
 | 失败回退（已实测） | 若预编译包不可用 → skia-bindings 转全量 C++ 构建，本机**无 LLVM**（`Unable to locate LLVM installation`），不可行 |
@@ -131,7 +131,7 @@ linear_metrics = false
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/{tag}/skia-binaries-{key}.tar.gz'
+$env:SKIA_BINARIES_URL='file://本地 skia-binaries 缓存/{tag}/skia-binaries-{key}.tar.gz'
 cargo run --release -- --skia-card out/skia-card.png   # 退出码 0=全 0，1=有差异
 ```
 
@@ -336,7 +336,7 @@ cd apps/desktop-egui
 # 预编译包（本机缺 LLVM，必须走预编译；把 tar.gz 放到 ASCII 路径后指过去）：
 #   https://github.com/rust-skia/skia-binaries/releases/download/0.153.3/
 #   skia-binaries-b7f043e0b1e2a850e702-x86_64-pc-windows-msvc-ganesh-gl-jpegd-jpege-pdf.tar.gz
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/{tag}/skia-binaries-{key}.tar.gz'
+$env:SKIA_BINARIES_URL='file://本地 skia-binaries 缓存/{tag}/skia-binaries-{key}.tar.gz'
 cargo build --release
 
 # Go/No-Go 探针（GL 信息 + 圆角矩形 + 真实文字 + PNG）
@@ -541,3 +541,4 @@ Ganesh 的覆盖率实现不同；无论 m152 还是 Graphite，都属于 Chromi
   （最大 65 级，仅 1 px）。没有任何几何错位、字形错位、字体错误或整块缺失。
 - 若以后拿到 m152 预编译包：只需把 `Cargo.toml` 的 `skia-safe` 换成 m152 版本并重跑
   `--skia-card`；预计弧线/描边残差能归零（但需同步复验 §3.3 的 LUT/contrast 标定）。
+

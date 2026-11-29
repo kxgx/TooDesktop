@@ -180,7 +180,7 @@ restore-windows@3600）全部派发，媒体时间到 4000ms 后进入 `complete
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\test-tmp\cargo-temp'; New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TMP = $tmp; $env:TEMP = $tmp
 
@@ -236,5 +236,6 @@ cargo build --release
 | `--overlay-demo` 证据 | `docs/media-evidence/overlay-demo-before.png`、`overlay-demo-composed.png`、`overlay-demo-composed-frame.png`、`overlay-demo.log` |
 | `--events-demo` 证据 | `docs/media-evidence/events-demo-composed.png`、`events-demo-composed-frame.png`、`events-demo.log` |
 | 复现脚本/数据 | `apps/desktop-egui/target/p4b-events-demo-data/`（scratch Store；不提交、不碰主库） |
+
 
 

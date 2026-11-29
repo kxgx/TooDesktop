@@ -529,7 +529,7 @@ impl Store {
         self.asset_path_on(&self.db, id, false)
     }
 
-    /// 缩略图路径（`<uuid>.thumb.png`）。
+    /// 缩略图路径（`UUID 标识.thumb.png`）。
     pub fn thumbnail_path(&self, id: &str) -> Result<PathBuf, StoreError> {
         self.asset_path_on(&self.db, id, true)
     }
@@ -1775,3 +1775,4 @@ mod tests {
         eprintln!("兼容性夹具已写入 {}", root.display());
     }
 }
+

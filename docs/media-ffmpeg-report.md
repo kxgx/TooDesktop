@@ -179,7 +179,7 @@ ProRes 的 LGPL 构建通常可行，但需重新验证 libvpx/HEVC 支持）。
 | 能力 | 状态 |
 |---|---|
 | 本机盘/Unicode 路径 | ✅（集成测试 `透明 视频 测试.mp4`） |
-| SMB / UNC 路径 | ✅（`共享盘根目录:\media-ffmpeg-test` 实测，见 §4.4） |
+| SMB / UNC 路径 | ✅（`共享路径下的临时目录\media-ffmpeg-test` 实测，见 §4.4） |
 | seek | ✅ 帧精确（输入 `-ss` + 重启），代价 ~0.15–0.3 s |
 | 暂停/播放 | ✅ UI 侧暂停；worker 因有界队列停止解码 |
 | 循环 | ✅ 进程重启；循环间隙 = ffmpeg 重启（~0.15–0.3 s，末帧保持） |
@@ -359,7 +359,7 @@ working_set_mib/...`；`--media-shot` 失败时退出码 3，文件不存在退�
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\test-tmp\cargo-temp'; New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TMP = $tmp; $env:TEMP = $tmp
 
@@ -376,6 +376,7 @@ cargo build --release
 .\target\release\too-desktop-egui.exe --media-bench .\out\media-fixtures\clip-1080p60.mp4 --media-bench-frames 360
 .\target\release\too-desktop-egui.exe --skia-card out\card.png
 ```
+
 
 
 

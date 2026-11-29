@@ -528,7 +528,7 @@
 ### 常用命令（`apps/desktop-egui` 下）
 
 ```powershell
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 cargo build --release
 
 # 离屏整屏（快速迭代，输出 out/<screen>.png + 热力图 + 数字 + PASS/FAIL）
@@ -600,5 +600,6 @@ python tools\shift-scan-screen.py out\<screen>.png
 > 迁移后单屏没有「双份维护」：egui 绘制函数已删除；仍被 chat 屏使用的 egui 画笔
 > 统一挪到 `src/egui_pen.rs`，几何基线（`snap/rect_px/baseline`）在 `src/pixels.rs`，
 > 两套画笔共用同一份数值。
+
 
 

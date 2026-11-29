@@ -49,7 +49,7 @@
   用于退出文案；
 - 就绪：运行器先发 `{v:1,event:"ready",pid,iconsAvailable}`；**5 s** 内未收到 →
   `backend_unavailable` + `原生运行器启动超时`；就绪前退出 → `原生运行器提前退出`；
-- 请求：`{v:1,type,id:<uuid>,...}`；响应 `{v:1,id,ok,data}` / `{v:1,id,ok:false,error}`；
+- 请求：`{v:1,type,id:UUID 标识,...}`；响应 `{v:1,id,ok,data}` / `{v:1,id,ok:false,error}`；
   超时值逐字沿用 `native.ts:96`：
 
 | 命令 | 超时 |
@@ -209,7 +209,7 @@ Idle --apply--> Preparing --成功--> Running --取消/结束--> Restoring --> I
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\test-tmp\cargo-temp'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $env:TMP=$tmp; $env:TEMP=$tmp
@@ -359,5 +359,6 @@ P4b 收口后的 `logic::events` 两个用例也已转绿（在同一最终树�
 | `apps/desktop-egui/target/p4a-*`、`.cache/p4a-isolated/**` | 验收日志/隔离检查副本（`target/`、`.cache/` 均被 gitignore） |
 | `docs/p4a-native-playback-report.md` | 本报告 |
 | `docs/rust-port-plan.md` | 更新 §P4 P4a 状态与遗留 |
+
 
 

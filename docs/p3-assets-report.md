@@ -25,7 +25,7 @@
 | `--skia-card`（容差 0） | **912**（与基线一致；工具按设计以 exit 1 表示基线残差） |
 | 10 屏离屏回归 | 全部 PASS ≤ 0.52%，且数字与 P2 **逐项相同**；与 P2 `out/p2-final-*.png` 逐字节 **0 差异** |
 | 视频探测/缩略图 | 合成 320×180@10fps/2s → `320×180`、`durationMs=2000`、首帧 PNG 缩略图；全量/Range 字节一致 |
-| SMB 大文件 | `共享盘根目录:\` 独立临时目录：36,005,813 字节 PNG，复制+`.partial` 改名+缩略图+删除 **6.68 s**（约 5.1 MB/s）通过 |
+| SMB 大文件 | `共享路径下的临时目录\` 独立临时目录：36,005,813 字节 PNG，复制+`.partial` 改名+缩略图+删除 **6.68 s**（约 5.1 MB/s）通过 |
 | 旧素材可读 | 真实库副本（schema 7、0 素材）注入 TS 形状旧行后可读；另有 P2 兼容夹具 2 张旧素材可读并通过 `too-asset` 取字节 |
 | 真实库原始文件 | 只 `std::fs::copy`；原文件 SHA-256 `ACF4CA54…CD5E00`，未打开为可写 |
 | schema | 未改 DDL；`meta.schema` 仍为 `7`；只对 `assets` 表做 `INSERT`/`DELETE` |
@@ -46,7 +46,7 @@
 | 探测（图片） | `image` crate：先读头部尺寸（≤4000 万像素，同 `image-decode.ts:18`）再解码；宽高/时长与 TS `MediaInfo` 同义；缩略图固定宽 640 PNG（同 `nativeImage.resize({width:640})`） |
 | 探测（视频） | 直接复用 `logic::media`：`ffprobe` JSON（宽高/时长/fps/codec/alpha）+ `ffmpeg -frames:v 1` 首帧；缩略图按最长边 640 的目标宽度缩放，PNG 保留 alpha |
 | 素材对象 | `contracts/index.ts:90` 全字段：`id/name/kind/bytes/width/height/durationMs/createdAt/url/thumbnail/source`（`derivation` 缺省不写）；字段写入顺序同 `store.ts:140` |
-| 文件/缩略图命名 | 仍是 `<uuid><ext>` 与 `<uuid>.thumb.png`（**不改** `assets/.thumbs`），与 Electron 双向可读 |
+| 文件/缩略图命名 | 仍是 `UUID 标识<ext>` 与 `UUID 标识.thumb.png`（**不改** `assets/.thumbs`），与 Electron 双向可读 |
 | 删除 | `store.ts:93-115`：内置 `source=sample` → `内置内容不能删除`；已发布/草稿演出 → `这个视频正用在演出“…”里，请先在演出工作室换掉视频或删除那场演出`；正在播放 → `这个视频正在桌面上播放，先换一个再删除`（均逐字）；然后清两套桌面列表/当前项/旧 `settings`/`characterAssetIds`/`outfitAssignments` → 存桌面状态 → 删行 → `force` 删文件/缩略图 |
 | 使用情况 | `assets.usage` 复用 P2 `Store::asset_usage`（events/drafts/wallpaper/tuling/playing） |
 
@@ -104,7 +104,7 @@
 | 测试文件 | 用例 |
 |---|---|
 | `tests/assets_ffmpeg.rs`（2） | `imports_probes_thumbnails_and_deletes_synthetic_video`（ffmpeg `testsrc2` 合成视频 → 导入/探测/缩略图/Range/删除）、`corrupt_video_import_is_rejected_without_leftovers` |
-| `tests/assets_smb.rs`（1） | `smb_large_png_import_copies_renames_and_deletes`（`共享盘根目录:\` 下 3000×3000 ≈36 MB PNG，数据根也在 SMB） |
+| `tests/assets_smb.rs`（1） | `smb_large_png_import_copies_renames_and_deletes`（`共享路径下的临时目录\` 下 3000×3000 ≈36 MB PNG，数据根也在 SMB） |
 | `tests/media_ffmpeg.rs`（既有 10） | 探测/缩略图/播放/seek/alpha/性能，全通过（证明播放方案未因 P3 改动退化） |
 
 ---
@@ -113,7 +113,7 @@
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\test-tmp\cargo-temp'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $env:TMP=$tmp; $env:TEMP=$tmp
@@ -162,7 +162,7 @@ foreach($s in 'chat','wardrobe','show-editor','creation-canvas','settings-models
 ```text
 [r] 合成：testsrc2=320x180@10fps/2s + libx264（35,307 字节）
 导入：kind=video, width=320, height=180, durationMs=2000, bytes=35307
-缩略图：<uuid>.thumb.png，PNG 320x180（媒体层只缩不放；Electron 会放大到 640x360）
+缩略图：UUID 标识.thumb.png，PNG 320x180（媒体层只缩不放；Electron 会放大到 640x360）
 too-asset：200 全量 = 源字节；206 bytes=0-99 = 前 100 字节；Content-Range bytes 0-99/35307
 删除：assets 行/文件/缩略图全部消失，assets 目录为空
 ```
@@ -170,9 +170,9 @@ too-asset：200 全量 = 源字节；206 bytes=0-99 = 前 100 字节；Content-R
 ### 5.3 SMB 大文件（`tests/assets_smb.rs`）
 
 ```text
-共享盘根目录:\too-p3-assets-<pid>-<timestamp>\     ← 只建自己的临时目录，结束删除
+共享路径下的临时目录\too-p3-assets-进程 ID-时间戳\     ← 只建自己的临时目录，结束删除
 源：大图 3000x3000.png，36,005,813 字节（伪随机像素，PNG 压不动）
-数据根也放 共享盘根目录:\...\data：复制 → .partial → rename → 缩略图（640 宽）→ DELETE
+数据根也放 共享路径下的临时目录\...\data：复制 → .partial → rename → 缩略图（640 宽）→ DELETE
 结果：36,005,813 字节 / 6.68 s（约 5.1 MB/s），首尾 4 KB 抽查一致，无 .partial 残留
 ```
 
@@ -217,5 +217,6 @@ too-asset：200 全量 = 源字节；206 bytes=0-99 = 前 100 字节；Content-R
 
 `cargo test` 最终结果：**lib 229 通过 / 2 忽略 + bin 2 通过，0 失败**；`cargo fmt --check` **0 diff**；
 `--skia-card` **912**；10 屏 **全部 PASS** 且与 P2 逐字节 0 差异。
+
 
 

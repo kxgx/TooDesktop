@@ -94,7 +94,7 @@ TS 只有 20 s 握手超时；Rust 加这条护栏避免 UI 停泵时命令线�
   额外路径 → `%APP_PATH_n%`（大小写不敏感、`\` 与 `/` 两种形式）；Bearer 值、
   `token`/`authorization` 值、独立 64 位十六进制值 → `[已脱敏…]`。
   **比 TS 多做一步**：先脱敏 message/details 字符串再序列化，避免 Windows 路径被 JSON 转义成
-  `C:\\...` 后漏替换（TS 只在整行字符串上替换，这是一个真实漏点）。
+  `本机绝对路径` 后漏替换（TS 只在整行字符串上替换，这是一个真实漏点）。
 - 报告 `diagnostic-latest.txt`：版本、时间、运行环境、当前状态（桌面/壁纸/素材/草稿/发布）、
   最近日志尾部 64000 字符、Lively 最新 `logs/*.txt` 32000 字符、ComfyUI `generation/logs/comfyui.log` 32000 字符。
   TS 报告里的 `health`/`localAI`/`event`/`generation` 字段在 Rust `Snapshot` 中尚不存在，报告不伪造；
@@ -170,7 +170,7 @@ TS 只有 20 s 握手超时；Rust 加这条护栏避免 UI 停泵时命令线�
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $tmp = Join-Path (Get-Location) 'target\test-tmp'; New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TMP = $tmp; $env:TEMP = $tmp
 
@@ -209,3 +209,4 @@ foreach ($screen in 'chat','wardrobe','show-editor','creation-canvas','settings-
    `.runtime/node` 与打包布局的路径解析。
 7. **真实 Pi 宿主验证**：本机缺 `@earendil-works/pi-tui`，测试按环境跳过；需在完整安装的机器上跑
    一次 `#[ignore]` 用例并留证据。
+

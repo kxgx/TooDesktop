@@ -276,7 +276,7 @@ Store `meta['window-bounds:v1']`（与 `settings`、`desktop-playback:v1` 并列
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 cargo test --lib window::tests
 ```
 
@@ -326,7 +326,7 @@ cargo test --lib window::tests
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $env:TEMP = (Resolve-Path .).Path + '\target\av-temp'
 $env:TMP = $env:TEMP
 cargo test
@@ -358,7 +358,7 @@ doc-tests    : 0 passed / 0 failed
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL='file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 cargo build --release
 target\release\too-desktop-egui.exe --skia-card out\review-fix\card.png
 ```
@@ -525,4 +525,5 @@ target\release\too-desktop-egui.exe --skia-card out\review-fix\card.png
 - **隐藏态二次启动**：A 关闭到托盘（隐藏）后启动 B → A 被恢复并置前（`visible=True, iconic=False`，`foreground=A`），B 退出码 0；激活使用 PID 身份（`已按进程身份激活已有窗口 hwnd=… pid=…`），不再按标题查找。
 - **窗口记忆**：DB `meta['window-bounds:v1']={"x":338,"y":386,"width":1616,"height":1039,"maximized":false}`，重启后 `GetWindowRect=(338,386)-(1954,1425)` 完全一致。
 - 证据文件：`apps/desktop-egui/out/final2-*.err.txt`（本地，未入库）。
+
 

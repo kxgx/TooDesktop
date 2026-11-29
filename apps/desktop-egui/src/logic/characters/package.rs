@@ -36,7 +36,7 @@ const STORED_MEDIA: [&str; 12] = [
     "mp4", "webm", "mov", "png", "jpg", "jpeg", "webp", "mp3", "m4a", "aac", "ogg", "flac",
 ];
 
-/// 包内媒体文件路径（`media/<uuid><ext>`）。
+/// 包内媒体文件路径（`media/UUID 标识<ext>`）。
 static MEDIA_FILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new(r"^media/[a-f0-9-]{36}\.[a-z0-9]{1,6}$").expect("内置正则")
 });
@@ -752,3 +752,4 @@ pub fn package_contains(path: &Path, name: &str) -> bool {
 pub fn package_version(path: &Path) -> Option<u8> {
     read_manifest(path).ok().map(|package| package.version)
 }
+

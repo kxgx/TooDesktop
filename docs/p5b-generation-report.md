@@ -198,7 +198,7 @@ cargo test --lib real_comfyui_loopback_protocol -- --ignored --nocapture
 
 ```powershell
 cd apps\desktop-egui
-$env:SKIA_BINARIES_URL = 'file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz'
+# SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 $env:CARGO_TARGET_DIR = 'target\p5b-verify'   # 与并发代理隔离，避免指纹串扰
 $tmp = Join-Path (Get-Location) 'target\test-tmp\cargo-temp'; New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TMP = $tmp; $env:TEMP = $tmp
@@ -237,5 +237,6 @@ rustfmt --edition 2021 --check src\logic\generation.rs src\logic\generation\*.rs
 | 共享树格式检查（仅 archive.rs 差异） | `apps/desktop-egui/target/p5b-fmt1.log` |
 | 源码 | `apps/desktop-egui/src/logic/generation.rs`、`src/logic/generation/*.rs`、`src/logic/store/generation.rs`、`tests/p5b_generation.rs` |
 | 计划勾选 | `docs/rust-port-plan.md` §P5 |
+
 
 
