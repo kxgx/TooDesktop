@@ -33,6 +33,8 @@ pub mod shell_nav;
 pub mod show_editor;
 pub mod skia_painter;
 pub mod task_center;
+pub mod task_center_live;
+pub mod task_center_worker;
 pub mod theme;
 pub mod tray;
 pub mod wallpaper_library;

@@ -49,6 +49,8 @@ use too_desktop_egui::media_worker::{
     WardrobeOp, WardrobeState, TICK_INTERVAL,
 };
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
+use too_desktop_egui::task_center_live::{TaskAction, TaskCenterLive};
+use too_desktop_egui::task_center_worker::{TaskCommand, TaskEvent, TaskWorker};
 use too_desktop_egui::wallpaper_live::{
     Notice as WallpaperNotice, WallpaperAction, WallpaperLive, MSG_EMPTY_LIBRARY, MSG_IMPORTED,
     MSG_STOPPED,
@@ -653,6 +655,12 @@ struct ShellApp {
     wallpaper_live: WallpaperLive,
     /// 衣橱交互层（选中装扮/设为桌面/添加视频/本套内容；空闲态不绘制新像素）。
     wardrobe_live: WardrobeLive,
+    /// 任务中心交互层（真实生成任务卡/筛选/操作；空闲态不绘制新像素）。
+    task_live: TaskCenterLive,
+    /// 任务中心 worker：UI 只入队/读事件，生成域读取与取消/重试都在 worker 线程。
+    task_worker: TaskWorker,
+    /// 进入任务中心屏后需要强制刷新一次任务列表。
+    task_refresh: bool,
     /// 当前屏的交互状态需要从 Store 重新同步。
     live_dirty: bool,
     /// 正在等待 rfd 文件选择器的后台线程（同一时间只允许一个）。
@@ -1333,8 +1341,108 @@ impl ShellApp {
             if matches!(def.id, "wallpaper-library" | "wardrobe") {
                 self.live_dirty = true;
             }
+            if def.id == too_desktop_egui::task_center_live::SCREEN_ID {
+                // 进入任务中心：强制从生成域读一次（之后只按状态变化轮询）。
+                self.task_refresh = true;
+            }
             self.status = format!("侧栏「{}」→ 屏幕 {}「{}」", item.label(), def.id, def.label);
             ctx.request_repaint();
+        }
+    }
+
+    /// 任务中心 worker 事件（每帧 `logic` 处理；窗口隐藏/最小化时也能收尾）。
+    ///
+    /// **只在任务状态/提示真的变化时**请求重绘（`apply_*` 返回是否变化）。
+    fn drain_task_events(&mut self, ctx: &egui::Context) {
+        while let Some(event) = self.task_worker.try_recv() {
+            let changed = match event {
+                TaskEvent::Snapshot { data, .. } => match data {
+                    Ok(data) => self.task_live.apply_data(data),
+                    Err(error) => self.task_live.apply_error(error),
+                },
+                TaskEvent::Op {
+                    op, result, data, ..
+                } => self.task_live.apply_op_result(op, result, data),
+                TaskEvent::Error { message, .. } => self.task_live.apply_error(message),
+                TaskEvent::Shutdown { error, .. } => {
+                    if let Some(error) = error {
+                        eprintln!("[task-center] 退出关闭生成域失败: {error}");
+                    }
+                    false
+                }
+            };
+            if changed {
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 任务中心刷新节拍：进入屏幕强制一次；有进行中任务时按 1 s 轮询。
+    fn tick_task_center(&mut self, ctx: &egui::Context) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        let force = self.task_refresh;
+        if self.task_live.refresh_due(std::time::Instant::now(), force) {
+            self.task_refresh = false;
+            self.enqueue_task(ctx, TaskCommand::Refresh);
+        } else if let Some(wait) = self.task_live.next_poll() {
+            ctx.request_repaint_after(wait);
+        }
+    }
+
+    /// 把一条任务命令交给 worker（首次入队才启动线程）。
+    ///
+    /// 本函数只做一次 mpsc send：不打开 Store、不读生成域、不做文件 I/O。
+    fn enqueue_task(&mut self, ctx: &egui::Context, command: TaskCommand) {
+        match self.task_worker.enqueue(command) {
+            Ok(_) => ctx.request_repaint(),
+            Err(error) => {
+                eprintln!("[task-center] 入队失败: {error}");
+                self.status = format!("任务命令入队失败：{error}");
+                self.task_live.apply_error(error);
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 任务中心动作 → 生成域命令 / 导航。
+    fn handle_task_action(&mut self, ctx: &egui::Context, action: TaskAction) {
+        match action {
+            TaskAction::Close => {
+                if let Some(def) = screens::find_screen("chat") {
+                    self.current_screen = def;
+                    self.status = "任务中心 → 回聊天页".to_string();
+                    ctx.request_repaint();
+                }
+            }
+            TaskAction::Filter(filter) => {
+                if self.task_live.set_filter(filter) {
+                    ctx.request_repaint();
+                }
+            }
+            TaskAction::OpenCanvas => {
+                if let Some(def) = screens::find_screen("creation-canvas") {
+                    self.current_screen = def;
+                    self.status = "任务中心 → 创作画布".to_string();
+                    ctx.request_repaint();
+                }
+            }
+            TaskAction::Cancel(job_id) => self.enqueue_task(ctx, TaskCommand::Cancel { job_id }),
+            TaskAction::Retry(job_id) => self.enqueue_task(ctx, TaskCommand::Retry { job_id }),
+            TaskAction::OpenResult(job_id) => {
+                self.enqueue_task(ctx, TaskCommand::OpenResult { job_id })
+            }
+        }
+    }
+
+    /// 退出收尾：有界等待任务中心 worker（不阻塞退出超过 2 s）。
+    fn shutdown_task_worker(&mut self) {
+        if !self.task_worker.started() {
+            return;
+        }
+        if !self.task_worker.shutdown_bounded(Duration::from_secs(2)) {
+            eprintln!("[task-center] worker 未在 2 s 内退出（后台仍在读生成域），继续退出");
         }
     }
 
@@ -1938,6 +2046,10 @@ impl ShellApp {
         if let Some(def) = next_screen {
             if def.id != self.current_screen.id {
                 self.current_screen = def;
+                if def.id == too_desktop_egui::task_center_live::SCREEN_ID {
+                    // 开发面板进入任务中心同样强制刷新一次真实任务列表。
+                    self.task_refresh = true;
+                }
                 self.status = format!("开发面板 → 屏幕 {}「{}」", def.id, def.label);
                 ctx.request_repaint();
             }
@@ -2043,6 +2155,8 @@ impl eframe::App for ShellApp {
         self.tick_floatball(ctx);
         // 壁纸/衣橱 worker 事件：窗口隐藏/最小化时也要处理 tick 结果与状态。
         self.drain_media_events(ctx);
+        // 任务中心 worker 事件：只在任务状态变化时请求重绘。
+        self.drain_task_events(ctx);
         // 壁纸/日常轮播调度（只入队 Tick；worker 忙时自行丢弃；每秒一次）。
         self.tick_desktop_media(ctx);
         // P1-1：第二实例按 PID 找到窗口后会直接 ShowWindow；命名事件是备选通道，
@@ -2174,6 +2288,11 @@ impl eframe::App for ShellApp {
                 self.sync_live_state(&ctx);
             }
         }
+        // 任务中心：按节拍入队刷新（进入屏幕强制一次；有进行中任务时 1 s 轮询）。
+        // 读取在 worker 线程，UI 线程只做一次 mpsc send。
+        if !screenshot_mode && current.id == too_desktop_egui::task_center_live::SCREEN_ID {
+            self.tick_task_center(&ctx);
+        }
         // 懒加载期间组件可用性可能在运行中变化（安装/移除完整版）：只读路径探测，
         // 仅在变化时同步一次（不能每帧 sync，否则会清掉输入态/局部错误）。
         if self.agent.is_none() && self.agent_pending {
@@ -2218,11 +2337,22 @@ impl eframe::App for ShellApp {
             } else {
                 None
             };
+        // 任务中心：有真实任务/非默认筛选/提示时才走「静态底图 + 动态层」；
+        // 空闲态（无任务、默认「最近」、无提示）仍走纯静态屏 → 像素基线不变。
+        let task_snapshot = if !screenshot_mode
+            && current.id == too_desktop_egui::task_center_live::SCREEN_ID
+            && self.task_live.engaged()
+        {
+            Some(self.task_live.snapshot())
+        } else {
+            None
+        };
         let mut shell_hit = None;
         let mut settings_target: Option<&'static str> = None;
         let mut chat_action: Option<ChatAction> = None;
         let mut wallpaper_action: Option<WallpaperAction> = None;
         let mut wardrobe_action: Option<WardrobeAction> = None;
+        let mut task_action: Option<TaskAction> = None;
         {
             let theme = &self.theme;
             egui::CentralPanel::default().show(ui, |ui| {
@@ -2244,6 +2374,10 @@ impl eframe::App for ShellApp {
                 } else if let Some(snapshot) = wardrobe_snapshot.clone() {
                     self.skia.paint_with(ui, move |p| {
                         too_desktop_egui::wardrobe_live::draw(p, &snapshot)
+                    });
+                } else if let Some(snapshot) = task_snapshot.clone() {
+                    self.skia.paint_with(ui, move |p| {
+                        too_desktop_egui::task_center_live::draw(p, &snapshot)
                     });
                 } else {
                     // 屏幕绘制与改动前完全一致：导航只在绘制之后注册不可见命中区。
@@ -2273,6 +2407,12 @@ impl eframe::App for ShellApp {
                     // 衣橱：装扮格 / 设为桌面 / 本套内容 / 添加视频（只注册命中区）。
                     wardrobe_action = too_desktop_egui::wardrobe_live::interact(
                         &self.wardrobe_live,
+                        ui,
+                        current.id,
+                    );
+                    // 任务中心：关闭 / 筛选 / 取消 / 重试 / 查看结果 / 回到画布（只注册命中区）。
+                    task_action = too_desktop_egui::task_center_live::interact(
+                        &self.task_live,
                         ui,
                         current.id,
                     );
@@ -2339,6 +2479,9 @@ impl eframe::App for ShellApp {
         if let Some(action) = wardrobe_action {
             self.handle_wardrobe_action(&ctx, action);
         }
+        if let Some(action) = task_action {
+            self.handle_task_action(&ctx, action);
+        }
         let busy = self.agent.as_ref().is_some_and(|agent| agent.state().busy);
         if busy {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -2382,6 +2525,8 @@ impl eframe::App for ShellApp {
         // P1：先给媒体 worker 发 Shutdown 并有界 join（2 s）。worker 内停止 Lively；
         // Lively 停止失败时仍清理 Store 的 activeMode（P2，见媒体后端 shutdown）。
         self.shutdown_media_worker();
+        // 任务中心 worker：同样有界 2 s（在 worker 内关闭生成域连接）。
+        self.shutdown_task_worker();
         // 模型桥异步化：先停后台模型 worker（有界 2 s），不影响下面既有的
         // 「窗口保存 → 下载 shutdown → 托盘 → pid」顺序。
         self.shutdown_model_worker();
@@ -2843,6 +2988,7 @@ fn main() -> eframe::Result<()> {
             theme_tokens.apply_visuals(&cc.egui_ctx);
             // 媒体 worker 产生结果时唤醒窗口（隐藏/最小化时 `logic` 仍能处理 tick）。
             let media_wake = cc.egui_ctx.clone();
+            let task_wake = cc.egui_ctx.clone();
             let theme_name = theme_tokens.name.clone();
             mem_profile::log("theme applied (visuals only; fonts deferred)");
             let mut status = format!("主题「{theme_name}」已应用；字体按需加载");
@@ -2962,6 +3108,9 @@ fn main() -> eframe::Result<()> {
                 media: MediaWorker::new(move || media_wake.request_repaint()),
                 wallpaper_live: WallpaperLive::new(),
                 wardrobe_live: WardrobeLive::new(),
+                task_live: TaskCenterLive::new(),
+                task_worker: TaskWorker::new(move || task_wake.request_repaint()),
+                task_refresh: false,
                 live_dirty: true,
                 import_pick: None,
                 import_target: None,
