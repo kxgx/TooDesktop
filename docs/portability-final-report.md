@@ -6,7 +6,7 @@
 
 1. **新栈把「Windows 专属」边界收缩到了桌面集成层**：界面渲染、文字排版、媒体播放、模型/下载/素材、聊天与角色数据、助手侧车协议、诊断、本机 API 均已跨平台可编译/可移植；旧栈的 Chromium 沙箱、MSBuild 原生模块矩阵等问题随栈消失。
 2. **「像素级一致」只对 Windows 成立**。参考基线由 Windows 的 DirectWrite + Skia m152（ClearType 亚像素）决定；macOS 自 Mojave 起系统关闭亚像素抗锯齿，Linux 由 FreeType/fontconfig 决定覆盖率模型——**跨平台逐像素相等原理上不可达**。承诺范围见 §4。
-3. **Windows ARM64 打包链已复验（2026-11-29，HEAD `1f0bc88`）**：`too-core`、`too-desktop-runtime`、`too-launcher`、`too-desktop-egui`（含 arm64 Skia 预编译，新增 tray-icon/muda/rfd/windows-sys 依赖）四组件再次在 x64 主机交叉构建成功（0 warning、0 error，`docs/arm64-verification.md` §2），无需 ARM64 硬件即可产出发布物；**ARM64 真机运行仍待设备验证**。SMB 网络盘直接部署已用 x64 便携包实测（`docs/smb-deployment-report.md`）。
+3. **Windows ARM64 打包链已复验两次**：`1f0bc88`（0.1.4）与最终代码 `7b7e149`（0.1.5，含 `FloatBallHost::refresh` 等改动）上，`too-core`、`too-desktop-runtime`、`too-launcher`、`too-desktop-egui`（含 arm64 Skia 预编译与 tray-icon/muda/rfd/windows-sys 依赖）四组件均在 x64 主机交叉构建 **exit=0**（`docs/arm64-verification.md` §2/§最终复验）；无需 ARM64 硬件即可产出发布物；**ARM64 真机运行仍待设备验证**，且 arm64 发布包还需 arm64 ffmpeg/ffprobe 与 arm64 VC++ 运行库。SMB 网络盘直接部署已用 x64 便携包实测（冷 1.3 s / 温 1.4 s，`docs/smb-deployment-report.md`）。
 4. **最重的三个阻碍全部在旧栈的桌面集成层**：Windows 桌面层级（WorkerW/Progman + SetParent）、Lively 壁纸引擎、Shell COM 桌面图标探测。三者都是产品差异化能力，且 macOS 无公开等价 API、Linux 仅 X11 可争取。
 5. 现实可达范围：**通用产品功能（界面/模型/聊天/下载/助手/媒体）三平台 x64+arm64 可做**；**桌面魔法（壁纸/桌面覆盖/图标演出）仅 Windows**。
 
@@ -19,7 +19,7 @@
 | `docs/arm64-verification.md` | 四组件 ARM64 交叉构建实测（工具链/产物/坑） |
 | `docs/media-ffmpeg-report.md` | 媒体能力矩阵（含 alpha）与分发方案 |
 | `docs/skia-canvas-report.md` + `docs/pixel-baseline.md` | 像素基线（Windows 门）与 Skia GPU 接入 |
-| `docs/memory-profile-report.md` | 资源实测（空闲约 119–120 MiB、空壳下限 87.8 MiB） |
+| `docs/memory-profile-report.md` + `docs/memory-v2-report.md` | 资源实测：优化后空闲 **123.2–123.6 MiB WS / 123.1–124.5 MiB Private**（0.1.5，含悬浮球与托盘）；空壳下限 87.8 MiB；未达 <100 MiB 目标的构成与可达路径见 memory-v2 §6 |
 
 ## 3. 平台 × 架构 支持性矩阵
 
@@ -31,17 +31,17 @@
 | 文字**逐像素**对齐 Windows 基线 | ✅ | ❓ | ❌ | ❌ | ❌ | ❌ | 光栅器不同，原理不可达（§4） |
 | 文字排版结构（基线/字距/换行） | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 需换 CoreText/FreeType 参数重标定 |
 | 视频播放 / 透明覆盖层 | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | ffmpeg 三平台可用；透明窗口合成需逐平台实现 |
-| 音频（播放/录音/语音引擎） | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 新栈媒体层音频未实现；旧栈 .NET 语音引擎为 Windows |
+| 音频（播放/录音/语音引擎） | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 新栈媒体层音频未实现；语音引擎为 .NET/Windows（桥与协议已移植，引擎未随包；跨平台需替换引擎实现） |
 | 硬件检测（GPU/显存） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | too-core 用 DXGI；mac 需 Metal/IOKit、Linux 需 NVML/sysfs |
 | 模型下载/校验/解压/导入 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | too-core 当前内含 Windows 依赖，需 `cfg` 拆分（列出后约 1-2 天） |
 | 数据/Store/角色/聊天/记忆 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | rusqlite bundled（全平台预编译可编） |
-| 助手侧车（Pi/IPC） | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 协议已 Rust 化；管道实现需 Unix socket 等价（约 2-3 天） |
+| 助手侧车（Pi/IPC） | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 协议与工具分发已 Rust 化并接入（便携包未随附宿主机/Node）；管道实现需 Unix socket 等价（约 2-3 天） |
 | 本机 HTTP API / 诊断 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 纯 std 实现，无平台依赖 |
 | 打包/更新（PE/安装器） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | `windows-pe.ts` 需 Mach-O/ELF 分支 |
 | 桌面层级（壁纸/覆盖/图标下） | ✅ | ❓ | ❌ | ❌ | 🟡（仅 X11） | 🟡（仅 X11） | macOS 无公开 API；Wayland 无窗口定位 |
 | Lively 壁纸引擎 | ✅ | 🟡（x64 模拟） | ❌ | ❌ | ❌ | ❌ | Windows .NET/WPF 程序；跨平台需自研壁纸宿主 |
 | 桌面图标探测/演出 | ✅ | ❓ | ❌ | ❌ | ❌ | ❌ | Shell COM；无跨平台等价模型 |
-| 应用图标（exe/窗口） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | 新栈已嵌入 Windows 资源；mac 需 .icns、Linux 需 .desktop |
+| 应用图标（exe/窗口/托盘） | ✅ | ❓ | 🟡 | 🟡 | 🟡 | 🟡 | 已嵌入 Windows 资源（exe/窗口/任务栏/托盘同源，图标字节一致）；mac 需 .icns + NSStatusItem、Linux 需 .desktop + StatusNotifier |
 
 ## 4. 像素承诺的适用范围（三分）
 
@@ -122,3 +122,23 @@ SMB 网络盘直接部署（x64 包）已实测：启动、单实例、数据目
 | SMB 网络盘直接部署（便携包） | ✅ 实测（启动/单实例/数据目录/退出） | ❌ 未验证（无 arm64 包与硬件） | 未验证 | 未验证 | 实测细节见 `docs/smb-deployment-report.md`；SMB 启动约比本地慢 0.8 s |
 
 
+
+
+
+## 9. 交付状态（0.1.5，最终代码 `7b7e149`）
+
+| 目标项 | 状态 | 证据 |
+|---|---|---|
+| egui 界面 + Rust 逻辑重写 | ✅ 12 屏 + P1–P7 逻辑层 + 托盘/窗口/悬浮球/助手/下载/语音桥 | 各能力报告与 CI |
+| 像素级复刻（Windows） | ✅ 12/12 屏 ≤0.52%（0.0838%–0.5109%），文字主路径 0，结构 0 位移；`--skia-card` 912 基线内 | `docs/pixel-baseline.md`、各屏报告 |
+| 行为逻辑一致 | 🟡 主流程已接线（设置/下载/聊天/托盘/窗口/悬浮球/壁纸与衣橱交互推进中）；部分屏按钮与编辑器深交互仍待完善 | 报告与 TODO |
+| 空闲内存 <100MB | ❌ **未达成**：123.2–123.6 MiB WS（优化前 145.9），构成与可达路径见 `memory-v2-report.md` §6（Private 硬下限 ≈110 MiB） | 实测 8 次 |
+| SMB 网络盘直接部署 | ✅ 冷 1.3 s / 温 1.4 s、单实例/退出正常、数据落共享盘 | `docs/smb-deployment-report.md` |
+| 图标一致（exe/窗口/任务栏/托盘） | ✅ 与上游同源字节一致（`d68e0abd…`），ICO 帧差为同源重采样 | `docs/tray-capability-report.md`、`icon-parity-report.md` |
+| 分阶段迁移全部界面与功能 | 🟡 12 屏全部迁移；能力项大部分已接，剩余深交互（演出编辑器/创作画布等）继续 | 各能力报告 |
+| Rust 应急启动器（v0.1.1 网络盘问题） | ✅ 已交付（发版 v0.1.2 修复 + `native/launcher`） | 发布记录 |
+| DeepSeek-V4.1-Flash 复审 | ✅ 每次发布前复审通过（0.1.2–0.1.5） | 复审记录 |
+| 可移植性复查报告（本文件） | ✅ 矩阵 + 绑定 API + 成本 + ARM64 结论 | 本文件 |
+| Windows ARM64 打包链验证 | ✅ 四组件交叉构建通过（最终代码复验）；真机运行未验证 | `docs/arm64-verification.md` |
+
+**已知限制（如实）**：Win10 字标回退差异；语音引擎/助手宿主与 Node 未随包；ARM64 真机与 macOS/Linux 未实机；托盘/悬浮球 shell 绘制像素不可截图取证；内存目标未达成。
