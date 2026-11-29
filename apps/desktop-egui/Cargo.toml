@@ -1,6 +1,6 @@
 [package]
 name = "too-desktop-egui"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 description = "TooDesktop egui 桌面壳（主题引擎 + 屏幕路由 + 截图采集）与逐像素截图对比工具"
 publish = false
@@ -136,6 +136,7 @@ embed-resource = "3"
 #   空闲 WorkingSet 反而 +0.5~0.9 MiB（122.6~122.9 → 123.3~123.5）。
 # 收益为负，未采用；保持 release 默认的 strip=false / 无 LTO。
 strip = false
+
 
 
 

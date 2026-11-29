@@ -1,6 +1,6 @@
 [package]
 name = "too-desktop-installer"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 description = "TooDesktop Windows 安装器与卸载器（与主程序同主题令牌 / Skia 自绘）"
 publish = false
@@ -67,3 +67,4 @@ windows = { version = "0.62", features = [
 [build-dependencies]
 # 编译现有 apps/desktop-egui/icon.rc（同一个 TooDesktop.ico）+ 生成版本信息资源。
 embed-resource = "3"
+

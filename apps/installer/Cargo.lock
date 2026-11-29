@@ -2772,7 +2772,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "too-desktop-egui"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "ab_glyph",
  "base64",
@@ -2800,7 +2800,7 @@ dependencies = [
 
 [[package]]
 name = "too-desktop-installer"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "eframe",
  "egui",

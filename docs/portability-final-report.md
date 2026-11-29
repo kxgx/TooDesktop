@@ -141,8 +141,10 @@ SMB 网络盘直接部署（x64 包）已实测：启动、单实例、数据目
 | 可移植性复查报告（本文件） | ✅ 矩阵 + 绑定 API + 成本 + ARM64 结论 | 本文件 |
 | Windows ARM64 打包链验证 | ✅ 四组件交叉构建通过（最终代码复验）；真机运行未验证 | `docs/arm64-verification.md` |
 | 原版组件接入（不重复造轮子） | ✅ 0.1.7：Node 24.19 + 原版 Pi 助手宿主（生产依赖闭包）+ self-contained .NET 语音引擎，全部随包并实测定位 | `docs/upstream-bundle-report.md`、`docs/upstream-config-import-design.md` |
+| Windows 安装器 | ✅ 0.1.8：Rust 自绘、主题/字体/图标与主程序同源；自定义安装路径、快捷方式、HKCU 卸载项、静默 `/S`、覆盖保留 data、内置卸载器；未签名（SmartScreen 可能提示） | `docs/installer-report.md`、`docs/installer-shots/` |
 
 **已知限制（如实）**：Win10 字标回退差异；ARM64 真机与 macOS/Linux 未实机；托盘/悬浮球 shell 绘制像素不可截图取证；资源占用不作为硬性目标（实测约 124 MiB WS）。
+
 
 
 

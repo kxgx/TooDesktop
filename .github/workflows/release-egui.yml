@@ -189,13 +189,19 @@ jobs:
           body: |
             ## TooDesktop 新界面栈（Rust + egui + Skia GPU）
 
-            本版（0.1.7）新增：
+            本版（0.1.8）新增：
 
-            - **Windows 安装器**：新增 `TooDesktop-Setup-0.1.7-x64.exe`（Rust 自绘，主题/字体/图标与主程序同源）。支持自定义安装路径（默认 `%LOCALAPPDATA%\Programs\TooDesktop`）、桌面/开始菜单快捷方式、HKCU 卸载项、静默安装（`/S`）、覆盖安装保留 `data`、内置卸载器（默认保留用户数据）
+            - **Windows 安装器**：`TooDesktop-Setup-0.1.8-x64.exe`（Rust 自绘，主题/字体/图标与主程序同源）。自定义安装路径（默认 `%LOCALAPPDATA%\Programs\TooDesktop`）、桌面/开始菜单快捷方式、HKCU 卸载项、静默安装（`/S`）、覆盖安装保留 `data`、内置卸载器（默认保留用户数据）。安装器未签名，SmartScreen 可能提示
+            - **助手在线模型桥**：设置 → 运行方式 → 关于与诊断 →「从原版导入对话配置」（显式同意；DPAPI 只读，Store 仅存密文，不落盘明文）；支持 OpenAI 兼容 `/chat/completions` SSE 与 Ollama `/api/chat` NDJSON 流式；请求在后台 worker，界面零阻塞、可取消
+            - **任务中心**：读取真实生成任务（同一数据库）、筛选/排序、取消/重试/查看结果/回到画布、上次中断任务恢复；空态与上游一致
+            - **演出编辑器**：草稿与 `.too-event` 导入导出、添加视频/删除/排序、时间线缩放与滚动、预览状态、保存/另存
+            - **创作画布**：真实工程、节点选择/拖动/删除/添加、参数编辑（能力/时长/画幅/种子）、生成描述与文字内联编辑、连线/断开、提交生成（进任务中心）、保存
+            - 包体积：便携包约 300 MiB、安装器约 355 MiB（含 Node、Pi 依赖、.NET 运行时与 ffmpeg）
+
+            0.1.7 能力：
+
             - **原版组件随包**：内置原版 Pi 助手宿主（`resources/agent`）与 Node 运行时（`resources/node`）、self-contained 语音引擎（`resources/voice-engine`，自带 .NET 运行时）。助手与语音不再需要用户自备组件；仍需在「设置」中配置本地模型或在线服务
-            - 助手：便携包中不再显示「组件未就绪」；未配置模型时仍按上游文案降级（Rust 版暂无在线模型 ApiKey 桥）
             - 语音：语音引擎「已就绪」，语音模型仍需在「设置 → 模型」下载
-            - 包体积相应增大（约 299 MiB，含 Node、Pi 依赖与 .NET 运行时）
 
             0.1.6 能力：
 
