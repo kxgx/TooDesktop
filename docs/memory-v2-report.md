@@ -2,7 +2,7 @@
 
 日期：2026-11-29
 对象：`apps/desktop-egui`（eframe/glow + Skia Ganesh + tray-icon + 悬浮球独立窗口）
-目标：交互空闲 **<100 MiB**；任务给定当前实测 **145.9 MiB WS / 160 MiB Private**。
+目标：交互空闲 **<100 MiB**（**该目标已由用户撤销：资源占用不作为硬性指标，当前 123–124 MiB 可接受**）；任务给定基线 **145.9 MiB WS / 160 MiB Private**。
 
 ## 0. 结论摘要
 
@@ -445,6 +445,7 @@ target/release/too-desktop-egui.exe --floatball-shot out/mem-v2/final/release/fl
 
 
 > **复审补充（`e294ffa` 后）**：① 采样脚本用 `MainWindowHandle` 置顶时命中的实际是悬浮球窗口（`TooDesktop.FloatingBall.v1`），主窗口置顶复测 WS=123.23 / Private=123.49，与报告区间一致，绝对值可信；② `show_main_window` 已加 `FloatBallHost::refresh()`，主窗口恢复可见时会立即切回共享 GPU 渲染（不再等下一次球事件）；③ 文档前置：干净系统需要 x64 VC++ 2015-2022 Redistributable（已写入 README/使用说明/Release 正文）。
+
 
 
 

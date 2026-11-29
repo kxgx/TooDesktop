@@ -47,7 +47,7 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 | 逻辑 | TypeScript（Node） | **Rust**：Store/素材/媒体/演出/编辑/生成/角色/记忆/聊天/助手/本机 API/诊断 |
 | 媒体 | Chromium `<video>` | **ffmpeg**（H.264 / HEVC / VP9 / VP8 / ProRes 4444，含透明通道） |
 | 进程模型 | 多进程 Chromium | 原生主进程 + 按需子进程（ffmpeg / 桌面运行器 / 助手侧车），无 Chromium、无沙箱限制；**可直接从网络共享盘运行** |
-| 资源占用 | 多进程、数百 MB | 空闲约 **123 MiB**（WorkingSet，1600×1000 窗口，Windows 11；Private 约 124 MiB；首跑含字体缓存构建更高） |
+| 资源占用 | 多进程、数百 MB | 空闲约 **123 MiB**（WorkingSet，1600×1000 窗口，Windows 11；Private 约 124 MiB；不作为硬性指标） |
 | 数据 | — | 与上游共用同一套数据文件，**双向互读** |
 
 ## 和完整版的区别
@@ -243,6 +243,7 @@ scripts                     构建、打包、发布脚本
   - 便携包随附的 ffmpeg 为 GPL 构建，遵循其许可；源码获取方式见 THIRD_PARTY.md（GPLv3 §6 的书面要约/同源获取说明）。
   - 随附中文字体子集来自 Noto Sans SC（SIL OFL-1.1）。
 - 「图零零」的名称、形象、视频和声音不在 MIT 许可范围内。
+
 
 
 
