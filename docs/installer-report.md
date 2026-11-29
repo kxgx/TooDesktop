@@ -401,3 +401,5 @@ dir created=False
 - 本机构建备注：本机安全策略会拒绝在仓库外新建随机临时目录（`mkdtemp` EPERM），因此本次安装器手工构建（repo 内 target + 显式 `TOO_INSTALLER_PAYLOAD/UNINSTALLER_EXE`）；CI 在干净 runner 上走 `package-egui.mjs` 自动化路径。
 
 
+
+> **CI 实跑备注（next-v0.1.8）**：GitHub Actions 发布产物为 `TooDesktop-Portable-0.1.8-x64.zip` **212 MB / 10,767 条目**、`TooDesktop-Setup-0.1.8-x64.exe` **267.3 MB**（ProductVersion 0.1.8、三处嵌入标记校验通过）。体积小于本地（300.3 / 355.1 MB）的原因是 CI 使用 choco 的 ffmpeg 构建、体积更小；版本、清单、许可与组件一致。
