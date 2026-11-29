@@ -301,7 +301,7 @@ console.log(`${(total / 1048576).toFixed(1)} MB total -> ${pkgDir}`)
 console.log(
   `components: node ${(componentSize('resources/node') / 1048576).toFixed(2)} MB · agent ${(componentSize('resources/agent') / 1048576).toFixed(2)} MB (${agentChunks.files + agentModules.files} files) · voice ${(componentSize('resources/voice-engine') / 1048576).toFixed(2)} MB${dotnetDir ? ` · dotnet ${(componentSize('resources/dotnet') / 1048576).toFixed(2)} MB` : ''}`,
 )
-if (!dotnetDir) console.warn('提示：未找到 .runtime/dotnet；语音引擎按系统 .NET 9 运行时运行（可用 TOO_DOTNET_DIR 指定随包运行时）')
+if (!dotnetDir) console.log('语音引擎为 self-contained 发布：随包自带 .NET 运行时，无需系统安装（如需额外共享运行时可用 TOO_DOTNET_DIR 指定）')
 
 if (!noZip) {
   const zip = join(outDir, `${pkgName}.zip`)
