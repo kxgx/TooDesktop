@@ -349,6 +349,84 @@ impl ModelBridge for FakeModel {
     }
 }
 
+/// 慢模型：按 `delay` 逐段产出 delta；`abortable` 时每 5 ms 检查一次取消。
+///
+/// 用来测「旧同步路径阻塞 UI」与「新 worker 路径首帧不阻塞」的 A/B，以及取消。
+struct SlowModel {
+    chunks: Vec<String>,
+    delay: Duration,
+    abortable: bool,
+    reply: Value,
+    started: Arc<Mutex<bool>>,
+}
+
+impl SlowModel {
+    fn new(chunks: &[&str], delay: Duration, abortable: bool) -> Arc<Self> {
+        Arc::new(Self {
+            chunks: chunks.iter().map(|text| (*text).to_string()).collect(),
+            delay,
+            abortable,
+            reply: json!({
+                "text": chunks.join(""),
+                "calls": [],
+                "inputTokens": 1,
+                "outputTokens": chunks.len(),
+            }),
+            started: Arc::new(Mutex::new(false)),
+        })
+    }
+
+    fn started(&self) -> bool {
+        *self.started.lock().unwrap()
+    }
+
+    fn chat_inner(
+        &self,
+        abort: &dyn Fn() -> bool,
+        delta: &mut dyn FnMut(&str),
+    ) -> Result<Value, String> {
+        *self.started.lock().unwrap() = true;
+        for text in &self.chunks {
+            let step = Duration::from_millis(5);
+            let mut slept = Duration::ZERO;
+            while slept < self.delay {
+                if self.abortable && abort() {
+                    return Err(MSG_MODEL_CANCELLED.to_string());
+                }
+                thread::sleep(step.min(self.delay - slept));
+                slept += step;
+            }
+            if self.abortable && abort() {
+                return Err(MSG_MODEL_CANCELLED.to_string());
+            }
+            delta(text);
+        }
+        if self.abortable && abort() {
+            return Err(MSG_MODEL_CANCELLED.to_string());
+        }
+        Ok(self.reply.clone())
+    }
+}
+
+impl ModelBridge for SlowModel {
+    fn available(&self) -> bool {
+        true
+    }
+
+    fn chat(&self, _request: &Value, delta: &mut dyn FnMut(&str)) -> Result<Value, String> {
+        self.chat_inner(&|| false, delta)
+    }
+
+    fn chat_abortable(
+        &self,
+        _request: &Value,
+        abort: &dyn Fn() -> bool,
+        delta: &mut dyn FnMut(&str),
+    ) -> Result<Value, String> {
+        self.chat_inner(abort, delta)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 工具/权限/文案
 // ---------------------------------------------------------------------------
@@ -467,6 +545,27 @@ fn service_with(
         permission,
     );
     (dir, service)
+}
+
+/// 反复 pump 直到条件成立/超时；异步模型 worker 的测试都用它等待终态。
+fn pump_until(
+    service: &mut AgentService,
+    desktop: &mut FakeDesktop,
+    host: &FakeHost,
+    timeout: Duration,
+    mut done: impl FnMut(&FakeHost) -> bool,
+) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        service.pump(desktop);
+        if done(host) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
 }
 
 #[test]
@@ -959,8 +1058,32 @@ fn tool_failure_is_reported_back_to_host() {
 }
 
 // ---------------------------------------------------------------------------
-// 模型 RPC
+// 模型 RPC（后台 worker：非阻塞 / 增量逐帧 / 取消 / 退出）
 // ---------------------------------------------------------------------------
+
+fn model_message(id: &str) -> HostMessage {
+    HostMessage {
+        v: 1,
+        id: id.to_string(),
+        task_id: None,
+        session_id: None,
+        kind: "model".to_string(),
+        data: Some(json!({"messages": [], "tools": [], "maxTokens": 16})),
+        error: None,
+    }
+}
+
+fn model_cancel_message(id: &str) -> HostMessage {
+    HostMessage {
+        v: 1,
+        id: id.to_string(),
+        task_id: None,
+        session_id: None,
+        kind: "model-cancel".to_string(),
+        data: None,
+        error: None,
+    }
+}
 
 #[test]
 fn model_rpc_streams_deltas_and_replies() {
@@ -972,18 +1095,21 @@ fn model_rpc_streams_deltas_and_replies() {
         error: None,
     });
     let (dir, mut service) = service_with(host.clone(), model, CharacterPermission::Full);
+    let mut desktop = FakeDesktop::default();
     service.send("你好").unwrap();
     let model_id = Uuid::new_v4().to_string();
-    host.push_message(HostMessage {
-        v: 1,
-        id: model_id.clone(),
-        task_id: None,
-        session_id: None,
-        kind: "model".to_string(),
-        data: Some(json!({"messages": [], "tools": [], "maxTokens": 16})),
-        error: None,
-    });
-    service.pump(&mut FakeDesktop::default());
+    host.push_message(model_message(&model_id));
+    // 后台 worker：泵到回复出现为止（每帧只收已到达的增量）。
+    assert!(
+        pump_until(
+            &mut service,
+            &mut desktop,
+            &host,
+            Duration::from_secs(2),
+            |host| { !host.replies().is_empty() }
+        ),
+        "模型回复必须通过 pump 返回"
+    );
     assert_eq!(
         host.deltas(),
         vec![
@@ -991,7 +1117,9 @@ fn model_rpc_streams_deltas_and_replies() {
             (model_id.clone(), "好".to_string())
         ]
     );
-    let (id, data, error) = host.replies().pop().expect("模型必须有回复");
+    let replies = host.replies();
+    assert_eq!(replies.len(), 1, "只回复一次");
+    let (id, data, error) = replies[0].clone();
     assert_eq!(id, model_id);
     assert!(error.is_none());
     assert_eq!(data.unwrap()["text"], "你好");
@@ -1009,13 +1137,22 @@ fn model_bridge_failure_releases_host_wait() {
         error: Some("在线模型的 Key 不对或已失效，请在“设置 → 运行方式”里重新填写。".into()),
     });
     let (dir, mut service) = service_with(host.clone(), model, CharacterPermission::Full);
+    let mut desktop = FakeDesktop::default();
     service.send("你好").unwrap();
     host.push_event(
         "model",
         json!({"messages": [], "tools": [], "maxTokens": 16}),
     );
-    service.pump(&mut FakeDesktop::default());
-    let (_, _, error) = host.replies().pop().unwrap();
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(2),
+        |host| !host.replies().is_empty()
+    ));
+    let replies = host.replies();
+    assert_eq!(replies.len(), 1);
+    let (_, _, error) = replies[0].clone();
     assert!(error.unwrap().contains("Key 不对"));
     assert!(service
         .state()
@@ -1023,6 +1160,206 @@ fn model_bridge_failure_releases_host_wait() {
         .as_deref()
         .unwrap()
         .contains("Key 不对"));
+    host.release();
+    drop(dir);
+}
+
+#[test]
+fn model_rpc_pump_is_non_blocking_and_streams_per_frame() {
+    let host = FakeHost::gated(true);
+    let model = SlowModel::new(&["甲", "乙", "丙"], Duration::from_millis(60), true);
+    let (dir, mut service) = service_with(host.clone(), model.clone(), CharacterPermission::Full);
+    let mut desktop = FakeDesktop::default();
+
+    // A：旧同步路径——`handle_model` 在 UI 线程直接调 `chat`，时长 = 整段生成。
+    let a_started = Instant::now();
+    let mut direct = Vec::new();
+    model
+        .chat(
+            &json!({"messages": [], "tools": [], "maxTokens": 16}),
+            &mut |text| direct.push(text.to_string()),
+        )
+        .unwrap();
+    let a = a_started.elapsed();
+    assert_eq!(direct, vec!["甲", "乙", "丙"]);
+
+    // B：新异步路径——`pump` 只入队/收事件，首帧不等待生成。
+    service.send("你好").unwrap();
+    let model_id = Uuid::new_v4().to_string();
+    host.push_message(model_message(&model_id));
+    let b_started = Instant::now();
+    service.pump(&mut desktop);
+    let b = b_started.elapsed();
+    assert!(host.replies().is_empty(), "首帧不应已有模型回复");
+
+    // 增量逐帧到达：泵到最终回复出现。
+    let mut frames = 0;
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(3),
+        |host| {
+            frames += 1;
+            !host.replies().is_empty()
+        }
+    ));
+    let deltas: Vec<String> = host.deltas().into_iter().map(|(_, text)| text).collect();
+    assert_eq!(deltas, vec!["甲", "乙", "丙"]);
+    assert_eq!(host.replies().len(), 1);
+    eprintln!("[A/B] A(旧同步 chat)={a:?}; B(新 pump 首帧)={b:?}; pump 帧数={frames}");
+    assert!(
+        a >= Duration::from_millis(120),
+        "A（旧同步路径）应阻塞整段生成：{a:?}"
+    );
+    assert!(b * 2 < a, "B（新 pump 首帧）应远小于 A：B={b:?} A={a:?}");
+    host.release();
+    drop(dir);
+}
+
+#[test]
+fn user_cancel_stops_model_worker_and_replies_cancel_once() {
+    let host = FakeHost::gated(true);
+    let model = SlowModel::new(&["慢", "更慢", "结束"], Duration::from_millis(80), true);
+    let (dir, mut service) = service_with(host.clone(), model.clone(), CharacterPermission::Full);
+    let mut desktop = FakeDesktop::default();
+    service.send("你好").unwrap();
+    let model_id = Uuid::new_v4().to_string();
+    host.push_message(model_message(&model_id));
+    // 等第一段 delta：确认 worker 真的在执行（而不是还在排队）。
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(2),
+        |host| !host.deltas().is_empty()
+    ));
+
+    service.cancel();
+    assert_eq!(host.cancelled().len(), 1, "先停 run");
+    let cancel_started = Instant::now();
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(2),
+        |host| !host.replies().is_empty()
+    ));
+    assert!(
+        cancel_started.elapsed() < Duration::from_secs(1),
+        "取消不得等整段生成：{:?}",
+        cancel_started.elapsed()
+    );
+    let replies = host.replies();
+    assert_eq!(replies.len(), 1, "取消只回复一次");
+    assert_eq!(replies[0].2.as_deref(), Some(MSG_MODEL_CANCELLED));
+    assert!(replies[0].1.is_none());
+
+    // 完成/取消竞态：后续 worker 事件不得再回复。
+    for _ in 0..40 {
+        service.pump(&mut desktop);
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(host.replies().len(), 1, "不得重复回复");
+    host.release();
+    drop(dir);
+}
+
+#[test]
+fn host_model_cancel_is_forwarded_and_replies_once() {
+    let host = FakeHost::gated(true);
+    let model = SlowModel::new(&["一", "二", "三"], Duration::from_millis(80), true);
+    let (dir, mut service) = service_with(host.clone(), model, CharacterPermission::Full);
+    let mut desktop = FakeDesktop::default();
+    service.send("你好").unwrap();
+    let model_id = Uuid::new_v4().to_string();
+    host.push_message(model_message(&model_id));
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(2),
+        |host| !host.deltas().is_empty()
+    ));
+
+    host.push_message(model_cancel_message(&model_id));
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(2),
+        |host| !host.replies().is_empty()
+    ));
+    let replies = host.replies();
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0].2.as_deref(), Some(MSG_MODEL_CANCELLED));
+
+    // 宿主重复发 model-cancel：已完成/已取消的请求不再回复。
+    host.push_message(model_cancel_message(&model_id));
+    for _ in 0..40 {
+        service.pump(&mut desktop);
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(host.replies().len(), 1, "取消不得重复回复");
+    host.release();
+    drop(dir);
+}
+
+#[test]
+fn late_model_cancel_after_completion_does_not_reply_twice() {
+    let host = FakeHost::gated(true);
+    let model = FakeModel::ready();
+    let (dir, mut service) = service_with(host.clone(), model, CharacterPermission::Full);
+    let mut desktop = FakeDesktop::default();
+    service.send("你好").unwrap();
+    let model_id = Uuid::new_v4().to_string();
+    host.push_message(model_message(&model_id));
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(2),
+        |host| !host.replies().is_empty()
+    ));
+    assert!(host.replies()[0].2.is_none(), "先完成：回复成功结果");
+
+    // 完成之后才到的 model-cancel：按完成收敛，不再回第二条。
+    host.push_message(model_cancel_message(&model_id));
+    for _ in 0..40 {
+        service.pump(&mut desktop);
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(host.replies().len(), 1, "完成后的取消不得重复回复");
+    host.release();
+    drop(dir);
+}
+
+#[test]
+fn close_stops_model_worker_within_two_seconds() {
+    let host = FakeHost::gated(true);
+    // 2.6 s 且不检查 abort：第一次有界等待（2 s）应超时返回，不能等整段生成。
+    let model = SlowModel::new(&["卡"], Duration::from_millis(2_600), false);
+    let (dir, mut service) = service_with(host.clone(), model.clone(), CharacterPermission::Full);
+    let mut desktop = FakeDesktop::default();
+    service.send("你好").unwrap();
+    let model_id = Uuid::new_v4().to_string();
+    host.push_message(model_message(&model_id));
+    assert!(pump_until(
+        &mut service,
+        &mut desktop,
+        &host,
+        Duration::from_secs(2),
+        |_| model.started()
+    ));
+
+    let started = Instant::now();
+    service.close();
+    let elapsed = started.elapsed();
+    eprintln!("[worker-exit] close elapsed={elapsed:?}");
+    assert!(
+        elapsed >= Duration::from_millis(1_500) && elapsed < Duration::from_secs(3),
+        "模型 worker 退出应有界（2 s）：{elapsed:?}"
+    );
     host.release();
     drop(dir);
 }

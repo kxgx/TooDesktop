@@ -1824,6 +1824,22 @@ impl ShellApp {
         }
     }
 
+    /// 退出：先停后台模型 worker（有界 2 s），再走既有「窗口保存 → 下载 shutdown →
+    /// 托盘 → pid」顺序。模型请求卡在同步网络读时最多等 2 s，不让退出挂死。
+    fn shutdown_model_worker(&mut self) {
+        let Some(agent) = &mut self.agent else {
+            return;
+        };
+        let stopped = agent.shutdown_model_worker();
+        if stopped {
+            eprintln!("[agent-model] 退出：模型 worker 已停止");
+        } else {
+            eprintln!(
+                "[agent-model] 退出：2s 内模型 worker 未退出（同步模型调用仍在进行，进程退出）"
+            );
+        }
+    }
+
     /// 打开开发面板时才加载主题字体（16.5 MiB 解码后的全量 CJK 字体）。
     ///
     /// 十个目标屏幕全部由 Skia 绘制，egui 侧只有开发面板需要中文文本；默认收起时
@@ -2366,6 +2382,9 @@ impl eframe::App for ShellApp {
         // P1：先给媒体 worker 发 Shutdown 并有界 join（2 s）。worker 内停止 Lively；
         // Lively 停止失败时仍清理 Store 的 activeMode（P2，见媒体后端 shutdown）。
         self.shutdown_media_worker();
+        // 模型桥异步化：先停后台模型 worker（有界 2 s），不影响下面既有的
+        // 「窗口保存 → 下载 shutdown → 托盘 → pid」顺序。
+        self.shutdown_model_worker();
         self.save_required_state();
         self.tray = None;
         too_desktop_egui::runtime_settings::shutdown_voice();

@@ -19,6 +19,7 @@ pub mod logic;
 pub mod media_demo;
 pub mod media_worker;
 pub mod mem_profile;
+pub mod model_worker;
 pub mod music_mode;
 pub mod overlay;
 pub mod overlay_demo;

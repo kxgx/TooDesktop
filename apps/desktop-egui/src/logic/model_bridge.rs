@@ -17,10 +17,14 @@
 //! - 错误消息固定收敛（HTTP 状态码除外），不包含 baseUrl、密钥或 provider 响应体；
 //! - 导入配置存在 Store 的 DPAPI 密文里，每次请求前才解密，请求结束立即清零。
 //!
-//! # 已知限制
+//! # 线程模型
 //!
-//! `ModelBridge` 是同步 trait：请求在 UI 线程执行，期间界面不重绘；取消只能等请求
-//! 返回（`handle_model` 已改为边收边回 `delta`）。30 分钟总超时与上游一致。
+//! `ModelBridge::chat` 仍是同步函数，但生产路径不直接在 UI 线程调用：
+//! `AgentService` 把宿主 `model` RPC 投递到 [`crate::model_worker::ModelWorker`]，
+//! 由后台单 worker 串行执行；worker 通过 [`ModelBridge::chat_abortable`] 把取消标志
+//! 带进这里的 WinHTTP 读轮询（250 ms），取消后最多一个轮询间隔就停止读流并关闭句柄。
+//! 连接（15 s）/首包（30 s）/总时长（30 min）超时都收敛为上游网络中断固定文案，
+//! 不把 DNS、host、URL、密钥或响应体带进错误。
 
 use std::collections::BTreeMap;
 use std::ffi::c_void;
@@ -32,7 +36,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use zeroize::{Zeroize, Zeroizing};
 
-use super::agent_service::{ModelBridge, MSG_NO_MODEL};
+use super::agent_service::{ModelBridge, MSG_MODEL_CANCELLED, MSG_NO_MODEL};
 use super::models::data_dir;
 use super::store::Store;
 use super::upstream_import::{
@@ -48,10 +52,27 @@ const MAX_STREAM_BYTES: usize = 64 * 1024 * 1024;
 const MAX_CONTENT_BYTES: usize = 2 * 1024 * 1024;
 /// 请求体上限（6 张 2.8MB base64 图片 + 文本/工具）。
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
-/// 与上游 `AbortSignal.timeout(1800000)` 一致的总超时。
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-/// 单次 WinHTTP 接收超时（防止半连接永久阻塞）。
-const RECEIVE_TIMEOUT_MS: i32 = 60_000;
+
+/// 网络阶段超时。生产默认值；单测注入短值，不联网。
+#[derive(Debug, Clone, Copy)]
+struct Timeouts {
+    /// TCP/TLS 连接。
+    connect: Duration,
+    /// 请求发送后等待响应头（首包）。
+    first_packet: Duration,
+    /// 响应体读取的轮询片长：到点无数据就检查取消/总超时，再继续等。
+    poll: Duration,
+    /// 一次请求的总时长（与上游 `AbortSignal.timeout(1800000)` 一致）。
+    total: Duration,
+}
+
+/// 生产超时：连接 15 s、首包 30 s、读轮询 250 ms、总时长 30 min。
+const DEFAULT_TIMEOUTS: Timeouts = Timeouts {
+    connect: Duration::from_secs(15),
+    first_packet: Duration::from_secs(30),
+    poll: Duration::from_millis(250),
+    total: Duration::from_secs(30 * 60),
+};
 
 /// 上游 `model-router.ts:79` 的非协议错误收敛文案。
 const MSG_GENERIC: &str = "模型接口返回异常或连接中断，请检查设置并复制诊断";
@@ -197,6 +218,39 @@ impl ModelBridge for ConfiguredModel {
     }
 
     fn chat(&self, request: &Value, delta: &mut dyn FnMut(&str)) -> Result<Value, String> {
+        self.chat_with(request, &|| false, delta)
+    }
+
+    fn chat_abortable(
+        &self,
+        request: &Value,
+        abort: &dyn Fn() -> bool,
+        delta: &mut dyn FnMut(&str),
+    ) -> Result<Value, String> {
+        self.chat_with(request, abort, delta)
+    }
+
+    fn model_choice(&self) -> Option<Value> {
+        self.active_profile()
+            .map(|profile| model_choice_json(&profile))
+    }
+
+    fn unavailable_message(&self) -> &'static str {
+        MSG_NO_MODEL
+    }
+}
+
+impl ConfiguredModel {
+    /// 同步/可中断两条路径共用：解密 → 校验 → 按协议发请求。
+    fn chat_with(
+        &self,
+        request: &Value,
+        abort: &dyn Fn() -> bool,
+        delta: &mut dyn FnMut(&str),
+    ) -> Result<Value, String> {
+        if abort() {
+            return Err(MSG_MODEL_CANCELLED.to_string());
+        }
         let Some(active) = self.active() else {
             return Err(MSG_NO_MODEL.to_string());
         };
@@ -211,19 +265,12 @@ impl ModelBridge for ConfiguredModel {
         request.validate()?;
         let key = key.as_ref().map(|key| key.as_str());
         let result = match active.profile.protocol {
-            Protocol::OpenAiCompatible => request_openai(&active.profile, key, &request, delta),
-            Protocol::Ollama => request_ollama(&active.profile, key, &request, delta),
+            Protocol::OpenAiCompatible => {
+                request_openai(&active.profile, key, &request, abort, delta)
+            }
+            Protocol::Ollama => request_ollama(&active.profile, key, &request, abort, delta),
         };
         result.map_err(surface_error)
-    }
-
-    fn model_choice(&self) -> Option<Value> {
-        self.active_profile()
-            .map(|profile| model_choice_json(&profile))
-    }
-
-    fn unavailable_message(&self) -> &'static str {
-        MSG_NO_MODEL
     }
 }
 
@@ -765,13 +812,27 @@ fn request_openai(
     profile: &ModelProfile,
     key: Option<&str>,
     request: &ChatRequest,
+    abort: &dyn Fn() -> bool,
     delta: &mut dyn FnMut(&str),
+) -> Result<Value, String> {
+    request_openai_with(profile, key, request, abort, delta, DEFAULT_TIMEOUTS)
+}
+
+fn request_openai_with(
+    profile: &ModelProfile,
+    key: Option<&str>,
+    request: &ChatRequest,
+    abort: &dyn Fn() -> bool,
+    delta: &mut dyn FnMut(&str),
+    timeouts: Timeouts,
 ) -> Result<Value, String> {
     let endpoint = endpoint_url(profile, "chat/completions")?;
     let body = Zeroizing::new(build_body(profile, request, Protocol::OpenAiCompatible)?);
     let headers = headers(key);
     let mut parser = OpenAiStream::new(delta);
-    post_stream(&endpoint, &headers, &body, &mut |line| parser.line(line))?;
+    post_stream(&endpoint, &headers, &body, abort, &timeouts, &mut |line| {
+        parser.line(line)
+    })?;
     parser.finish()
 }
 
@@ -779,13 +840,27 @@ fn request_ollama(
     profile: &ModelProfile,
     key: Option<&str>,
     request: &ChatRequest,
+    abort: &dyn Fn() -> bool,
     delta: &mut dyn FnMut(&str),
+) -> Result<Value, String> {
+    request_ollama_with(profile, key, request, abort, delta, DEFAULT_TIMEOUTS)
+}
+
+fn request_ollama_with(
+    profile: &ModelProfile,
+    key: Option<&str>,
+    request: &ChatRequest,
+    abort: &dyn Fn() -> bool,
+    delta: &mut dyn FnMut(&str),
+    timeouts: Timeouts,
 ) -> Result<Value, String> {
     let endpoint = endpoint_url(profile, "api/chat")?;
     let body = Zeroizing::new(build_body(profile, request, Protocol::Ollama)?);
     let headers = headers(key);
     let mut parser = OllamaStream::new(delta);
-    post_stream(&endpoint, &headers, &body, &mut |line| parser.line(line))?;
+    post_stream(&endpoint, &headers, &body, abort, &timeouts, &mut |line| {
+        parser.line(line)
+    })?;
     parser.finish()
 }
 
@@ -894,21 +969,40 @@ impl Drop for WinHttpHandle {
     }
 }
 
+fn millis(duration: Duration) -> i32 {
+    i32::try_from(duration.as_millis())
+        .unwrap_or(i32::MAX)
+        .max(1)
+}
+
 /// 同步 POST 并逐行回调（WinHTTP 系统 TLS/代理；不跟随重定向）。
+///
+/// - `abort` 在每次阻塞读之间轮询：为 `true` 时立刻返回 [`MSG_MODEL_CANCELLED`]
+///   （句柄随 `Drop` 关闭，连接随之断开）；
+/// - 连接/发送用 `timeouts.connect`，响应头用 `timeouts.first_packet`，响应体按
+///   `timeouts.poll` 分片等待（到点无数据只继续轮询，不算断流），总时长用
+///   `timeouts.total`；
+/// - 所有网络失败/超时都收敛为上游固定文案，不携带 host/URL/状态以外的细节。
 fn post_stream(
     endpoint: &Endpoint,
     headers: &str,
     body: &[u8],
+    abort: &dyn Fn() -> bool,
+    timeouts: &Timeouts,
     on_line: &mut dyn FnMut(&str) -> Result<(), String>,
 ) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::GetLastError;
     use windows_sys::Win32::Networking::WinHttp::{
         WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
         WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-        WinHttpSetOption, WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-        WINHTTP_FLAG_SECURE, WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_NEVER,
-        WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+        WinHttpSetOption, WinHttpSetTimeouts, ERROR_WINHTTP_TIMEOUT,
+        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_REDIRECT_POLICY,
+        WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
     };
 
+    if abort() {
+        return Err(MSG_MODEL_CANCELLED.to_string());
+    }
     let agent = wide("TooDesktop/0.1.7 (upstream-config-import)");
     let session = unsafe {
         WinHttpOpen(
@@ -924,7 +1018,13 @@ fn post_stream(
     }
     let session = WinHttpHandle(session);
     unsafe {
-        WinHttpSetTimeouts(session.0, 15_000, 15_000, 30_000, RECEIVE_TIMEOUT_MS);
+        WinHttpSetTimeouts(
+            session.0,
+            millis(timeouts.connect),
+            millis(timeouts.connect),
+            millis(timeouts.connect),
+            millis(timeouts.first_packet),
+        );
     }
     let host = wide(&endpoint.host);
     let connect = unsafe { WinHttpConnect(session.0, host.as_ptr(), endpoint.port, 0) };
@@ -961,6 +1061,14 @@ fn post_stream(
             &policy as *const u32 as *const c_void,
             std::mem::size_of::<u32>() as u32,
         );
+        // 请求句柄上的超时：连接/发送 15 s，等响应头 30 s（首包）。
+        WinHttpSetTimeouts(
+            request.0,
+            millis(timeouts.connect),
+            millis(timeouts.connect),
+            millis(timeouts.connect),
+            millis(timeouts.first_packet),
+        );
     }
     let mut headers_wide = wide(headers);
     let sent = unsafe {
@@ -976,10 +1084,25 @@ fn post_stream(
     };
     headers_wide.zeroize();
     if sent == 0 {
-        return Err(generic_error());
+        return Err(if abort() {
+            MSG_MODEL_CANCELLED.to_string()
+        } else {
+            generic_error()
+        });
+    }
+    if abort() {
+        return Err(MSG_MODEL_CANCELLED.to_string());
     }
     if unsafe { WinHttpReceiveResponse(request.0, std::ptr::null_mut()) } == 0 {
-        return Err(generic_error());
+        // 首包超时（或连接阶段超时）统一按上游网络中断文案收敛。
+        return Err(if abort() {
+            MSG_MODEL_CANCELLED.to_string()
+        } else {
+            generic_error()
+        });
+    }
+    if abort() {
+        return Err(MSG_MODEL_CANCELLED.to_string());
     }
     let mut status: u32 = 0;
     let mut length = std::mem::size_of::<u32>() as u32;
@@ -999,16 +1122,38 @@ fn post_stream(
     if !(200..300).contains(&status) {
         return Err(format!("模型接口请求失败（HTTP {status}）"));
     }
-    let deadline = Instant::now() + REQUEST_TIMEOUT;
+    // 响应体：短轮询片长，同时在每片之间检查取消与总超时。
+    unsafe {
+        WinHttpSetTimeouts(
+            request.0,
+            millis(timeouts.connect),
+            millis(timeouts.connect),
+            millis(timeouts.connect),
+            millis(timeouts.poll),
+        );
+    }
+    let deadline = Instant::now() + timeouts.total;
     let mut pending: Vec<u8> = Vec::new();
     let mut total = 0usize;
     loop {
-        if Instant::now() > deadline {
-            return Err("模型接口请求超时".to_string());
+        if abort() {
+            return Err(MSG_MODEL_CANCELLED.to_string());
+        }
+        if Instant::now() >= deadline {
+            return Err(generic_error());
         }
         let mut available: u32 = 0;
         if unsafe { WinHttpQueryDataAvailable(request.0, &mut available) } == 0 {
-            return Err(generic_error());
+            let timed_out = unsafe { GetLastError() } == ERROR_WINHTTP_TIMEOUT;
+            if timed_out {
+                // 这一片没有新数据：继续等（取消/总超时在下一轮检查）。
+                continue;
+            }
+            return Err(if abort() {
+                MSG_MODEL_CANCELLED.to_string()
+            } else {
+                generic_error()
+            });
         }
         if available == 0 {
             break;
@@ -1025,7 +1170,15 @@ fn post_stream(
             )
         } == 0
         {
-            return Err(generic_error());
+            let timed_out = unsafe { GetLastError() } == ERROR_WINHTTP_TIMEOUT;
+            if timed_out {
+                continue;
+            }
+            return Err(if abort() {
+                MSG_MODEL_CANCELLED.to_string()
+            } else {
+                generic_error()
+            });
         }
         if read == 0 {
             break;
@@ -1041,6 +1194,9 @@ fn post_stream(
             let line = std::str::from_utf8(line).map_err(|_| generic_error())?;
             let line = line.strip_suffix('\r').unwrap_or(line);
             on_line(line)?;
+            if abort() {
+                return Err(MSG_MODEL_CANCELLED.to_string());
+            }
         }
     }
     if !pending.is_empty() {
@@ -1053,11 +1209,16 @@ fn post_stream(
 }
 
 // ---------------------------------------------------------------------------
-// 单测（不 spawn、不联网）
+// 单测（不 spawn Node；假 HTTP 端口只绑定 127.0.0.1，不联网）
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+
     use super::*;
     use crate::logic::upstream_import::FORMAT;
 
@@ -1253,5 +1414,401 @@ mod tests {
             assert_eq!(value["outputTokens"], 2);
         }
         assert_eq!(deltas, vec!["嗨"]);
+    }
+
+    // -----------------------------------------------------------------------
+    // 假 HTTP 端口：只绑定 127.0.0.1，覆盖流式/取消/超时/错误，不联网
+    // -----------------------------------------------------------------------
+
+    /// 本地 TCP HTTP/1.1 测试服务器（单连接；`Drop` 时停线程并 join）。
+    struct FakeHttp {
+        port: u16,
+        stop: Arc<AtomicBool>,
+        requests: Arc<std::sync::Mutex<Vec<String>>>,
+        handle: Option<thread::JoinHandle<()>>,
+    }
+
+    impl FakeHttp {
+        fn spawn(handler: impl FnOnce(&mut TcpStream, &Arc<AtomicBool>) + Send + 'static) -> Self {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("绑定本地测试端口");
+            listener
+                .set_nonblocking(true)
+                .expect("测试端口应能设为非阻塞");
+            let port = listener.local_addr().expect("本地地址").port();
+            let stop = Arc::new(AtomicBool::new(false));
+            let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let thread_stop = stop.clone();
+            let thread_requests = requests.clone();
+            let handle = thread::spawn(move || {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while !thread_stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+                    match listener.accept() {
+                        Ok((mut stream, _)) => {
+                            let request = read_request(&mut stream);
+                            if let Ok(mut requests) = thread_requests.lock() {
+                                requests.push(request);
+                            }
+                            handler(&mut stream, &thread_stop);
+                            return;
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(2));
+                        }
+                        Err(_) => return,
+                    }
+                }
+            });
+            Self {
+                port,
+                stop,
+                requests,
+                handle: Some(handle),
+            }
+        }
+
+        fn profile(&self, protocol: Protocol) -> ModelProfile {
+            let mut profile = profile();
+            profile.location = Location::Local;
+            profile.base_url = format!("http://127.0.0.1:{}/v1", self.port);
+            profile.protocol = protocol;
+            profile
+        }
+
+        fn requests(&self) -> Vec<String> {
+            self.requests
+                .lock()
+                .map(|requests| requests.clone())
+                .unwrap_or_default()
+        }
+    }
+
+    impl Drop for FakeHttp {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    /// 读取一条 HTTP 请求（含 `Content-Length` 正文），用于让服务端在回包前把请求收完。
+    fn read_request(stream: &mut TcpStream) -> String {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut data = Vec::new();
+        let mut buffer = [0u8; 4096];
+        loop {
+            match stream.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    data.extend_from_slice(&buffer[..read]);
+                    let Some(end) = data.windows(4).position(|window| window == b"\r\n\r\n") else {
+                        continue;
+                    };
+                    let headers = String::from_utf8_lossy(&data[..end]).to_string();
+                    let length = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            if name.eq_ignore_ascii_case("content-length") {
+                                value.trim().parse::<usize>().ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(0);
+                    if data.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        String::from_utf8_lossy(&data).into_owned()
+    }
+
+    fn write_headers(stream: &mut TcpStream, status: &str, content_type: &str) {
+        let head = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.flush();
+    }
+
+    fn chat_request() -> ChatRequest {
+        serde_json::from_value(json!({
+            "messages": [{"role": "user", "content": "你好"}],
+            "tools": [],
+            "maxTokens": 16
+        }))
+        .unwrap()
+    }
+
+    const TEST_TIMEOUTS: Timeouts = Timeouts {
+        connect: Duration::from_secs(2),
+        first_packet: Duration::from_secs(2),
+        poll: Duration::from_millis(20),
+        total: Duration::from_secs(10),
+    };
+
+    #[test]
+    fn fake_http_openai_streams_deltas_in_order_without_leaking_request() {
+        let server = FakeHttp::spawn(|stream, _| {
+            write_headers(stream, "200 OK", "text/event-stream");
+            for chunk in [
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"你\"}}]}\n\n",
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"好\"}}]}\n\n",
+                "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":2}}\n\n",
+                "data: [DONE]\n\n",
+            ] {
+                let _ = stream.write_all(chunk.as_bytes());
+                let _ = stream.flush();
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let profile = server.profile(Protocol::OpenAiCompatible);
+        let request = chat_request();
+        let mut deltas = Vec::new();
+        let value = request_openai_with(
+            &profile,
+            Some("sk-test-secret"),
+            &request,
+            &|| false,
+            &mut |text| deltas.push(text.to_string()),
+            TEST_TIMEOUTS,
+        )
+        .unwrap();
+        assert_eq!(deltas, vec!["你", "好"]);
+        assert_eq!(value["text"], "你好");
+        assert_eq!(value["inputTokens"], 2);
+        assert_eq!(value["outputTokens"], 2);
+
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1);
+        let raw = &requests[0];
+        assert!(
+            raw.starts_with("POST /v1/chat/completions HTTP/1.1"),
+            "请求行：{raw}"
+        );
+        assert!(
+            raw.contains("Authorization: Bearer sk-test-secret"),
+            "密钥只放在 Authorization 头"
+        );
+        assert!(raw.contains("\"stream\":true"));
+    }
+
+    #[test]
+    fn fake_http_ollama_streams_ndjson() {
+        let server = FakeHttp::spawn(|stream, _| {
+            write_headers(stream, "200 OK", "application/x-ndjson");
+            for chunk in [
+                "{\"message\":{\"content\":\"嗨\"},\"done\":false}\n",
+                "{\"message\":{\"content\":\"\"},\"done\":true,\"prompt_eval_count\":1,\"eval_count\":2}\n",
+            ] {
+                let _ = stream.write_all(chunk.as_bytes());
+                let _ = stream.flush();
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let profile = server.profile(Protocol::Ollama);
+        let request = chat_request();
+        let mut deltas = Vec::new();
+        let value = request_ollama_with(
+            &profile,
+            None,
+            &request,
+            &|| false,
+            &mut |text| deltas.push(text.to_string()),
+            TEST_TIMEOUTS,
+        )
+        .unwrap();
+        assert_eq!(deltas, vec!["嗨"]);
+        assert_eq!(value["text"], "嗨");
+        assert_eq!(value["outputTokens"], 2);
+        assert!(server.requests()[0].starts_with("POST /v1/api/chat HTTP/1.1"));
+    }
+
+    #[test]
+    fn fake_http_http_error_is_fixed_and_does_not_echo_secret_or_url() {
+        let server = FakeHttp::spawn(|stream, _| {
+            write_headers(stream, "401 Unauthorized", "application/json");
+            let _ = stream.write_all(b"{\"error\":{\"message\":\"bad key sk-test-secret\"}}");
+            let _ = stream.flush();
+        });
+        let profile = server.profile(Protocol::OpenAiCompatible);
+        let request = chat_request();
+        let error = request_openai_with(
+            &profile,
+            Some("sk-test-secret"),
+            &request,
+            &|| false,
+            &mut |_| {},
+            TEST_TIMEOUTS,
+        )
+        .unwrap_err();
+        assert_eq!(error, "模型接口请求失败（HTTP 401）");
+        assert!(!error.contains("sk-test-secret"), "错误不得含密钥");
+        assert!(!error.contains("127.0.0.1"), "错误不得含地址");
+        assert!(!error.contains(&server.port.to_string()), "错误不得含端口");
+    }
+
+    #[test]
+    fn fake_http_cancel_stops_stream_within_one_poll() {
+        let server = FakeHttp::spawn(|stream, stop| {
+            write_headers(stream, "200 OK", "text/event-stream");
+            let _ = stream.write_all(
+                b"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"you\"}}]}\n\n",
+            );
+            let _ = stream.flush();
+            // 之后不再发数据：等客户端取消/断开（最多 3 s）。
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let profile = server.profile(Protocol::OpenAiCompatible);
+        let request = chat_request();
+        let abort = Arc::new(AtomicBool::new(false));
+        let abort_flag = abort.clone();
+        let mut deltas = Vec::new();
+        let started = Instant::now();
+        let error = request_openai_with(
+            &profile,
+            None,
+            &request,
+            &|| abort.load(Ordering::SeqCst),
+            &mut |text| {
+                deltas.push(text.to_string());
+                abort_flag.store(true, Ordering::SeqCst);
+            },
+            Timeouts {
+                poll: Duration::from_millis(20),
+                ..TEST_TIMEOUTS
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error, MSG_MODEL_CANCELLED);
+        assert_eq!(deltas, vec!["you"]);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "取消应在一次轮询内生效（elapsed={:?}）",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn fake_http_first_packet_timeout_is_bounded_and_fixed() {
+        let server = FakeHttp::spawn(|_stream, stop| {
+            // 收到请求后不回响应头，模拟首包卡住。
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let profile = server.profile(Protocol::OpenAiCompatible);
+        let request = chat_request();
+        let started = Instant::now();
+        let error = request_openai_with(
+            &profile,
+            None,
+            &request,
+            &|| false,
+            &mut |_| {},
+            Timeouts {
+                first_packet: Duration::from_millis(100),
+                ..TEST_TIMEOUTS
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error, MSG_GENERIC, "首包超时收敛为上游固定文案");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "首包超时必须有界（elapsed={elapsed:?}）"
+        );
+        assert!(!error.contains("127.0.0.1"));
+    }
+
+    #[test]
+    fn fake_http_total_timeout_is_bounded_and_fixed() {
+        let server = FakeHttp::spawn(|stream, stop| {
+            write_headers(stream, "200 OK", "text/event-stream");
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+                // 心跳空行：流一直有数据，但永远不完成 → 触发总时长超时。
+                if stream.write_all(b" \n").is_err() || stream.flush().is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let profile = server.profile(Protocol::OpenAiCompatible);
+        let request = chat_request();
+        let started = Instant::now();
+        let error = request_openai_with(
+            &profile,
+            None,
+            &request,
+            &|| false,
+            &mut |_| {},
+            Timeouts {
+                total: Duration::from_millis(150),
+                ..TEST_TIMEOUTS
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error, MSG_GENERIC, "总时长超时收敛为上游固定文案");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "总时长超时必须有界（elapsed={elapsed:?}）"
+        );
+    }
+
+    #[test]
+    fn fake_http_connection_failure_does_not_leak_address() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("占位端口");
+        let port = listener.local_addr().expect("端口").port();
+        drop(listener);
+        let mut dead = profile();
+        dead.location = Location::Local;
+        dead.base_url = format!("http://127.0.0.1:{port}/v1");
+        let request = chat_request();
+        let started = Instant::now();
+        let error =
+            request_openai_with(&dead, None, &request, &|| false, &mut |_| {}, TEST_TIMEOUTS)
+                .unwrap_err();
+        assert_eq!(error, MSG_GENERIC);
+        assert!(!error.contains("127.0.0.1"));
+        assert!(!error.contains(&port.to_string()));
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn configured_model_abortable_uses_fake_port_and_streams() {
+        let server = FakeHttp::spawn(|stream, _| {
+            write_headers(stream, "200 OK", "text/event-stream");
+            for chunk in [
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"好\"}}]}\n\n",
+                "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: [DONE]\n\n",
+            ] {
+                let _ = stream.write_all(chunk.as_bytes());
+                let _ = stream.flush();
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let model = ConfiguredModel::empty();
+        model.install(persisted(server.profile(Protocol::OpenAiCompatible), None));
+        let request =
+            json!({"messages":[{"role":"user","content":"hi"}],"tools":[],"maxTokens":16});
+        let mut deltas = Vec::new();
+        let value = model
+            .chat_abortable(&request, &|| false, &mut |text| {
+                deltas.push(text.to_string())
+            })
+            .unwrap();
+        assert_eq!(deltas, vec!["好"]);
+        assert_eq!(value["text"], "好");
+        assert_eq!(value["inputTokens"], 0);
     }
 }

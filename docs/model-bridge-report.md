@@ -4,6 +4,9 @@
 > `AgentService`/`ModelBridge` 接线、设置页「关于与诊断 → 从原版导入对话配置」。
 > 未改 TS/工作流/屏静态绘制；除设置页新增命中区与按需面板外，12 屏空闲态像素不变。
 >
+> 2026-11-29 复审补齐：模型请求已从 UI 线程移到后台单 worker（`src/model_worker.rs`），
+> 新增可中断读与连接/首包/总时长超时；改造点、A/B 阻塞实测、测试与像素复验见 §10。
+>
 > 上游依据（只读，未改一行）：`apps/desktop/main/index.ts:106-110,408-417`、
 > `packages/ai/model-router.ts:23-83`、`packages/ai/remote-chat.ts:8-76`、
 > `packages/ai/model-endpoint.ts`、`packages/ai/chat.ts:14-53`、
@@ -22,6 +25,9 @@
   HTTPS 请求（OpenAI 兼容 SSE 或 Ollama NDJSON），增量立即回 `delta`，结果严格为
   `AIChatResult` 字段；`run.model` 用上游 `ModelChoice` 精确字段。无配置时保持
   `MSG_NO_MODEL` 降级文案。
+- **请求不在 UI 线程执行**：`AgentService` 把 `model` RPC 投递到后台单 worker，
+  UI 每帧 `pump` 取增量/完成/取消并回复宿主；流式期间界面正常重绘，取消在
+  250 ms 读轮询内中止 HTTP 流，完成/取消竞态只回复一次（§10）。
 - 安全：没有真实密钥进入测试/日志/错误/argv/env/明文文件；失败整批关闭；跨用户/
   换机解不开时给固定文案。
 
@@ -86,7 +92,11 @@ Rust 父进程完成 HTTP 请求——本报告中的模型桥就是上游 `Mode
 - 流解析：SSE `data:` 行按空行聚合，`[DONE]` 前必须有 `finish_reason`；正文/工具参数
   分别限 2 MiB，整条流限 64 MiB；非法 `finish_reason`、提前断流、16 个以上工具调用
   都按上游文案失败。
-- 30 分钟总超时；不跟随重定向（WinHTTP `REDIRECT_POLICY_NEVER`）；系统 TLS/代理。
+- 超时：连接 15 s、首包（响应头）30 s、响应体读轮询片长 250 ms、总时长 30 min
+  （与上游 `AbortSignal.timeout(1800000)` 一致）；网络失败/首包/总时长/断流统一收敛为
+  上游固定文案 `模型接口返回异常或连接中断，请检查设置并复制诊断`，取消为
+  `模型请求已取消`（`model-router.ts:96`）；详见 §10.1。
+- 不跟随重定向（WinHTTP `REDIRECT_POLICY_NEVER`）；系统 TLS/代理。
 
 ### 2.4 `run.model`
 
@@ -194,7 +204,9 @@ Store 键：`upstream-import:v1`（`too-desktop.sqlite` 的 `meta` 表）。值�
 - endpoint 规则（远程 HTTPS、local 环回、非法 URL 不含 host）；
 - 请求体 OpenAI 图片/工具/工具结果的精确字段；
 - Store 密文解不开 → 固定友好错误，不回声密文；
-- SSE / NDJSON 解析、usage、`[DONE]`、增量顺序。
+- SSE / NDJSON 解析、usage、`[DONE]`、增量顺序；
+- 异步化批次：本地假 HTTP 端口（`127.0.0.1`）覆盖流式、HTTP 错误、取消、首包/总时长
+  超时、连接失败；`model_worker` 与 `AgentService` 覆盖不重复回复与有界退出（§10.3）。
 
 `apps/desktop-egui/src/runtime_settings.rs`：
 
@@ -241,6 +253,19 @@ cargo build --release                 # exit 0（out/model-bridge-build.log，�
 `cargo build` 与测试共用同一新 `CARGO_TARGET_DIR`/`opt-level=1` 环境（安全软件对测试
 与构建产物的拦截差异如实记录：本机未出现拦截，DPAPI 用例直接通过）。
 
+### 6.4 异步化批次（2026-11-29 复审补齐）
+
+```powershell
+# 复用同一构建环境（SKIA 本地缓存 + 短路径 CARGO_TARGET_DIR + opt-level=1）
+cargo test --release --lib -- logic::agent_service::tests logic::model_bridge::tests model_worker::tests --test-threads=1
+cargo test --release --lib -- --test-threads=1
+```
+
+结果：定向 **54 passed / 0 failed（14.70 s）**（`out/async-test-target3.log`）；
+串行全量 **724 passed / 11 ignored / 0 failed（33.77 s）**（`out/async-test-full-serial.log`）。
+新增 18 个用例分布在 `model_worker`（5）、`model_bridge`（8）、`agent_service`（5）。
+A/B、取消、退出实测与逐项清单见 §10.2–§10.3。
+
 ## 7. 像素验收
 
 - 12 屏 `--skia-screen`（2000×1250，容差 0）与改动前逐字节对比：**12/12 SHA-256 相同**
@@ -252,14 +277,19 @@ cargo build --release                 # exit 0（out/model-bridge-build.log，�
   `out/model-bridge-after/`（改动后）。
 - `--skia-card`：**差异 912 / 174,666（容差 0，基线内）**，PNG SHA-256
   `AF38355DA3DA62F4B3A880DB47D1CA41699D2E9A55428A365AA789E90FEB2CDA`。
+- 异步化批次复验（2026-11-29）：12 屏 SHA-256 **与 HEAD 及上面的基线都逐字节相同**
+  （`out/async-verify/screens-sha.txt`，产物 `out/async-verify/`）；`--skia-card`
+  仍是 **差异 912**、PNG SHA-256 同上（`out/async-verify/card.out.txt`）。
+  本批只改逻辑与 `on_exit` 接线，未动屏绘制，空闲态（12 屏即为空闲态）**0 新像素**。
 - 新面板（打开设置导航第六项后）：确认框相对静态屏差异 **707,167 像素**；结果页相对
   确认框差异 **128,550 像素**（单测 `import_panel_is_invisible_until_opened_and_consent_gate_draws`
   记录，见 `out/model-bridge-test-panel.log`）。空闲态（面板关闭）不新增像素。
 
 ## 8. 遗留与风险
 
-1. **同步模型桥**：`ModelBridge` 是同步 trait，请求在 UI 线程执行，期间界面不重绘；
-   `model-cancel` 只能等请求返回后释放宿主等待。后续应改为后台线程 + 事件回传。
+1. ~~**同步模型桥**：请求在 UI 线程执行，期间界面不重绘，`model-cancel` 只能等请求返回。~~
+   **已处理（2026-11-29）**：改为后台单 worker + 每帧事件泵；取消在一次 250 ms 读轮询内
+   生效，完成/取消只回复一次；退出有界 2 s。见 §10。
 2. **取消窗口**：取消在 Store 提交前生效；提交后的极小窗口内结果仍会落库（面板不展示）。
 3. **首个 keyed profile 生效**：多个导入 profile 时当前选“第一个有密钥的”，没有逐条
    选择/覆盖策略 UI（设计 §9 未决问题）。
@@ -276,15 +306,172 @@ cargo build --release                 # exit 0（out/model-bridge-build.log，�
 9. **多实例**：导入线程打开自己的 Store 连接；未加独占文件锁，原版文件靠元数据
    前后比对发现写入。
 10. **UI 入口**：放在「关于与诊断」而非「模型」；面板打开/关闭不影响 12 屏静态基线。
+11. **异步化新增边界**（2026-11-29）：模型 worker 全局单线程（宿主 PI 实际也串行）；
+    取消延迟上界为 WinHTTP 读轮询 250 ms；连接/首包/总时长超时都映射为上游固定网络
+    文案、屏上不区分阶段；若未来桥实现同步阻塞且不检查 `abort`，`on_exit` 仍会在
+    2 s 后继续退出（线程随进程销毁）。见 §10.7。
 
 ## 9. 变更文件
 
 - 新增 `apps/desktop-egui/src/logic/upstream_import.rs`
 - 新增 `apps/desktop-egui/src/logic/model_bridge.rs`
+- 新增 `apps/desktop-egui/src/model_worker.rs`（异步化：后台单 worker/取消/有界退出）
+- `apps/desktop-egui/src/lib.rs`（注册 `model_worker`）
 - `apps/desktop-egui/src/logic/mod.rs`（注册模块）
-- `apps/desktop-egui/src/logic/agent_service.rs`（`ModelBridge::model_choice`、`run.model`、增量直传）
+- `apps/desktop-egui/src/logic/agent_service.rs`（`ModelBridge::model_choice`、`run.model`、
+  `chat_abortable` 接线、`model` RPC 非阻塞入队、worker 事件泵、取消状态机、退出）
+- `apps/desktop-egui/src/logic/agent_service/tests.rs`（异步状态机/A-B/取消去重/退出测试）
 - `apps/desktop-egui/src/logic/store.rs`（`meta_remove`）
-- `apps/desktop-egui/src/main.rs`（用 `ConfiguredModel::shared()` 替换 `UnconfiguredModel`）
+- `apps/desktop-egui/src/main.rs`（`ConfiguredModel::shared()`；`on_exit` 先停模型 worker 2 s）
 - `apps/desktop-egui/src/runtime_settings.rs`（入口命中区、同意/结果面板、像素测试）
 - `apps/desktop-egui/Cargo.toml` / `Cargo.lock`（`base64`、`zeroize`、WinHTTP/Crypto 特性）
 - `docs/model-bridge-report.md`（本文件）
+
+## 10. 异步化：后台单 worker + 事件泵（2026-11-29 复审补齐）
+
+> 背景：§8.1 遗留——`ModelBridge` 是同步 trait，`AgentService::pump` 在 UI 线程直接
+> 发 WinHTTP/SSE 请求；流式期间 egui 不重绘，取消只能等请求返回。本节记录改造点、
+> A/B 阻塞实测、测试与复验结果。
+
+### 10.1 改造点
+
+1. **新增 `apps/desktop-egui/src/model_worker.rs`**（复用 `media_worker` 的单 worker 模式）：
+   - UI 线程只 `enqueue`（一次 mpsc send）与每帧 `try_recv`，不碰网络；
+   - 请求在命名线程 `too-model-worker` **串行**执行；构造不 spawn，首个 `model` RPC 才起线程；
+   - 事件：`Delta{call_id,text}` / `Done{call_id,result}` / `Cancelled{call_id}` / `Shutdown`；
+   - 命令：`Chat` / `Cancel(call_id)` / `Shutdown`；退出时有界等待（2 s）。
+2. **`AgentService` 接线**：
+   - `handle_model` 只把宿主 `model` RPC（`call_id` = 消息 id）投递进 worker，立即返回；
+   - `pump` 每帧**先**收取 worker 事件：`Delta` 立即 `host.send_delta`（不攒到结束）、
+     `Done` 回复 `AIChatResult`、`Cancelled` 回复 `模型请求已取消`；然后再处理宿主事件
+     与 run 回复（保持原有「先事件后回复」顺序）；
+   - 待回复表 `model_calls` 保证同一 `call_id` 只回复一次；单帧最多处理
+     `MAX_MODEL_EVENT_BATCH=512` 条 worker 事件，避免流式高峰饿死绘制。
+3. **取消与竞态状态机**：
+   - 用户取消：`AgentService::cancel()` **先** `host.cancel(run)`，**再**逐条向 worker
+     投递取消（`ModelWorker::cancel` 先写共享取消集合、再发 `Cancel` 命令）；
+   - 宿主 `model-cancel`：转投 worker，不在 UI 直接回复；
+   - worker 维护 `finished` 集合（每个 `call_id` 只产生一个终态事件）：
+     取消登记先于终态检查 → `Cancelled`；终态已产生后到达的取消被忽略 → `Done`；
+   - `ModelBridge::chat_abortable(request, abort, delta)`：默认忽略 `abort`（假桥兼容），
+     `ConfiguredModel` 在 WinHTTP 读轮询（250 ms）里检查 `abort`，为真时关闭句柄中止流；
+   - 两条路径都不会重复 `reply`（worker 终态去重 + UI 待回复表去重）。
+4. **超时**（`Timeouts`；单测注入短值，生产默认如下）：
+
+   | 阶段 | 默认值 |
+   | --- | --- |
+   | 连接/发送 | 15 s |
+   | 首包（响应头，`WinHttpReceiveResponse`） | 30 s |
+   | 响应体读轮询片长（到点只检查取消/总超时，不当作断流） | 250 ms |
+   | 总时长（与上游 `AbortSignal.timeout(1800000)` 一致） | 30 min |
+
+   错误文案：连接失败/首包超时/总时长超时/断流统一为上游固定文案
+   `模型接口返回异常或连接中断，请检查设置并复制诊断`（上游超时也落到该文案）；
+   HTTP 非 2xx 保持 `模型接口请求失败（HTTP N）`；取消为 `模型请求已取消`
+   （`model-router.ts:96`）。所有文案不含密钥、baseUrl、端口、密文或响应体。
+5. **退出**：`on_exit` 在媒体 worker 之后先调 `AgentRuntime::shutdown_model_worker()`
+   （有界 2 s：先关取消集合 → 正在执行的请求在 ≤250 ms 停止；再投递 `Shutdown`），
+   然后保持既有「窗口保存 → 下载 shutdown → 托盘 → pid」顺序；`AgentService::close`
+   也幂等地停 worker，并对未回复的模型请求回取消语义（宿主即将关闭）。
+6. **改动面**：只改 `agent_service` / `model_bridge` / 新 worker / `lib.rs` 注册 /
+   `main.rs` 的 `on_exit` 两处；未动屏绘制、TS、工作流，空闲态不新增像素。
+
+### 10.2 A/B 阻塞实测
+
+`logic::agent_service::tests::model_rpc_pump_is_non_blocking_and_streams_per_frame`
+（release 构建、单线程测试；假桥 3 段 delta、每段 60 ms）：
+
+| 路径 | 调用 | 实测 |
+| --- | --- | --- |
+| A 旧同步 | UI 线程直接 `ModelBridge::chat`（旧 `handle_model` 等价路径） | **193.8 ms** 全程阻塞 |
+| B 新异步 | 首帧 `AgentService::pump`（只入队 + 收已到达事件） | **33.9 µs**（≈0） |
+| B 后续 | 3 段 delta 分帧转给宿主，最终回复 1 次 | 共 80 次 pump（后台约 160 ms 完成） |
+
+同一轮测试输出：`[A/B] A(旧同步 chat)=193.812ms; B(新 pump 首帧)=33.9µs; pump 帧数=80`。
+真实桥等价证据（`logic::model_bridge` 假 HTTP 端口）：请求在后台读流期间 `Delta` 逐段
+到达；取消在一次 20 ms 轮询内返回；首包 100 ms 与总时长 150 ms 超时都在 2 s 内收敛为
+固定文案。
+
+### 10.3 测试
+
+默认不 spawn Node；假 HTTP 端口只绑定 `127.0.0.1`（不联网）。
+
+- `src/model_worker.rs`（5）：懒启动、delta 顺序、取消运行中请求（≤900 ms、单一终态）、
+  排队请求取消、错误只回一次、空闲 shutdown、同步调用不可中断时有界返回 `false`。
+- `logic::model_bridge`（新增 8）：假 HTTP SSE/NDJSON 流式、HTTP 401 固定文案且不含
+  密钥/地址/端口、取消在一次轮询内、首包超时、总时长超时、连接失败、
+  `ConfiguredModel::chat_abortable` 端到端。
+- `logic::agent_service`（新增 5）：A/B 非阻塞、多段 delta 逐帧与最终回复、
+  用户取消只回一次、宿主 `model-cancel` 只回一次、完成后迟到取消不重复回复、
+  `close()` 2 s 有界退出。
+
+```powershell
+cargo test --release --lib -- logic::agent_service::tests logic::model_bridge::tests model_worker::tests --test-threads=1
+# 54 passed / 0 failed（14.70 s，out/async-test-target3.log）
+cargo test --release --lib -- --test-threads=1
+# 724 passed / 11 ignored / 0 failed（33.77 s，out/async-test-full-serial.log）
+```
+
+关键输出：`[worker-exit] close elapsed=2.0013625s`（有界 2 s）。
+> 注意：上面的 724/54 是 2026-11-29 14:02–14:08 的执行结果。之后火绒把重新链接的
+> libtest 二进制判为 `Trojan/Lakaboy` 并隔离，最后一次复跑未能执行；未绕过安全软件，
+> 详见 §10.6。最终源码与已跑通逻辑相同，差异只有 `cargo fmt` 与测试诊断输出
+> （诊断输出已回退）。
+
+### 10.4 格式/编译/构建
+
+```powershell
+cargo fmt --check                      # exit 0
+cargo check --release --all-targets    # exit 0（out/async-check-final2.log）
+cargo build --release                  # exit 0（out/async-build-final2.log）
+```
+
+构建复用本机 `CARGO_TARGET_DIR` 与 `SKIA_BINARIES_URL` 本地缓存（file://，未联网）。
+
+### 10.5 像素
+
+- 12 屏 `--skia-screen`（2000×1250，容差 0）：**12/12 SHA-256 与改动前（HEAD）
+  以及模型桥基线逐字节相同**，即空闲态 **0 新像素**。产物 `out/async-verify/`，
+  SHA 清单 `out/async-verify/screens-sha.txt`。
+- `--skia-card`：**差异 912 / 174,666（容差 0，基线内）**，退出码 0，
+  PNG SHA-256 `AF38355DA3DA62F4B3A880DB47D1CA41699D2E9A55428A365AA789E90FEB2CDA`
+  （与基线相同，`out/async-verify/card.out.txt`）。
+
+### 10.6 安全软件核对与复跑限制（2026-11-29）
+
+按「运行前先检查文件」的要求核对了本机构建产物：
+
+- 本机**没有运行 Windows Defender**（`WinDefend` 停止、`AntivirusEnabled=False`）；
+  实际生效的是 **火绒安全软件 6.0.12.3**（`HipsDaemon` 运行，`hrdevmon`/`hrwfpdrv` 驱动）。
+- 火绒把 `cargo test` 重新链接出的 **libtest 测试二进制**判为 `Trojan/Lakaboy`
+  （哈希签名 `0x9d34db99,…`），在 2026-11-29 14:15–14:26 隔离了 **6 个不同内容
+  （共 11 个文件，含复制副本）**（SHA1 `88BBD124…`、`DDF3E615…`、`218AE589…`、
+  `8CA47104…`、`CA24E0C0…`、`99C85D55…`），随后任何新链接的测试二进制都无法执行
+  （`os error 5 拒绝访问`）。证据：火绒 `QuarantineEx.db` / `log.db`
+  （只读复制后查询，未修改安全软件配置）。
+- 这些文件都是本仓库源码在本机链接的测试程序（同一 `recname`、不同 SHA1），
+  不是下载的可执行文件；产品 exe `too-desktop-egui.exe` 不在隔离列表里，火绒实时监控
+  对 14:29 最后一次 `cargo build` 产出的 app exe 也未报警/隔离。但开发构建未签名，
+  **不能把「未被隔离」当作杀毒结论**。
+- 同一 `Trojan/Lakaboy` 检测自 2026-11-28 起反复出现在本仓库的 libtest 二进制上
+  （`.data/target-test`、`C:\tdtest`、`C:\tdfinal`、`target/av-verify-media` 等多个
+  target 目录），且只命中测试 harness、不命中 app exe；按静态签名 `0x9d34db99` 判断
+  是火绒对 Rust libtest 二进制的**疑似误报**。是否为误报应由源码评审/火绒复核确认，
+  本报告只记录事实，不代替杀毒结论。
+- 处理：**没有绕过/关闭/加白安全软件，也没有恢复隔离文件或继续运行被拦的测试二进制**；
+  最后一次复跑因此没有执行。已跑通的 `724`/`54` 结果对应同一业务逻辑；之后只剩
+  `cargo fmt`（无语义）和测试诊断输出，诊断输出已回退到已跑通版本。
+- 如需在本机复跑测试：请先审阅源码，再由用户决定是否对 `CARGO_TARGET_DIR` 做安全软件
+  排除，或换一台干净构建机；不要为本项目关闭实时防护。被隔离的测试程序应在火绒
+  隔离区删除，不要恢复运行。
+
+### 10.7 遗留（异步化后）
+
+1. 模型 worker 全局单线程：宿主 Pi 实际也串行发 `model` RPC；若将来并发会排队。
+2. 取消延迟上界 = WinHTTP 读轮询片长（250 ms），不是硬实时；首包阶段取消要等
+   `WinHttpReceiveResponse` 返回（最多 30 s），但首包阶段没有可显示的增量。
+3. 连接/首包/总时长超时都映射为上游固定网络文案，屏上不区分阶段（隐私优先）。
+4. `chat_abortable` 默认忽略取消：假桥/未来桥若同步阻塞且不检查 `abort`，
+   `on_exit` 仍会在 2 s 后继续退出（线程随进程销毁，不阻塞用户）。
+5. A/B 是同一构建内「旧同步调用 vs 新 pump」的等价实测，不含真实上游网络抖动；
+   真实网络下首帧延迟仍取决于 worker 线程调度（通常 <1 ms）。

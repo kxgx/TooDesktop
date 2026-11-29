@@ -11,7 +11,9 @@
 //!   [`crate::logic::model_bridge::ConfiguredModel`] 使用从原版导入（Store 中 DPAPI
 //!   密文）的 profile/key 发 HTTPS 请求，并用 `delta` 边收边回传；没有配置时
 //!   [`UnconfiguredModel`] 保持上游「还没有放好对话模型…」降级文案。`run` 请求会带上
-//!   上游 `ModelChoice`（`run.model`），密钥不离开 Rust 进程；
+//!   上游 `ModelChoice`（`run.model`），密钥不离开 Rust 进程。**请求在后台单 worker
+//!   串行执行**（[`crate::model_worker`]）：UI 线程只投递并每帧 `pump` 收取增量/完成/
+//!   取消，流式期间界面照常重绘，取消在 250 ms 读轮询内生效（见 [`AgentService::pump`]）；
 //! - **工具分发**：`tool` 请求按 `tools()` 白名单 + 「TA 能做多少事」闸门
 //!   （[`CharacterPermission`]）决策；`desktop_status` / `assets_search` /
 //!   `wallpaper_apply` / `generation_status` 走 [`DesktopPort`]（生产实现
@@ -35,6 +37,7 @@
 //! - `packages/agent/service.ts:387-427`：工具白名单、确认卡片、工具结果形状；
 //! - `packages/contracts/tuling.ts:74-79`：三档权限的中文名称与提示。
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, TryRecvError};
@@ -53,6 +56,7 @@ use super::sidecar::{
     SidecarObserver, SidecarOptions, SidecarStatus,
 };
 use super::store::StoreError;
+use crate::model_worker::{ModelEvent, ModelWorker, MODEL_WORKER_SHUTDOWN};
 
 /// 三档权限类型（定义在 `logic::characters`，此处重导出给聊天屏/主窗口）。
 pub use super::characters::CharacterPermission;
@@ -90,6 +94,8 @@ pub const MSG_BUSY: &str = "助手正在处理另一个任务";
 pub const MSG_CANCELLING: &str = "正在停止，等待当前操作清理";
 /// 取消完成。
 pub const MSG_CANCELLED: &str = "已取消本次回答";
+/// 模型请求被取消（`model-router.ts:96` 逐字：`模型请求已取消`）。
+pub const MSG_MODEL_CANCELLED: &str = "模型请求已取消";
 /// 宿主崩溃/中断（`sidecar.rs::SidecarError::interrupted` 逐字）。
 pub const MSG_INTERRUPTED: &str = "助手进程中断，请核对已执行操作后继续";
 /// 多次崩溃后的兜底。
@@ -98,6 +104,8 @@ pub const MSG_RESTART_EXHAUSTED: &str = "助手进程多次意外退出，请复
 pub const MSG_EXITED: &str = "助手进程意外退出，请复制诊断";
 /// 单轮事件批量上限（一次 pump 最多处理多少条宿主事件）。
 pub const MAX_EVENT_BATCH: usize = 64;
+/// 单帧模型 worker 事件上限（delta/完成/取消；流式高峰时封顶，避免饿死绘制）。
+pub const MAX_MODEL_EVENT_BATCH: usize = 512;
 /// 崩溃自动重启上限（有限次；第 4 次失败后不再自动重启）。
 pub const MAX_RESTARTS: u32 = 3;
 /// 聊天页单条消息上限（`tulingCommand.send` 的 2000 字）。
@@ -374,12 +382,28 @@ pub fn confirm_question(label: &str) -> String {
 ///
 /// 返回的 JSON 必须符合 `contracts/assistant.ts:78` 的 `AIChatResult`
 /// （`{text,calls,inputTokens,outputTokens,stopReason?}`），由宿主再 zod 校验一次。
+///
+/// 生产路径在后台 worker 线程调用 [`Self::chat_abortable`]；`chat` 保留给同步
+/// 测试/降级实现。默认 `chat_abortable` 忽略取消、直接调 `chat`。
 pub trait ModelBridge: Send + Sync {
     /// 当前是否配置了可用模型。`false` 时聊天发送直接降级，不 spawn 侧车。
     fn available(&self) -> bool;
 
     /// 执行一次模型请求。`delta` 可多次调用（宿主逐段显示）。
     fn chat(&self, request: &Value, delta: &mut dyn FnMut(&str)) -> Result<Value, String>;
+
+    /// 可中断版本：`abort` 返回 `true` 时应尽快停止当前请求（后台 worker 用）。
+    ///
+    /// 默认实现忽略 `abort` 并调用 [`Self::chat`]，现有假桥/无网络实现无需改动。
+    fn chat_abortable(
+        &self,
+        request: &Value,
+        abort: &dyn Fn() -> bool,
+        delta: &mut dyn FnMut(&str),
+    ) -> Result<Value, String> {
+        let _ = abort;
+        self.chat(request, delta)
+    }
 
     /// 宿主 `run` 请求里的 `model` 字段（上游 `modelChoiceSchema` 精确形状）。
     ///
@@ -882,6 +906,10 @@ pub struct AgentService {
     chat_root: PathBuf,
     files: AgentFiles,
     model: Arc<dyn ModelBridge>,
+    /// 模型请求后台 worker（单线程串行；构造不 spawn，首个 `model` RPC 才启动）。
+    model_worker: ModelWorker,
+    /// 已投递给 worker、尚未回复宿主的模型请求 id（去重/取消/退出用）。
+    model_calls: HashSet<String>,
     observer: Arc<dyn SidecarObserver>,
     state: AgentState,
     session_id: Option<String>,
@@ -907,7 +935,9 @@ impl AgentService {
             host,
             files: AgentFiles::new(chat_root.join(AGENT_DIR).join(FILES_DIR)),
             chat_root,
-            model,
+            model: model.clone(),
+            model_worker: ModelWorker::new(model),
+            model_calls: HashSet::new(),
             observer,
             state: AgentState::new(permission, model_available),
             session_id: None,
@@ -1124,8 +1154,12 @@ impl AgentService {
         Ok(())
     }
 
-    /// 取消当前任务（只发 `cancel`；等待宿主的 run 回复/中断）。
+    /// 取消当前任务：**先停 run，再向模型 worker 投递取消**；不阻塞 UI。
+    ///
+    /// 正在执行的模型请求由 worker 的 `abort` 回调在一次读轮询内中止 HTTP 流，
+    /// 随后 worker 回 `Cancelled`，UI 再以 `模型请求已取消` 回复宿主（只回一次）。
     pub fn cancel(&mut self) {
+        let mut requested = false;
         if let (Some(session), Some(task)) = (&self.session_id, &self.task_id) {
             if self.state.busy {
                 if let Err(error) = self.host.cancel(session, task) {
@@ -1133,25 +1167,45 @@ impl AgentService {
                 }
                 self.state.phase = AgentPhase::Cancelling;
                 self.state.notice = Some(MSG_CANCELLING.to_string());
+                requested = true;
+            }
+        }
+        if requested {
+            for call_id in self.model_calls.iter().cloned().collect::<Vec<_>>() {
+                self.cancel_model_call(&call_id);
             }
         }
         self.deny_pending(MSG_DENIED);
     }
 
-    /// 关闭侧车（退出/切屏时调用；不阻塞超过 sidecar 的关闭宽限）。
+    /// 关闭侧车（退出/切屏时调用）：先有界停止模型 worker（2 s），再关宿主。
     pub fn close(&mut self) {
+        self.shutdown_model_worker();
+        // 宿主即将关闭：未完成的模型请求直接按取消语义释放（避免宿主一直等）。
+        for call_id in std::mem::take(&mut self.model_calls) {
+            let _ = self.host.reply(&call_id, None, Some(MSG_MODEL_CANCELLED));
+        }
         self.done = None;
         self.host.close();
     }
 
-    /// 事件泵：处理 run 完成 + 宿主事件（模型/工具/文本），返回本轮是否有状态变化。
+    /// 有界停止模型 worker；返回是否在 [`MODEL_WORKER_SHUTDOWN`] 内退出。
     ///
-    /// 需要 `&mut dyn DesktopPort`：桌面工具在 UI 线程执行（与 Electron 主进程同一线程语义）。
+    /// 单独暴露给 `on_exit`：先停 worker（2 s），再走窗口保存/下载 shutdown/托盘/pid
+    /// 的既有退出顺序。`close()` 也会调用（幂等）。
+    pub fn shutdown_model_worker(&mut self) -> bool {
+        self.model_worker.shutdown_bounded(MODEL_WORKER_SHUTDOWN)
+    }
+
+    /// 事件泵：先收模型 worker 的 delta/完成/取消并回复宿主，再处理宿主事件与 run 回复。
     ///
-    /// 顺序：**先处理事件再收 run 回复**。宿主的 `text`/`tool` 事件总在最终 `reply` 之前
-    /// 排队（同一 reader 线程按序分发），反过来的话流式半截文字会在结束后残留。
+    /// 顺序说明：
+    /// 1. 模型 worker 事件（非阻塞）——delta 立即 `host.send_delta`，完成/取消只回一次；
+    /// 2. 宿主事件（`text`/`tool`/`model`/`model-cancel`…）——新 `model` RPC 只入队；
+    /// 3. run 完成。宿主的 `text`/`tool` 事件总在最终 `reply` 之前排队（同一 reader
+    ///    线程按序分发），先处理事件再收回复，避免流式半截文字残留。
     pub fn pump(&mut self, desktop: &mut dyn DesktopPort) -> bool {
-        let mut changed = false;
+        let mut changed = self.drain_model_events();
         let events = self.host.take_events(MAX_EVENT_BATCH);
         if !events.is_empty() {
             changed = true;
@@ -1171,6 +1225,68 @@ impl AgentService {
             }
         }
         changed
+    }
+
+    /// 收取模型 worker 事件并回复宿主；返回本帧是否有变化。
+    fn drain_model_events(&mut self) -> bool {
+        let mut changed = false;
+        for _ in 0..MAX_MODEL_EVENT_BATCH {
+            let Some(event) = self.model_worker.try_recv() else {
+                break;
+            };
+            changed = true;
+            match event {
+                ModelEvent::Delta { call_id, text } => {
+                    // 取消/完成后 host 已不再等待；迟到的 delta 直接丢弃。
+                    if self.model_calls.contains(&call_id) {
+                        let _ = self.host.send_delta(&call_id, &text);
+                    }
+                }
+                ModelEvent::Done { call_id, result } => {
+                    if self.model_calls.remove(&call_id) {
+                        self.reply_model_done(&call_id, result);
+                    }
+                }
+                ModelEvent::Cancelled { call_id } => {
+                    if self.model_calls.remove(&call_id) {
+                        let _ = self.host.reply(&call_id, None, Some(MSG_MODEL_CANCELLED));
+                    }
+                }
+                ModelEvent::Shutdown => {}
+            }
+        }
+        changed
+    }
+
+    /// 把模型桥结果回复宿主（`AIChatResult`；错误只回固定文案）。
+    fn reply_model_done(&mut self, request_id: &str, result: Result<Value, String>) {
+        match result {
+            Ok(value) if value.get("text").is_some() => {
+                let _ = self.host.reply(request_id, Some(value), None);
+            }
+            Ok(_) => {
+                let _ = self
+                    .host
+                    .reply(request_id, None, Some("模型返回了无效结果"));
+            }
+            Err(error) => {
+                let message: String = error.chars().take(1500).collect();
+                self.state.error = Some(message.clone());
+                let _ = self.host.reply(request_id, None, Some(&message));
+            }
+        }
+    }
+
+    /// 取消一个尚未回复宿主的模型请求；worker 会异步回 `Cancelled` 后再回复。
+    fn cancel_model_call(&mut self, call_id: &str) {
+        if !self.model_calls.contains(call_id) {
+            return;
+        }
+        if !self.model_worker.cancel(call_id) {
+            // worker 未启动/已退出：命令送不到，直接按取消语义释放宿主等待。
+            self.model_calls.remove(call_id);
+            let _ = self.host.reply(call_id, None, Some(MSG_MODEL_CANCELLED));
+        }
     }
 
     /// 回答确认卡片（好的/不要）。拒绝是正常工具结果，不执行任何操作。
@@ -1215,8 +1331,9 @@ impl AgentService {
         match message.kind.as_str() {
             "model" => self.handle_model(message),
             "model-cancel" => {
-                // 同步模型桥无法真正中断；回一条错误释放宿主等待。
-                let _ = self.host.reply(&message.id, None, Some("助手任务已取消"));
+                // 宿主侧 run 被取消：把取消投递给后台 worker；由 worker 回 Cancelled
+                // 后再释放宿主等待（不在这里直接 reply，避免与完成竞态重复回复）。
+                self.cancel_model_call(&message.id);
             }
             "tool" => self.handle_tool(message, desktop),
             "text" => {
@@ -1255,30 +1372,20 @@ impl AgentService {
         }
     }
 
-    /// 宿主 `model` 请求：走模型桥；边收边 `delta`，最后 `reply`。
+    /// 宿主 `model` 请求：只把请求投递到后台 worker（非阻塞），立即返回。
     ///
-    /// 同步桥在 UI 线程执行，期间不能处理新事件；但增量仍会立即写给宿主，宿主
-    /// 在本次请求返回后按顺序显示，不会把整段回复攒到最后再一次性出现。
+    /// 增量/完成/取消由 [`AgentService::pump`] 从 worker 事件里收取后回复宿主；
+    /// 同一请求 id 只登记一次，防止重复回复。
     fn handle_model(&mut self, message: HostMessage) {
+        if self.model_calls.contains(&message.id) {
+            return;
+        }
         let request = message.data.clone().unwrap_or(Value::Null);
-        let host = self.host.clone();
-        let result = self.model.chat(&request, &mut |text| {
-            let _ = host.send_delta(&message.id, text);
-        });
-        match result {
-            Ok(value) if value.get("text").is_some() => {
-                let _ = self.host.reply(&message.id, Some(value), None);
-            }
-            Ok(_) => {
-                let _ = self
-                    .host
-                    .reply(&message.id, None, Some("模型返回了无效结果"));
-            }
-            Err(error) => {
-                let message_text: String = error.chars().take(1500).collect();
-                self.state.error = Some(message_text.clone());
-                let _ = self.host.reply(&message.id, None, Some(&message_text));
-            }
+        self.model_calls.insert(message.id.clone());
+        if let Err(error) = self.model_worker.enqueue(message.id.clone(), request) {
+            self.model_calls.remove(&message.id);
+            self.state.error = Some(error.clone());
+            let _ = self.host.reply(&message.id, None, Some(&error));
         }
     }
 
@@ -1725,6 +1832,11 @@ impl AgentRuntime {
     /// 取消。
     pub fn cancel(&mut self) {
         self.service.cancel();
+    }
+
+    /// 有界停止模型 worker（`on_exit` 先用，再走既有退出顺序）；返回是否已退出。
+    pub fn shutdown_model_worker(&mut self) -> bool {
+        self.service.shutdown_model_worker()
     }
 
     /// 回答确认卡片。
