@@ -69,7 +69,7 @@ TooDesktop 是一款 Windows 桌面应用：动态壁纸、会动的桌面角色
 - 应用图标是一个中性的占位图标（`resources/branding`）。
 - 衣橱里的内置装扮显示占位人形；可以在「本套内容 → 添加视频」里给任何装扮放自己的视频并「设为桌面」，或点「添加」用图片新建装扮。
 - 内置演出、打碟和猜拳没有视频：「设置 → 关于与诊断」显示「内置演出 · 未安装」，猜拳会提示没有视频；演出可用演出编辑器自己做。
-- 聊天页没有聊天视频时显示角色立绘或头像（Rust 分支的语音需自备引擎与模型，见「当前完成度」）。
+- 聊天页没有聊天视频时显示角色立绘或头像（语音引擎已随包，语音模型需在设置中下载，见「当前完成度」）。
 
 若你有授权的图零零素材包，按各目录 README 说明的位置放入即可（`resources/builtin-events`、`resources/rps-game`、`resources/tuling-chat`、`resources/characters/outfits`、`resources/voice/reference.wav`）。
 
@@ -243,6 +243,7 @@ scripts                     构建、打包、发布脚本
   - 便携包随附的 ffmpeg 为 GPL 构建，遵循其许可；源码获取方式见 THIRD_PARTY.md（GPLv3 §6 的书面要约/同源获取说明）。
   - 随附中文字体子集来自 Noto Sans SC（SIL OFL-1.1）。
 - 「图零零」的名称、形象、视频和声音不在 MIT 许可范围内。
+
 
 
 

@@ -239,9 +239,7 @@ writeFileSync(
     '',
     '内置语音引擎：随包附带 too-voice.exe（resources/voice-engine，自带 .NET 运行时），无需另装 .NET。',
     '语音识别/唤醒词/语音合成模型需在「设置 → 模型」中下载；没有语音模型时文字聊天照常可用。',
-    dotnetDir
-      ? '.NET 9 运行时已随包（resources/dotnet），启动语音引擎时自动使用。'
-      : '语音引擎为 .NET 9 framework-dependent 程序：本机需安装 .NET 9 运行时（未随包）。',
+    '语音引擎为 self-contained 发布：.NET 运行时随 resources/voice-engine 一并分发，无需系统安装。',
     '',
     '许可：本程序代码为 MIT；随包使用的第三方组件（含 ffmpeg、Node.js、Pi、.NET、字体、Skia 等）许可全文见',
     'THIRD_PARTY.md 与 licenses 文件夹（ffmpeg 为 GPL 构建，源码获取方式见 THIRD_PARTY.md 的 ffmpeg 条目；',
@@ -316,5 +314,6 @@ if (!noZip) {
   if (result.status !== 0) process.exit(result.status ?? 1)
   console.log(`zip: ${zip} (${(statSync(zip).size / 1048576).toFixed(1)} MB)`)
 }
+
 
 

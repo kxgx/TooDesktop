@@ -56,10 +56,10 @@ TooDesktop 自己的代码以 [MIT](LICENSE) 发布。下面这些第三方组�
 
 `org.k2fsa.sherpa.onnx` 2.0.1（Apache-2.0，含 ONNX Runtime，MIT）、`NAudio.Wasapi` / `NAudio.WinMM` 2.2.1（MIT）、`SharpZipLib` 1.4.2（MIT）。
 
-Rust 新栈的便携包把 `native/voice-engine/bin/publish/win-x64` 作为原版组件随包接入到 `resources/voice-engine/`（`too-voice.exe` 与运行文件；PDB 不随包）。它是 **self-contained 发布**：`too-voice.runtimeconfig.json` 声明 `Microsoft.NETCore.App 9.0.0`，`too-voice.exe` 只是 apphost，运行时由系统的 .NET 9 或随包的 `resources/dotnet` 提供。
+Rust 新栈的便携包把 `native/voice-engine/bin/publish/win-x64` 作为原版组件随包接入到 `resources/voice-engine/`（`too-voice.exe` 与运行文件；PDB 不随包）。它是 **self-contained 发布**：`resources/voice-engine/` 内含 `coreclr.dll`、`hostfxr.dll` 等运行时文件，目标机无需安装 .NET。
 
 - .NET 源码/库：MIT（Copyright (c) .NET Foundation and Contributors），全文见 `licenses/dotnet-MIT.txt`。
-- 微软官方 Windows .NET 运行时二进制（若打包时通过 `TOO_DOTNET_DIR` / `.runtime/dotnet` 随包）：按 **Microsoft .NET Library 许可**分发，不是 MIT；全文见 `licenses/dotnet-runtime-LICENSE.txt`。没有随包时该运行时属于用户系统前置，不在本发行物内。
+- 微软官方 Windows .NET 运行时二进制（self-contained 发布随包于 `resources/voice-engine/`）：按 **Microsoft .NET Library 许可**分发，不是 MIT；许可全文见 `licenses/dotnet-runtime-LICENSE-microsoft.txt`，第三方通知见 `licenses/dotnet-runtime-ThirdPartyNotices.txt`。
 - `too-voice.exe` 的 PDB 调试符号不随包。
 
 ## Node.js 助手宿主（Pi，随包接入）
@@ -145,6 +145,7 @@ Lively Wallpaper 是 GPL-3.0 的独立程序，TooDesktop 只通过**独立子�
 逐像素验收使用的参考截图（上游 Windows 版渲染结果）属于开发期基线，已按「发布前移除测试用文件」的策略从仓库移除，不属于本软件或其分发物。
 
 > **关于 git 历史**：在提交 `2afc1d1` 之前的历史提交里仍包含上述微软字体文件的 blob（例如 `d698c98:apps/desktop-egui/assets/fonts/`）。当前分支 tip 与全部发行物均不含这些字体；若你需要严格合规的历史，请从 tip 导出新仓库（`git archive`）或使用 `git filter-repo` 重写历史后再公开。
+
 
 
 

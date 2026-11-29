@@ -220,3 +220,4 @@ Runs the local chat model the user downloads. No model weights are included.
 - lucide 图标：ISC，见 licenses/lucide-ISC.txt。
 - Noto Sans SC（中文字体子集）：SIL OFL-1.1，见 licenses/Noto-Sans-SC-OFL.txt。
 - 微软 Segoe UI 系列字体：不随包分发，运行时读取系统字体（缺失回退开源字体）。
+

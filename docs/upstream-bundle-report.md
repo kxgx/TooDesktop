@@ -1,4 +1,6 @@
-# 原版组件随包接入报告（Node 助手宿主 + .NET 语音引擎）
+# 原版组件随包接入报告
+
+> **阅读说明**：§1–§9 为 0.1.6 阶段快照（当时语音引擎为 framework-dependent、未随 .NET 运行时）。0.1.7 已改为 **self-contained 发布**（运行时随 `resources/voice-engine/`），以文末「复审后修复」节与当前代码为准。（Node 助手宿主 + .NET 语音引擎）
 
 > 本批范围：**打包 + 运行时定位 + 可用性验证 + 许可/风险文档**。不实现 DPAPI 读取上游密钥（另行设计：`docs/upstream-config-import-design.md`）。未改任何 TS/屏绘制/Rust 定位逻辑；助手宿主与语音引擎均为原版实现直接随包。
 >
@@ -116,7 +118,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 ```powershell
 $env:TOO_MEM_PROFILE='1'
-$env:TOO_DATA_DIR='<临时目录>'   # 不污染包内 data
+$env:TOO_DATA_DIR='临时目录（由运行环境决定）'   # 不污染包内 data
 $env:TOO_TRAY_DISABLE='1'; $env:TOO_FLOATBALL_DISABLE='1'
 .\TooDesktop.exe --screen chat
 ```
@@ -232,7 +234,7 @@ modelRequests=1 history=1
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://<本地 skia-binaries 缓存>/0.153.3/skia-binaries-{key}.tar.gz'
+$env:SKIA_BINARIES_URL='file://本地 skia-binaries 缓存/0.153.3/skia-binaries-{key}.tar.gz'
 cargo fmt --check
 cargo check --release --all-targets
 cargo build --release
@@ -282,17 +284,17 @@ cargo test --test p8_agent_service discover_status_never_spawns
 
 ```powershell
 cd apps/desktop-egui
-$env:SKIA_BINARIES_URL='file://<本地 skia-binaries 缓存>/0.153.3/skia-binaries-{key}.tar.gz'
+$env:SKIA_BINARIES_URL='file://本地 skia-binaries 缓存/0.153.3/skia-binaries-{key}.tar.gz'
 cargo fmt --check
 cargo check --release --all-targets
 cargo build --release
 
 cd ..\..
-$env:TOO_FFMPEG_DIR='<含 ffmpeg.exe/ffprobe.exe 的目录>'
+$env:TOO_FFMPEG_DIR='含 ffmpeg/ffprobe 的目录'
 node scripts/package-egui.mjs          # 生成 dist-egui/TooDesktop-Portable-0.1.6-x64{,.zip}
 
 # 运行时探测（解压后）
-$env:TOO_MEM_PROFILE='1'; $env:TOO_DATA_DIR='<临时目录>'
+$env:TOO_MEM_PROFILE='1'; $env:TOO_DATA_DIR='临时目录（由运行环境决定）'
 $env:TOO_TRAY_DISABLE='1'; $env:TOO_FLOATBALL_DISABLE='1'
 .\TooDesktop.exe --screen chat          # stderr: agent lazy boot ... available=true
 ```
@@ -316,4 +318,5 @@ $env:TOO_TRAY_DISABLE='1'; $env:TOO_FLOATBALL_DISABLE='1'
 - `scripts/package-egui.mjs`：`package-manifest.json` 的 voice 组件改为按 `runtimeconfig` 自动判定 `selfContained`（无 framework 声明即为 true），`requiresRuntime` 为空；使用说明改为「自带 .NET 运行时，无需另装」。
 - 重新打包实测：`TooDesktop-Portable-0.1.6-x64.zip` = **299.4 MiB / 10,765 条目**，含 `resources/node/node.exe`、`resources/agent/agent-host.js`、`resources/voice-engine/too-voice.exe` 与 `coreclr.dll`。
 - 其余遗留不变：在线模型桥/DPAPI 未实现（设计见 `docs/upstream-config-import-design.md`）；语音模型仍需用户下载。
+
 
