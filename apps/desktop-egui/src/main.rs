@@ -49,6 +49,12 @@ use too_desktop_egui::media_worker::{
     WardrobeOp, WardrobeState, TICK_INTERVAL,
 };
 use too_desktop_egui::shell_nav::{self, NavItem, ShellHit, WindowControl};
+use too_desktop_egui::show_editor_live::{
+    EditorAction as ShowEditorAction, ShowEditorLive, PLAYBACK_INTERVAL as EDITOR_PLAYBACK_INTERVAL,
+};
+use too_desktop_egui::show_editor_worker::{
+    EditorCommand, EditorEvent, EditorWorker, SCREEN_ID as SHOW_EDITOR_SCREEN_ID,
+};
 use too_desktop_egui::task_center_live::{TaskAction, TaskCenterLive};
 use too_desktop_egui::task_center_worker::{TaskCommand, TaskEvent, TaskWorker};
 use too_desktop_egui::wallpaper_live::{
@@ -661,6 +667,12 @@ struct ShellApp {
     task_worker: TaskWorker,
     /// 进入任务中心屏后需要强制刷新一次任务列表。
     task_refresh: bool,
+    /// 演出编辑器交互层（真实草稿/片段/播放状态；空闲态不绘制新像素）。
+    show_editor_live: ShowEditorLive,
+    /// 演出编辑器 worker：UI 只入队/读事件，草稿/素材/作品包都在 worker 线程。
+    show_editor_worker: EditorWorker,
+    /// 进入演出编辑器屏后需要强制刷新一次编辑域数据。
+    show_editor_refresh: bool,
     /// 当前屏的交互状态需要从 Store 重新同步。
     live_dirty: bool,
     /// 正在等待 rfd 文件选择器的后台线程（同一时间只允许一个）。
@@ -1345,6 +1357,10 @@ impl ShellApp {
                 // 进入任务中心：强制从生成域读一次（之后只按状态变化轮询）。
                 self.task_refresh = true;
             }
+            if def.id == SHOW_EDITOR_SCREEN_ID {
+                // 进入演出编辑器：强制从编辑域读一次草稿列表（并自动打开最近草稿）。
+                self.show_editor_refresh = true;
+            }
             self.status = format!("侧栏「{}」→ 屏幕 {}「{}」", item.label(), def.id, def.label);
             ctx.request_repaint();
         }
@@ -1443,6 +1459,225 @@ impl ShellApp {
         }
         if !self.task_worker.shutdown_bounded(Duration::from_secs(2)) {
             eprintln!("[task-center] worker 未在 2 s 内退出（后台仍在读生成域），继续退出");
+        }
+    }
+
+    /// 演出编辑器 worker 事件（每帧 `logic` 处理；窗口隐藏/最小化时也能收尾）。
+    ///
+    /// **只在编辑域数据/提示/保存状态真的变化时**请求重绘（`apply_*` 返回是否变化）。
+    fn drain_show_editor_events(&mut self, ctx: &egui::Context) {
+        while let Some(event) = self.show_editor_worker.try_recv() {
+            let changed = match event {
+                EditorEvent::Snapshot { data, .. } => match data {
+                    Ok(data) => self.show_editor_live.apply_data(data),
+                    Err(error) => self.show_editor_live.apply_error(error),
+                },
+                EditorEvent::Op { seq, op, result } => {
+                    self.show_editor_live.apply_op(seq, op, result)
+                }
+                EditorEvent::Error { message, .. } => self.show_editor_live.apply_error(message),
+                EditorEvent::Shutdown { error, .. } => {
+                    if let Some(error) = error {
+                        eprintln!("[show-editor] 退出关闭编辑域失败: {error}");
+                    }
+                    false
+                }
+            };
+            if changed {
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 进入演出编辑器屏的首次/强制刷新（只入队一条 `Refresh`）。
+    fn tick_show_editor(&mut self, ctx: &egui::Context) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        let force = self.show_editor_refresh;
+        if self.show_editor_live.refresh_due(force) {
+            self.show_editor_refresh = false;
+            self.enqueue_show_editor(ctx, EditorCommand::Refresh);
+        }
+    }
+
+    /// 把一条演出编辑器命令交给 worker（首次入队才启动线程）。
+    ///
+    /// 本函数只做一次 mpsc send：不打开 Store、不弹 rfd、不做文件 I/O。
+    fn enqueue_show_editor(&mut self, ctx: &egui::Context, command: EditorCommand) -> Option<u64> {
+        match self.show_editor_worker.enqueue(command) {
+            Ok(seq) => {
+                ctx.request_repaint();
+                Some(seq)
+            }
+            Err(error) => {
+                eprintln!("[show-editor] 入队失败: {error}");
+                self.status = format!("演出编辑器命令入队失败：{error}");
+                self.show_editor_live.apply_error(error);
+                ctx.request_repaint();
+                None
+            }
+        }
+    }
+
+    /// 执行演出编辑器屏上动作：选择/播放头/缩放是纯 UI；其余只入队。
+    fn handle_show_editor_action(&mut self, ctx: &egui::Context, action: ShowEditorAction) {
+        match action {
+            ShowEditorAction::NewDraft => self.enqueue_editor_op(ctx, EditorCommand::NewDraft),
+            ShowEditorAction::OpenPackage => {
+                self.enqueue_editor_op(ctx, EditorCommand::ImportPackage)
+            }
+            ShowEditorAction::OpenDraft(id) => {
+                self.enqueue_editor_op(ctx, EditorCommand::OpenDraft { id })
+            }
+            ShowEditorAction::AddVideo => {
+                self.enqueue_editor_op(ctx, EditorCommand::AddVideo { paths: None })
+            }
+            ShowEditorAction::Save => self.enqueue_editor_op(ctx, EditorCommand::Save),
+            ShowEditorAction::ExportAs => self.enqueue_editor_op(ctx, EditorCommand::ExportAs),
+            ShowEditorAction::SelectClip(id) => {
+                if self.show_editor_live.select_clip(&id) {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::SelectAction(id) => {
+                if self.show_editor_live.select_action(&id) {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::ClearSelection => {
+                if self.show_editor_live.clear_selection() {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::DeleteSelected => {
+                if let Some(clip_id) = self.show_editor_live.selected_clip().map(str::to_string) {
+                    self.enqueue_editor_op(ctx, EditorCommand::DeleteClip { clip_id });
+                } else if let Some(action_id) =
+                    self.show_editor_live.selected_action().map(str::to_string)
+                {
+                    self.enqueue_editor_op(ctx, EditorCommand::DeleteAction { action_id });
+                }
+            }
+            ShowEditorAction::ReorderSelected(direction) => {
+                if let Some(clip_id) = self.show_editor_live.selected_clip().map(str::to_string) {
+                    self.enqueue_editor_op(ctx, EditorCommand::ReorderClip { clip_id, direction });
+                }
+            }
+            ShowEditorAction::Seek(ms) => {
+                if self.show_editor_live.seek(ms) {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::PlayPause => {
+                if self.show_editor_live.toggle_play(std::time::Instant::now()) {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::SeekStart => {
+                self.show_editor_live.pause();
+                if self.show_editor_live.seek(0.0) {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::ZoomFit => {
+                if self.show_editor_live.zoom_fit() {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::CycleZoom => {
+                if self.show_editor_live.cycle_zoom() {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::Scroll(delta) => {
+                if self.show_editor_live.scroll_by(delta) {
+                    ctx.request_repaint();
+                }
+            }
+            ShowEditorAction::Refresh => {
+                self.show_editor_refresh = true;
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 入队一条编辑命令并标记进行中（状态行「正在…」）。
+    fn enqueue_editor_op(&mut self, ctx: &egui::Context, command: EditorCommand) {
+        let op = command.op();
+        match self.show_editor_worker.enqueue(command) {
+            Ok(seq) => {
+                if let Some(op) = op {
+                    self.show_editor_live.begin_op(seq, op);
+                }
+                ctx.request_repaint();
+            }
+            Err(error) => {
+                eprintln!("[show-editor] 入队失败: {error}");
+                self.status = format!("演出编辑器命令入队失败：{error}");
+                self.show_editor_live.apply_error(error);
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// 演出编辑器键盘（空格播放、Delete 删除、Ctrl+S 保存、[ ] 调序、方向键定位）。
+    fn handle_show_editor_keys(&mut self, ctx: &egui::Context) -> Option<ShowEditorAction> {
+        if self.screenshot.is_some() || self.current_screen.id != SHOW_EDITOR_SCREEN_ID {
+            return None;
+        }
+        let modifiers = ctx.input(|input| input.modifiers);
+        let ctrl = modifiers.ctrl || modifiers.command;
+        let key = |k: egui::Key| ctx.input(|input| input.key_pressed(k));
+        if ctrl && key(egui::Key::S) {
+            return Some(if modifiers.shift {
+                ShowEditorAction::ExportAs
+            } else {
+                ShowEditorAction::Save
+            });
+        }
+        if ctrl && key(egui::Key::O) {
+            return Some(ShowEditorAction::OpenPackage);
+        }
+        if ctrl && key(egui::Key::N) {
+            return Some(ShowEditorAction::NewDraft);
+        }
+        if key(egui::Key::Space) {
+            return Some(ShowEditorAction::PlayPause);
+        }
+        if key(egui::Key::Delete) || key(egui::Key::Backspace) {
+            return Some(ShowEditorAction::DeleteSelected);
+        }
+        if key(egui::Key::OpenBracket) {
+            return Some(ShowEditorAction::ReorderSelected(-1));
+        }
+        if key(egui::Key::CloseBracket) {
+            return Some(ShowEditorAction::ReorderSelected(1));
+        }
+        if key(egui::Key::Home) {
+            return Some(ShowEditorAction::SeekStart);
+        }
+        if key(egui::Key::ArrowLeft) {
+            let cursor = self.show_editor_live.cursor_ms();
+            return Some(ShowEditorAction::Seek(cursor - 100.0));
+        }
+        if key(egui::Key::ArrowRight) {
+            let cursor = self.show_editor_live.cursor_ms();
+            return Some(ShowEditorAction::Seek(cursor + 100.0));
+        }
+        None
+    }
+
+    /// 退出收尾：有界等待演出编辑器 worker（不阻塞退出超过 2 s）。
+    fn shutdown_show_editor_worker(&mut self) {
+        if !self.show_editor_worker.started() {
+            return;
+        }
+        if !self
+            .show_editor_worker
+            .shutdown_bounded(Duration::from_secs(2))
+        {
+            eprintln!("[show-editor] worker 未在 2 s 内退出（后台仍在读编辑域），继续退出");
         }
     }
 
@@ -2050,6 +2285,10 @@ impl ShellApp {
                     // 开发面板进入任务中心同样强制刷新一次真实任务列表。
                     self.task_refresh = true;
                 }
+                if def.id == SHOW_EDITOR_SCREEN_ID {
+                    // 开发面板进入演出编辑器同样强制刷新一次编辑域。
+                    self.show_editor_refresh = true;
+                }
                 self.status = format!("开发面板 → 屏幕 {}「{}」", def.id, def.label);
                 ctx.request_repaint();
             }
@@ -2157,6 +2396,8 @@ impl eframe::App for ShellApp {
         self.drain_media_events(ctx);
         // 任务中心 worker 事件：只在任务状态变化时请求重绘。
         self.drain_task_events(ctx);
+        // 演出编辑器 worker 事件：编辑域数据/保存状态变化时请求重绘。
+        self.drain_show_editor_events(ctx);
         // 壁纸/日常轮播调度（只入队 Tick；worker 忙时自行丢弃；每秒一次）。
         self.tick_desktop_media(ctx);
         // P1-1：第二实例按 PID 找到窗口后会直接 ShowWindow；命名事件是备选通道，
@@ -2293,6 +2534,13 @@ impl eframe::App for ShellApp {
         if !screenshot_mode && current.id == too_desktop_egui::task_center_live::SCREEN_ID {
             self.tick_task_center(&ctx);
         }
+        // 演出编辑器：进入屏幕时入队一次刷新；播放预览推进是纯 UI 状态机。
+        if !screenshot_mode && current.id == SHOW_EDITOR_SCREEN_ID {
+            self.tick_show_editor(&ctx);
+            if self.show_editor_live.advance(std::time::Instant::now()) {
+                ctx.request_repaint();
+            }
+        }
         // 懒加载期间组件可用性可能在运行中变化（安装/移除完整版）：只读路径探测，
         // 仅在变化时同步一次（不能每帧 sync，否则会清掉输入态/局部错误）。
         if self.agent.is_none() && self.agent_pending {
@@ -2347,12 +2595,23 @@ impl eframe::App for ShellApp {
         } else {
             None
         };
+        // 演出编辑器：读到真实草稿（或空态/提示）后才走「静态底图 + 动态层」；
+        // 首帧未读到时仍走纯静态屏 → 像素基线不变。
+        let editor_snapshot = if !screenshot_mode
+            && current.id == SHOW_EDITOR_SCREEN_ID
+            && self.show_editor_live.engaged()
+        {
+            Some(self.show_editor_live.snapshot())
+        } else {
+            None
+        };
         let mut shell_hit = None;
         let mut settings_target: Option<&'static str> = None;
         let mut chat_action: Option<ChatAction> = None;
         let mut wallpaper_action: Option<WallpaperAction> = None;
         let mut wardrobe_action: Option<WardrobeAction> = None;
         let mut task_action: Option<TaskAction> = None;
+        let mut editor_action: Option<ShowEditorAction> = None;
         {
             let theme = &self.theme;
             egui::CentralPanel::default().show(ui, |ui| {
@@ -2378,6 +2637,10 @@ impl eframe::App for ShellApp {
                 } else if let Some(snapshot) = task_snapshot.clone() {
                     self.skia.paint_with(ui, move |p| {
                         too_desktop_egui::task_center_live::draw(p, &snapshot)
+                    });
+                } else if let Some(snapshot) = editor_snapshot.clone() {
+                    self.skia.paint_with(ui, move |p| {
+                        too_desktop_egui::show_editor_live::draw(p, &snapshot)
                     });
                 } else {
                     // 屏幕绘制与改动前完全一致：导航只在绘制之后注册不可见命中区。
@@ -2413,6 +2676,12 @@ impl eframe::App for ShellApp {
                     // 任务中心：关闭 / 筛选 / 取消 / 重试 / 查看结果 / 回到画布（只注册命中区）。
                     task_action = too_desktop_egui::task_center_live::interact(
                         &self.task_live,
+                        ui,
+                        current.id,
+                    );
+                    // 演出编辑器：最近编辑/加号/视频/保存/时间线（只注册命中区）。
+                    editor_action = too_desktop_egui::show_editor_live::interact(
+                        &self.show_editor_live,
                         ui,
                         current.id,
                     );
@@ -2482,6 +2751,19 @@ impl eframe::App for ShellApp {
         if let Some(action) = task_action {
             self.handle_task_action(&ctx, action);
         }
+        // 演出编辑器：键盘优先（Ctrl+S/空格/Delete/方向键），再执行本帧命中动作。
+        if let Some(action) = self.handle_show_editor_keys(&ctx) {
+            self.handle_show_editor_action(&ctx, action);
+        }
+        if let Some(action) = editor_action {
+            self.handle_show_editor_action(&ctx, action);
+        }
+        if !screenshot_mode
+            && current.id == SHOW_EDITOR_SCREEN_ID
+            && self.show_editor_live.playing()
+        {
+            ctx.request_repaint_after(EDITOR_PLAYBACK_INTERVAL);
+        }
         let busy = self.agent.as_ref().is_some_and(|agent| agent.state().busy);
         if busy {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -2527,6 +2809,8 @@ impl eframe::App for ShellApp {
         self.shutdown_media_worker();
         // 任务中心 worker：同样有界 2 s（在 worker 内关闭生成域连接）。
         self.shutdown_task_worker();
+        // 演出编辑器 worker：有界 2 s（在 worker 内释放编辑域 Store 连接）。
+        self.shutdown_show_editor_worker();
         // 模型桥异步化：先停后台模型 worker（有界 2 s），不影响下面既有的
         // 「窗口保存 → 下载 shutdown → 托盘 → pid」顺序。
         self.shutdown_model_worker();
@@ -2989,6 +3273,8 @@ fn main() -> eframe::Result<()> {
             // 媒体 worker 产生结果时唤醒窗口（隐藏/最小化时 `logic` 仍能处理 tick）。
             let media_wake = cc.egui_ctx.clone();
             let task_wake = cc.egui_ctx.clone();
+            // 演出编辑器 worker 产生结果时唤醒窗口（打开文件对话框期间也要能重绘）。
+            let show_editor_wake = cc.egui_ctx.clone();
             let theme_name = theme_tokens.name.clone();
             mem_profile::log("theme applied (visuals only; fonts deferred)");
             let mut status = format!("主题「{theme_name}」已应用；字体按需加载");
@@ -3111,6 +3397,9 @@ fn main() -> eframe::Result<()> {
                 task_live: TaskCenterLive::new(),
                 task_worker: TaskWorker::new(move || task_wake.request_repaint()),
                 task_refresh: false,
+                show_editor_live: ShowEditorLive::new(),
+                show_editor_worker: EditorWorker::new(move || show_editor_wake.request_repaint()),
+                show_editor_refresh: false,
                 live_dirty: true,
                 import_pick: None,
                 import_target: None,

@@ -31,6 +31,8 @@ pub mod screens;
 pub mod settings_models;
 pub mod shell_nav;
 pub mod show_editor;
+pub mod show_editor_live;
+pub mod show_editor_worker;
 pub mod skia_painter;
 pub mod task_center;
 pub mod task_center_live;
