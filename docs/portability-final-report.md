@@ -117,7 +117,7 @@ SMB 网络盘直接部署（x64 包）已实测：启动、单实例、数据目
 | 桌面悬浮球独立窗口 | ✅ 已实现并冒烟（离屏像素 0 差异） | ⚠️ 交叉构建 | 需重写（NSWindow 分层透明） | 需重写（X11 override-redirect/Wayland layer-shell） | 当前用 Win32 分层窗口 + UpdateLayeredWindow |
 | 模型下载/导入 | ✅（too-core 全平台） | ✅ 交叉构建 | ✅ 可移植（纯 Rust + HTTP） | ✅ 可移植 | 仅路径/可执行位差异 |
 | 语音引擎桥 | ✅ 引擎需 .NET（Windows-only） | ❌ 引擎为 Windows 构建 | 不可行（引擎 .NET Windows） | 不可行 | 需替换引擎实现才能跨平台；桥协议本身可移植 |
-| 助手执行电脑操作 | ✅ 侧车链路（Node + Job + IPC；**开发态/源码可用，便携包未随附 agent-host 与 Node**） | ⚠️ node 交叉可用、Job/管道 API 需平台后端 | 需平台后端（子进程/管道语义不同） | 需平台后端 | 工具分发中桌面类工具依赖 Windows 原生运行器 |
+| 助手执行电脑操作 | ✅ 组件随包（Node/agent-host）+ 模型桥（OpenAI 兼容/Ollama，Rust 侧 HTTP）+ 显式同意导入原版配置（DPAPI，Windows 专用） | ⚠️ node 交叉可用；DPAPI 仅 Windows | 需平台后端（DPAPI→Keychain；凭证导入逻辑需重写） | 需平台后端（DPAPI→Secret Service） | 工具分发中桌面类工具依赖 Windows 原生运行器；模型请求同步/异步见报告 |
 | 窗口/任务栏图标 | ✅ 与原版一致 | ⚠️ 交叉构建 | 需平台后端 | 需平台后端 | exe 图标为 PE 资源；他平台需各自资源格式 |
 | SMB 网络盘直接部署（便携包） | ✅ 实测（启动/单实例/数据目录/退出） | ❌ 未验证（无 arm64 包与硬件） | 未验证 | 未验证 | 实测细节见 `docs/smb-deployment-report.md`；SMB 启动约比本地慢 0.8 s |
 
@@ -143,6 +143,7 @@ SMB 网络盘直接部署（x64 包）已实测：启动、单实例、数据目
 | 原版组件接入（不重复造轮子） | ✅ 0.1.7：Node 24.19 + 原版 Pi 助手宿主（生产依赖闭包）+ self-contained .NET 语音引擎，全部随包并实测定位 | `docs/upstream-bundle-report.md`、`docs/upstream-config-import-design.md` |
 
 **已知限制（如实）**：Win10 字标回退差异；ARM64 真机与 macOS/Linux 未实机；托盘/悬浮球 shell 绘制像素不可截图取证；资源占用不作为硬性目标（实测约 124 MiB WS）。
+
 
 
 
