@@ -3,7 +3,7 @@
 //! **默认测试不 spawn**：本文件只有一个 `#[ignore]` 用例。手动运行：
 //!
 //! ```powershell
-//! $env:SKIA_BINARIES_URL="file://C:/skia-bin/0.153.3/skia-binaries-{key}.tar.gz"
+//! SKIA_BINARIES_URL：运行环境预置为本地 skia-binaries 缓存（file:// URL）
 //! cargo test --test p9_wallpaper_wardrobe -- --ignored --nocapture
 //! ```
 //!

@@ -1514,6 +1514,32 @@ impl PlaybackController {
         Ok(())
     }
 
+    /// 退出收尾：停止媒体宿主；**无论 `Host::stop` 是否成功都清理 Store 的
+    /// `activeMode`**（复审 P2），随后关闭宿主。
+    ///
+    /// 与 [`PlaybackController::stop`] 的区别：普通停止失败保留最后成功配置（P4a
+    /// `failed_restore_keeps_active_mode` 语义）；退出时应用即将消失，残留
+    /// `activeMode` 会让下次启动误以为桌面仍在播放，因此这里强制清理。
+    pub fn shutdown(&mut self, store: &Store) -> Result<(), StoreError> {
+        if self.closed {
+            return Ok(());
+        }
+        let stop_result = self.host.stop();
+        let clear_result = self.machine.stop(store);
+        if let Err(error) = &clear_result {
+            eprintln!(
+                "[desktop-media] 退出清理 activeMode 失败: {}",
+                error.message
+            );
+        }
+        self.closed = true;
+        self.host.close();
+        match stop_result {
+            Err(error) => Err(error),
+            Ok(()) => clear_result,
+        }
+    }
+
     /// 关闭（退出产品）。
     pub fn close(&mut self) {
         self.closed = true;

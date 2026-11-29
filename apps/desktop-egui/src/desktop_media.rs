@@ -104,6 +104,15 @@ impl DesktopMedia {
         self.playback.close();
     }
 
+    /// 退出收尾（worker 线程内调用）：停止媒体宿主，并保证 Store 的 `activeMode`
+    /// 被清理——即使 `Host::stop` 失败也不把「正在使用桌面」留在持久化状态里。
+    ///
+    /// 复审 P2：旧 `on_exit` 直接 `DesktopMedia::close()`，媒体宿主 `stop` 失败时
+    /// `PlaybackController::stop` 不会走到 `machine.stop`，`activeMode` 残留。
+    pub fn shutdown(&mut self) -> Result<(), StoreError> {
+        self.playback.shutdown(&self.store)
+    }
+
     /// 原生交互运行器是否存在（壁纸/日常视频本身不需要它；互动演出才需要）。
     pub fn native_runner_available(&self) -> bool {
         NativeClientFactory::discover().executable().is_some()
@@ -629,6 +638,36 @@ mod tests {
             .unwrap_err();
         assert_eq!(error, MSG_VIDEO_ONLY);
         assert!(media.store().assets(false).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn shutdown_clears_active_mode_even_when_host_stop_fails() {
+        let (mut media, probe, root) = media("shutdown-p2");
+        seed_standard(&media);
+        media.apply("123e4567-e89b-12d3-a456-426614174000").unwrap();
+        assert_eq!(
+            media.store().desktop_state().unwrap().active_mode,
+            Some(DesktopMode::Wallpaper)
+        );
+        probe
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .fail_stop = Some(StoreError::new("backend_unavailable", "壁纸引擎停止失败"));
+        let error = media.shutdown().unwrap_err();
+        assert_eq!(error.message, "壁纸引擎停止失败");
+        assert_eq!(
+            media.store().desktop_state().unwrap().active_mode,
+            None,
+            "退出时 Host::stop 失败也必须清理 Store 的 activeMode（复审 P2）"
+        );
+        assert!(
+            probe
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .stopped
+                >= 1
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -192,6 +192,46 @@ impl WallpaperLive {
         self.notice = Some(Notice::error(message));
     }
 
+    /// 主窗口把操作交给 worker 后调用：只更新屏上「进行中」状态，**不访问后端**。
+    pub fn begin_remote(&mut self, message: impl Into<String>) {
+        self.busy = true;
+        self.notice = Some(Notice::info(message));
+    }
+
+    /// worker 回传的最新素材库/当前壁纸（只替换纯数据，不改变 busy/notice）。
+    pub fn apply_remote_state(&mut self, library: Vec<MediaItem>, current: Option<MediaItem>) {
+        self.library = library;
+        self.current = current;
+        self.reindex();
+        self.loaded = true;
+    }
+
+    /// 用户操作完成：清 busy 并写入最终提示（`None` = 清空提示）。
+    pub fn finish_remote(&mut self, notice: Option<Notice>) {
+        self.busy = false;
+        self.notice = notice;
+    }
+
+    /// 只更新提示、不改变 busy（用于与用户操作并行的刷新失败）。
+    pub fn set_remote_notice(&mut self, notice: Notice) {
+        self.notice = Some(notice);
+    }
+
+    /// 是否正在等待 worker 的壁纸操作（含文件选择器打开期间）。
+    pub fn is_busy(&self) -> bool {
+        self.busy
+    }
+
+    /// 从已同步素材库解析「设为桌面」目标（越界回落到第一张；空库返回 `None`）。
+    ///
+    /// 这是纯数据选择，不访问 Store/媒体宿主；真正的应用由 worker 执行。
+    pub fn resolve_apply(&self, index: usize) -> Option<MediaItem> {
+        self.library
+            .get(index)
+            .or_else(|| self.library.first())
+            .cloned()
+    }
+
     /// 应用素材库第 `index` 张壁纸（越界回落到第一张，见模块文档）。
     pub fn apply(&mut self, index: usize, port: &mut dyn WallpaperPort) {
         if self.busy {

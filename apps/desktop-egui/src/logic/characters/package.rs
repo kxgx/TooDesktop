@@ -752,4 +752,3 @@ pub fn package_contains(path: &Path, name: &str) -> bool {
 pub fn package_version(path: &Path) -> Option<u8> {
     read_manifest(path).ok().map(|package| package.version)
 }
-

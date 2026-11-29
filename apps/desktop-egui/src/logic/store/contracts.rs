@@ -1658,4 +1658,3 @@ mod tests {
         assert!(validate_event_spec(&bad_action).is_err());
     }
 }
-
